@@ -279,4 +279,15 @@ mod tests {
         assert!(COMPONENTS_SRC.contains(".section--accent .section-lede"), "the lede inherits the contrast colour");
         assert!(COMPONENTS_SRC.contains(".section--accent .pill"), "the tag inherits the contrast colour");
     }
+
+    #[test]
+    fn textarea_and_select_share_the_input_look_with_what_each_needs() {
+        let ta = declarations(COMPONENTS_SRC, ".input--textarea");
+        assert!(ta.contains("resize: vertical") && ta.contains("min-height"), "{ta}");
+        let sel = declarations(COMPONENTS_SRC, ".input--select");
+        assert!(sel.contains("appearance: none") && sel.contains("padding-inline-end"), "room for the chevron: {sel}");
+        // The chevron sits over the select and must not swallow the click that opens it.
+        assert!(declarations(COMPONENTS_SRC, ".select-chevron").contains("pointer-events: none"));
+        assert!(declarations(COMPONENTS_SRC, ".select-wrap").contains("position: relative"));
+    }
 }

@@ -1,8 +1,22 @@
 use super::input::{non_empty, Input, InputType};
+use super::select::{Select, SelectOption};
+use super::textarea::Textarea;
 use dioxus::core::current_scope_id;
 use dioxus::prelude::*;
 
-/// A labelled text input with an optional hint and error, wired for assistive technology: the label's
+/// Which control a [`Field`] wraps.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum FieldControl {
+    /// A one-line text input (the default).
+    #[default]
+    Input,
+    /// A multi-line text box.
+    Textarea,
+    /// A native drop-down; pass `options`.
+    Select,
+}
+
+/// A labelled control (a text input, a textarea or a drop-down) with an optional hint and error, wired for assistive technology: the label's
 /// `for` points at the input, `aria-describedby` lists the hint and the error that are present, and
 /// `aria-invalid` is set while there is an error.
 ///
@@ -14,7 +28,10 @@ pub fn Field(
     label: String,
     #[props(default)] id: String,
     #[props(default)] name: String,
+    #[props(default)] control: FieldControl,
     #[props(default)] input_type: InputType,
+    #[props(default = 4)] rows: u32,
+    #[props(default)] options: Vec<SelectOption>,
     #[props(default)] value: String,
     #[props(default)] placeholder: String,
     #[props(default)] autocomplete: String,
@@ -43,18 +60,50 @@ pub fn Field(
                     span { class: "field-required", aria_hidden: "true", "*" }
                 }
             }
-            Input {
-                id: base.clone(),
-                name,
-                input_type,
-                value,
-                placeholder,
-                autocomplete,
-                required,
-                disabled,
-                invalid,
-                describedby: described.join(" "),
-                oninput,
+            match control {
+                FieldControl::Input => rsx! {
+                    Input {
+                        id: base.clone(),
+                        name,
+                        input_type,
+                        value,
+                        placeholder,
+                        autocomplete,
+                        required,
+                        disabled,
+                        invalid,
+                        describedby: described.join(" "),
+                        oninput,
+                    }
+                },
+                FieldControl::Textarea => rsx! {
+                    Textarea {
+                        id: base.clone(),
+                        name,
+                        value,
+                        placeholder,
+                        rows,
+                        required,
+                        disabled,
+                        invalid,
+                        describedby: described.join(" "),
+                        oninput,
+                    }
+                },
+                FieldControl::Select => rsx! {
+                    Select {
+                        id: base.clone(),
+                        name,
+                        options,
+                        value,
+                        placeholder,
+                        required,
+                        disabled,
+                        invalid,
+                        describedby: described.join(" "),
+                        oninput,
+                    }
+                },
             }
             if let Some(hint) = non_empty(&hint) {
                 p { class: "field-hint", id: "{hint_id}", "{hint}" }
@@ -149,5 +198,47 @@ mod tests {
         sorted.sort();
         sorted.dedup();
         assert_eq!(sorted.len(), ids.len(), "duplicate ids: {ids:?}");
+    }
+
+    #[test]
+    fn a_textarea_field_is_wired_like_an_input_field() {
+        fn app() -> Element {
+            rsx! { Field { id: "msg", label: "Message", control: FieldControl::Textarea, hint: "Be kind.", error: "Too short.", rows: 6 } }
+        }
+        let html = render(app);
+        assert!(html.contains("<textarea") && !html.contains("<input"), "{html}");
+        assert!(html.contains(r#"for="msg""#) && html.contains(r#"id="msg""#) && html.contains(r#"rows="6""#), "{html}");
+        assert!(html.contains(r#"aria-describedby="msg-hint msg-error""#) && html.contains(r#"aria-invalid="true""#), "{html}");
+    }
+
+    #[test]
+    fn a_select_field_is_wired_like_an_input_field() {
+        fn app() -> Element {
+            rsx! {
+                Field {
+                    id: "plan",
+                    label: "Plan",
+                    control: FieldControl::Select,
+                    options: vec![SelectOption::new("free", "Free"), SelectOption::new("pro", "Pro")],
+                    placeholder: "Choose a plan",
+                    required: true,
+                    error: "Pick one.",
+                }
+            }
+        }
+        let html = render(app);
+        assert!(html.contains("<select") && !html.contains("<input") && !html.contains("<textarea"), "{html}");
+        assert!(html.contains(r#"for="plan""#) && html.contains(r#"id="plan""#) && html.contains("Choose a plan"), "{html}");
+        assert!(html.contains(r#"aria-describedby="plan-error""#) && html.contains(r#"aria-invalid="true""#) && html.contains("required"), "{html}");
+        assert!(html.contains(r#"<option value="pro">Pro</option>"#), "{html}");
+    }
+
+    #[test]
+    fn the_default_control_is_still_an_input() {
+        fn app() -> Element {
+            rsx! { Field { label: "Name" } }
+        }
+        let html = render(app);
+        assert!(html.contains("<input") && !html.contains("<textarea") && !html.contains("<select"), "{html}");
     }
 }

@@ -9,16 +9,20 @@ mod hero;
 mod input;
 mod nav;
 mod section;
+mod select;
+mod textarea;
 
 pub use badge::{Badge, BadgeTone};
 pub use button::{Button, ButtonSize, ButtonVariant};
 pub use card::Card;
-pub use field::Field;
+pub use field::{Field, FieldControl};
 pub use footer::Footer;
 pub use hero::{Hero, HeroVariant};
 pub use input::{Input, InputType};
 pub use nav::Nav;
 pub use section::{Section, SectionTone};
+pub use select::{Select, SelectOption};
+pub use textarea::Textarea;
 
 #[cfg(test)]
 pub(crate) fn render(app: fn() -> dioxus::prelude::Element) -> String {

@@ -557,6 +557,22 @@ html:has(dialog.modal[open]) { overflow: hidden; scrollbar-gutter: stable; }
   font: inherit;
   transition: border-color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out);
 }
+.input--textarea { min-height: 7rem; resize: vertical; line-height: 1.5; }
+.select-wrap { position: relative; }
+.input--select { appearance: none; padding-inline-end: var(--space-12); cursor: pointer; }
+/* A chevron drawn from two borders: it takes the text colour and needs no image. */
+.select-chevron {
+  position: absolute;
+  inset-inline-end: var(--space-4);
+  top: 50%;
+  width: 8px;
+  height: 8px;
+  border-right: 2px solid var(--color-text-muted);
+  border-bottom: 2px solid var(--color-text-muted);
+  transform: translateY(-70%) rotate(45deg);
+  pointer-events: none;
+}
+.input:disabled ~ .select-chevron { opacity: 0.6; }
 .input::placeholder { color: var(--color-text-muted); }
 .input:focus-visible { border-color: var(--color-accent-text); }
 .input[aria-invalid="true"] { border-color: var(--color-danger); }

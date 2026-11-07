@@ -392,6 +392,42 @@ class Elements(BrowserCase):
         self.assertGreaterEqual(min(heights), 44, heights)
 
     @per_browser
+    def test_textarea_and_select_work_by_keyboard_and_keep_their_state(self, name, br):
+        pg = self.open(br, "/elements")
+        # The label's click goes to the textarea; typing works; it resizes only vertically.
+        pg.locator("label[for=message]").click()
+        self.assertEqual(pg.evaluate("document.activeElement.id"), "message")
+        pg.keyboard.type("Hello there"); self.settle(pg, 200)
+        self.assertEqual(pg.locator("#message").input_value(), "Hello there")
+        self.assertEqual(pg.evaluate("getComputedStyle(document.querySelector('#message')).resize"), "vertical")
+        # The select starts on its placeholder, which cannot be chosen again.
+        self.assertEqual(pg.locator("#topic").input_value(), "")
+        self.assertTrue(pg.evaluate("document.querySelector('#topic option').disabled"))
+        pg.locator("label[for=topic]").click()
+        self.assertEqual(pg.evaluate("document.activeElement.id"), "topic")
+        pg.locator("#topic").select_option("bug"); self.settle(pg, 200)
+        self.assertEqual(pg.locator("#topic").input_value(), "bug")
+        # Typing elsewhere re-renders the page; a controlled select and textarea must not lose their values.
+        pg.locator("#email").fill("a@b.co"); self.settle(pg, 200)
+        self.assertEqual(pg.locator("#topic").input_value(), "bug")
+        self.assertEqual(pg.locator("#message").input_value(), "Hello there")
+        # Keyboard: with focus on the select, ArrowDown moves to the next choice.
+        pg.locator("#topic").focus(); pg.keyboard.press("ArrowDown"); self.settle(pg, 200)
+        self.assertNotEqual(pg.locator("#topic").input_value(), "bug")
+        self.assertEqual(pg.errs, [])
+
+    @per_browser
+    def test_textarea_and_select_keep_the_touch_size_and_the_chevron_does_not_block_clicks(self, name, br):
+        pg = self.open(br, "/elements")
+        for sel in ("#message", "#topic"):
+            m = pg.evaluate(f"(() => {{ const e = document.querySelector('{sel}'), s = getComputedStyle(e); return [e.getBoundingClientRect().height, parseFloat(s.fontSize)] }})()")
+            self.assertGreaterEqual(m[0], 44, f"{sel} {m}"); self.assertGreaterEqual(m[1], 16, f"{sel} font {m}")
+        pg.locator(".select-chevron").scroll_into_view_if_needed()
+        hit = pg.evaluate("""(() => { const c = document.querySelector('.select-chevron').getBoundingClientRect();
+            return document.elementFromPoint(c.left + c.width / 2, c.top + c.height / 2).id })()""")
+        self.assertEqual(hit, "topic", "a click on the chevron must reach the select")
+
+    @per_browser
     def test_the_focus_ring_uses_the_text_safe_accent(self, name, br):
         # The plain accent is only about 2.4:1 on the light page; focus indicators need 3:1.
         pg = self.open(br, "/elements")

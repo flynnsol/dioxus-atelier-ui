@@ -229,6 +229,14 @@ mod tests {
     }
 
     #[test]
+    fn elements_page_form_has_a_message_textarea_and_a_topic_select_with_labels() {
+        let html = render_at("/elements");
+        assert!(html.contains(r#"for="message""#) && html.contains("<textarea"), "{html}");
+        assert!(html.contains(r#"for="topic""#) && html.contains("<select"), "{html}");
+        assert!(html.contains(r#"<option value="bug">"#) && html.contains("Choose a topic"), "{html}");
+    }
+
+    #[test]
     fn elements_page_has_a_sign_up_form_with_labelled_fields() {
         let html = render_at("/elements");
         assert_eq!(count(&html, "<form"), 1);

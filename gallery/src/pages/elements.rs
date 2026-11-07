@@ -22,6 +22,8 @@ pub fn Elements() -> Element {
     let mut clicks = use_signal(|| 0u32);
     let mut email = use_signal(String::new);
     let mut nickname = use_signal(String::new);
+    let mut message = use_signal(String::new);
+    let mut topic = use_signal(String::new);
     let mut error = use_signal(String::new);
     let mut done = use_signal(|| None::<String>);
     rsx! {
@@ -96,6 +98,23 @@ pub fn Elements() -> Element {
                     hint: "Optional.",
                     value: nickname(),
                     oninput: move |v: String| nickname.set(v),
+                }
+                Field {
+                    id: "topic",
+                    label: "Topic",
+                    control: FieldControl::Select,
+                    options: vec![SelectOption::new("question", "A question"), SelectOption::new("bug", "A bug"), SelectOption::new("idea", "An idea")],
+                    placeholder: "Choose a topic",
+                    value: topic(),
+                    oninput: move |v: String| topic.set(v),
+                }
+                Field {
+                    id: "message",
+                    label: "Message",
+                    control: FieldControl::Textarea,
+                    hint: "Optional.",
+                    value: message(),
+                    oninput: move |v: String| message.set(v),
                 }
                 Field { id: "plan", label: "Plan", value: "Free", disabled: true }
                 div { class: "element-row",
