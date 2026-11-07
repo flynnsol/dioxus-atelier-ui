@@ -2,31 +2,31 @@
    Override any variable in a stylesheet loaded after this one.
    Components use var(--*) only; no raw colours outside :root blocks. */
 
-/* ---------- Colour (palette: Olive Mist) ---------- */
+/* ---------- Colour (palette: Emerald Lab) ---------- */
 :root {
-  --color-bg: #ffffff;
-  --color-surface: #f4f4ee;
-  --color-surface-2: #ebebe2;
-  --color-text: #151712;
-  --color-text-muted: #666a5c;
-  --color-border: #deded2;
-  --color-accent: #667713;
-  --color-accent-contrast: #ffffff;
+  --color-bg: #f3f7f5;
+  --color-surface: #ffffff;
+  --color-surface-2: #e6eeea;
+  --color-text: #0b1512;
+  --color-text-muted: #5a6b65;
+  --color-border: #d5e0db;
+  --color-accent: #0fb58a;
+  --color-accent-contrast: #02130e;
 }
 :root[data-theme="dark"] {
-  --color-bg: #0e110a;
-  --color-surface: #161a10;
-  --color-surface-2: #1e2416;
-  --color-text: #f1f3e8;
-  --color-text-muted: #a3a994;
-  --color-border: #2a3120;
-  --color-accent: #a6bd3a;
-  --color-accent-contrast: #10140a;
+  --color-bg: #06130f;
+  --color-surface: #0d1f19;
+  --color-surface-2: #14291f;
+  --color-text: #e9f4ef;
+  --color-text-muted: #8aa399;
+  --color-border: #1c3329;
+  --color-accent: #2fe0b0;
+  --color-accent-contrast: #02130e;
 }
 
 /* ---------- Type, space, shape, motion ---------- */
 :root {
-  --font-display: "Playfair Display", Georgia, serif;
+  --font-display: "Space Grotesk", system-ui, sans-serif;
   --font-body: "Inter", system-ui, sans-serif;
   --text-display: clamp(2.75rem, 6vw + 1rem, 6rem);
   --text-h2: clamp(2rem, 3vw + 1rem, 3.5rem);

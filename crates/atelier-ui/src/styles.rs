@@ -37,6 +37,14 @@ mod tests {
     }
 
     #[test]
+    fn default_look_is_emerald_lab_with_space_grotesk() {
+        assert!(TOKENS_SRC.contains("--color-accent: #0fb58a;"), "light accent");
+        assert!(TOKENS_SRC.contains("--color-accent: #2fe0b0;"), "dark accent");
+        assert!(TOKENS_SRC.contains(r#"--font-display: "Space Grotesk""#));
+        assert!(!TOKENS_SRC.contains("Playfair"));
+    }
+
+    #[test]
     fn components_use_variables_not_raw_colours() {
         let raw = COMPONENTS_SRC
             .lines()

@@ -1,4 +1,4 @@
-//! Bundled fonts: Playfair Display (headings) and Inter (body), Latin subset, OFL licensed.
+//! Bundled fonts: Space Grotesk (headings) and Inter (body), Latin subset, OFL licensed.
 //!
 //! Dioxus renames bundled files with a content hash, so `@font-face` rules are written
 //! from Rust with `asset!` URLs. [`Fonts`] adds the rules and preloads the files, with
@@ -6,15 +6,15 @@
 
 use dioxus::prelude::*;
 
-/// Playfair Display 700 (`--font-display` in `tokens.css`).
-pub const PLAYFAIR_700: Asset = asset!("/assets/fonts/playfair-700.woff2");
+/// Space Grotesk 700 (`--font-display` in `tokens.css`).
+pub const SPACE_GROTESK_700: Asset = asset!("/assets/fonts/space-grotesk-700.woff2");
 /// Inter 400 (`--font-body`).
 pub const INTER_400: Asset = asset!("/assets/fonts/inter-400.woff2");
 /// Inter 600.
 pub const INTER_600: Asset = asset!("/assets/fonts/inter-600.woff2");
 
 #[cfg(test)]
-const PLAYFAIR_700_BYTES: &[u8] = include_bytes!("../assets/fonts/playfair-700.woff2");
+const SPACE_GROTESK_700_BYTES: &[u8] = include_bytes!("../assets/fonts/space-grotesk-700.woff2");
 #[cfg(test)]
 const INTER_400_BYTES: &[u8] = include_bytes!("../assets/fonts/inter-400.woff2");
 #[cfg(test)]
@@ -28,9 +28,9 @@ pub fn font_face_css(family: &str, weight: u16, url: &str) -> String {
 }
 
 /// The rules for the bundled pairing, given the three file URLs.
-pub fn default_fonts_css(playfair_700: &str, inter_400: &str, inter_600: &str) -> String {
+pub fn default_fonts_css(space_grotesk_700: &str, inter_400: &str, inter_600: &str) -> String {
     [
-        font_face_css("Playfair Display", 700, playfair_700),
+        font_face_css("Space Grotesk", 700, space_grotesk_700),
         font_face_css("Inter", 400, inter_400),
         font_face_css("Inter", 600, inter_600),
     ]
@@ -43,9 +43,9 @@ pub fn default_fonts_css(playfair_700: &str, inter_400: &str, inter_600: &str) -
 /// when first used.
 #[component]
 pub fn Fonts() -> Element {
-    let css = default_fonts_css(&PLAYFAIR_700.to_string(), &INTER_400.to_string(), &INTER_600.to_string());
+    let css = default_fonts_css(&SPACE_GROTESK_700.to_string(), &INTER_400.to_string(), &INTER_600.to_string());
     rsx! {
-        document::Link { rel: "preload", href: PLAYFAIR_700, r#as: "font", r#type: "font/woff2", crossorigin: "anonymous" }
+        document::Link { rel: "preload", href: SPACE_GROTESK_700, r#as: "font", r#type: "font/woff2", crossorigin: "anonymous" }
         document::Link { rel: "preload", href: INTER_400, r#as: "font", r#type: "font/woff2", crossorigin: "anonymous" }
         document::Style { "{css}" }
     }
@@ -67,14 +67,15 @@ mod tests {
     #[test]
     fn default_faces_cover_the_bundled_pairing() {
         let css = default_fonts_css("/p.woff2", "/i4.woff2", "/i6.woff2");
-        assert!(css.contains("Playfair Display"));
+        assert!(css.contains("Space Grotesk"));
+        assert!(!css.contains("Playfair"));
         assert_eq!(css.matches("@font-face").count(), 3);
         assert!(css.contains("font-weight:600"));
     }
 
     #[test]
     fn bundled_font_files_are_real_woff2() {
-        for bytes in [PLAYFAIR_700_BYTES, INTER_400_BYTES, INTER_600_BYTES] {
+        for bytes in [SPACE_GROTESK_700_BYTES, INTER_400_BYTES, INTER_600_BYTES] {
             assert_eq!(&bytes[..4], b"wOF2");
         }
     }
