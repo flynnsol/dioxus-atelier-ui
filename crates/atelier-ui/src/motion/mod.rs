@@ -10,7 +10,7 @@ pub use count_up::{format_thousands, CountUp};
 pub use hover::{Arrow, Hover, RollText};
 pub use pointer_vars::{pointer_vars, PointerVars, Rect, Vars};
 pub use reduced::{effective_ms, prefers_reduced_motion};
-pub use reveal::Reveal;
+pub use reveal::{Reveal, RevealSpeed};
 
 #[cfg(test)]
 pub(crate) fn render(app: fn() -> dioxus::prelude::Element) -> String {

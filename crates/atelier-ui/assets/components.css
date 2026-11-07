@@ -221,6 +221,14 @@
   transition: background-size var(--dur-base) var(--ease-out), background-position 0s linear var(--dur-base);
 }
 
+/* The link for the current page keeps its underline, with no transition: if it were applied as a
+   transition on first paint it would draw in (and in Firefox sit along the top edge first). */
+.link-draw[aria-current="page"] {
+  background-size: 100% 2px;
+  background-position: 0 100%;
+  transition: none;
+}
+
 /* 26 Text roll: <span class="roll"><span class="roll-a">Join</span><span class="roll-b" aria-hidden="true">Join</span></span> */
 .roll { display: inline-grid; overflow: hidden; }
 .roll > span { grid-area: 1 / 1; transition: transform var(--dur-base) var(--ease-out); }

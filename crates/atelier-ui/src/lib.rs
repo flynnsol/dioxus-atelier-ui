@@ -11,7 +11,7 @@ pub mod theme;
 pub mod prelude {
     //! Convenience re-exports for consumers.
     pub use crate::fonts::Fonts;
-    pub use crate::motion::{Arrow, CountUp, Hover, PointerVars, Reveal, RollText};
+    pub use crate::motion::{prefers_reduced_motion, Arrow, CountUp, Hover, PointerVars, Reveal, RevealSpeed, RollText};
     pub use crate::styles::Styles;
     pub use crate::theme::{use_theme, Resolved, Theme, ThemeContext, ThemeProvider};
 }

@@ -37,7 +37,10 @@ mod tests {
         let html = render_at("/");
         assert_eq!(count(&html, "<h1"), 1, "one h1");
         assert_eq!(count(&html, "<main"), 1, "one main landmark");
-        assert!(html.contains(r##"href="#main""##) && html.contains(r#"id="main""#), "skip link target");
+        assert!(
+            html.contains(r##"href="#main""##) && html.contains(r#"id="main""#),
+            "skip link target"
+        );
         assert!(html.contains(r#"aria-label="Primary""#), "labelled nav");
     }
 
@@ -67,7 +70,10 @@ mod tests {
         let html = render_at("/foundations");
         for t in COLOR_TOKENS {
             assert!(html.contains(t), "page is missing {t}");
-            assert!(atelier_ui::styles::TOKENS_SRC.contains(t), "{t} is not defined in tokens.css");
+            assert!(
+                atelier_ui::styles::TOKENS_SRC.contains(t),
+                "{t} is not defined in tokens.css"
+            );
         }
     }
 
@@ -118,5 +124,24 @@ mod tests {
             assert!(html.contains(h.role()), "{h:?} role not shown");
         }
         assert_eq!(count(&html, "<h1"), 1);
+    }
+
+    #[test]
+    fn motion_page_can_replay_and_says_whether_reduced_motion_is_on() {
+        let html = render_at("/motion");
+        assert!(html.contains("Replay"), "replay button");
+        assert!(html.contains("Reduced motion: off"), "status line");
+        assert_eq!(count(&html, r#"data-testid="motion-status""#), 1);
+    }
+
+    #[test]
+    fn motion_page_compares_slow_normal_and_fast_reveals() {
+        let html = render_at("/motion");
+        assert_eq!(count(&html, "reveal--slow"), 3, "three slow cards");
+        assert_eq!(count(&html, "reveal--fast"), 3, "three fast cards");
+        assert_eq!(count(&html, r#"class="reveal""#), 3, "three normal cards");
+        for label in ["Slow", "Normal", "Fast"] {
+            assert!(html.contains(label), "{label} label");
+        }
     }
 }

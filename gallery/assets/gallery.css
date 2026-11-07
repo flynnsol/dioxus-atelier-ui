@@ -29,7 +29,7 @@
 .site-nav { margin-inline-start: auto; }
 .site-nav ul { display: flex; gap: var(--space-6); list-style: none; margin: 0; padding: 0; }
 .site-nav a { display: inline-block; padding-block: var(--space-3); }
-.site-nav a[aria-current="page"] { font-weight: 600; background-size: 100% 2px; background-position: 0 100%; }
+.site-nav a[aria-current="page"] { font-weight: 600; }
 .theme-toggle { padding-inline: var(--space-3); min-width: 44px; justify-content: center; }
 .site-footer { border-top: 1px solid var(--color-border); padding-block: var(--space-12); }
 .site-footer-inner { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-4); }
@@ -89,3 +89,8 @@ main:focus { outline: none; }
 .hover-demo > .pointer-zone, .hover-demo > .spotlight, .hover-demo > .zoom-frame { width: 100%; }
 .demo-image { height: 120px; background: linear-gradient(135deg, var(--color-accent), var(--color-surface-2)); }
 .demo-rows { list-style: none; margin: 0; padding: 0; width: 100%; }
+
+.motion-controls { display: flex; align-items: center; gap: var(--space-4); flex-wrap: wrap; }
+
+.reveal-row { margin-block-end: var(--space-8); }
+.reveal-row-label { font-size: 1.25rem; margin-block-end: var(--space-4); }

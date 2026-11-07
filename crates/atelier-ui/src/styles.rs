@@ -89,4 +89,30 @@ mod tests {
         let stat = COMPONENTS_SRC.split(".stat-number {").nth(1).unwrap().split('}').next().unwrap();
         assert!(stat.contains("var(--color-accent-text)"), "{stat}");
     }
+
+    #[test]
+    fn reveal_has_slow_normal_and_fast_timings_from_the_duration_tokens() {
+        let rule = |sel: &str| -> String {
+            let at = TOKENS_SRC.find(sel).unwrap_or_else(|| panic!("{sel} missing"));
+            TOKENS_SRC[at..at + TOKENS_SRC[at..].find('}').unwrap()].to_string()
+        };
+        assert!(rule(".reveal {").contains("var(--reveal-dur, var(--dur-base))"));
+        assert!(rule(".reveal {").contains("var(--reveal-ease, var(--ease-out))"));
+        assert!(rule(".reveal {").contains("var(--reveal-step, var(--stagger-step))"));
+        assert!(rule(".reveal--slow {").contains("--reveal-dur: var(--dur-slower)"));
+        assert!(rule(".reveal--slow {").contains("--reveal-ease: var(--ease-in-out)"), "slow spreads out over its time");
+        assert!(TOKENS_SRC.contains("--dur-slower: 1100ms"));
+        assert!(rule(".reveal--fast {").contains("--reveal-dur: var(--dur-fast)"));
+    }
+
+    #[test]
+    fn current_page_link_is_underlined_without_animating() {
+        // Applied as a transition on first paint, the underline draws in (and in Firefox sits along
+        // the top edge for a moment). The current page's underline must simply be there.
+        let at = COMPONENTS_SRC.find(r#".link-draw[aria-current="page"] {"#).expect("current-page rule");
+        let rule = &COMPONENTS_SRC[at..at + COMPONENTS_SRC[at..].find('}').unwrap()];
+        assert!(rule.contains("background-size: 100% 2px"), "{rule}");
+        assert!(rule.contains("background-position: 0 100%"), "{rule}");
+        assert!(rule.contains("transition: none"), "{rule}");
+    }
 }
