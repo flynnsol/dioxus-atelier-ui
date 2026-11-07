@@ -45,6 +45,19 @@ pub(crate) fn swipe(start_x: f64, end_x: f64, threshold: f64) -> Option<Carousel
     }
 }
 
+/// Routes the rest of this pointer's events to the pressed element, wherever the pointer goes. Without
+/// it, a swipe that ends over empty space beside the track (as on the first slide) is never seen.
+#[cfg(all(target_arch = "wasm32", feature = "web"))]
+fn capture_pointer(e: &PointerEvent) {
+    use dioxus::web::WebEventExt;
+    use wasm_bindgen::JsCast;
+    if let Some(ev) = e.try_as_web_event() {
+        if let Some(el) = ev.target().and_then(|t| t.dyn_into::<web_sys::Element>().ok()) {
+            let _ = el.set_pointer_capture(ev.pointer_id());
+        }
+    }
+}
+
 /// Slides in a row. `label` names the carousel for assistive technology; `items` are the slides'
 /// contents. The active slide is at full size and colour; the others are dimmed, hidden from
 /// assistive technology and `inert`, so their contents cannot take focus. Previous and Next stay
@@ -56,6 +69,8 @@ pub fn Carousel(label: String, items: Vec<Element>, #[props(default)] initial: u
     let last = count.saturating_sub(1);
     let mut active = use_signal(|| initial.min(last));
     let mut drag_start = use_signal(|| None::<f64>);
+    // Set when a drag was long enough to be a swipe, so the click that follows it is cancelled.
+    let mut swiped = use_signal(|| false);
     let current = active();
 
     rsx! {
@@ -67,15 +82,32 @@ pub fn Carousel(label: String, items: Vec<Element>, #[props(default)] initial: u
             style: "--active: {current}",
             div {
                 class: "carousel-track",
-                onpointerdown: move |e: PointerEvent| drag_start.set(Some(e.client_coordinates().x)),
+                onpointerdown: move |e: PointerEvent| {
+                    swiped.set(false);
+                    drag_start.set(Some(e.client_coordinates().x));
+                    #[cfg(all(target_arch = "wasm32", feature = "web"))]
+                    capture_pointer(&e);
+                },
                 onpointerup: move |e: PointerEvent| {
                     if let Some(start) = drag_start.take() {
                         if let Some(key) = swipe(start, e.client_coordinates().x, 40.0) {
+                            swiped.set(true);
                             active.set(step_index(active(), last, key));
                         }
                     }
                 },
                 onpointercancel: move |_| drag_start.set(None),
+                // With the pointer captured, releasing after a swipe clicks the element it started on.
+                // Swiping from a link must not follow it.
+                onclick: move |e| {
+                    if swiped() {
+                        e.prevent_default();
+                        e.stop_propagation();
+                        swiped.set(false);
+                    }
+                },
+                // A drag that starts on a link would begin a native link drag, which cancels the swipe.
+                ondragstart: move |e| e.prevent_default(),
                 for (i, item) in items.into_iter().enumerate() {
                     div {
                         key: "{i}",

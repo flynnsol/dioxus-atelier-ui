@@ -176,6 +176,7 @@ html:has(dialog.modal[open]) { overflow: hidden; scrollbar-gutter: stable; }
 /* Carousel (recipe 17). Rust sets --active on .carousel; the track slides by card step. */
 .carousel { --card-w: 240px; --card-gap: 16px; overflow: hidden; padding-block: var(--space-6); touch-action: pan-y; }
 .carousel-track {
+  user-select: none; /* swiping must not select the text under the pointer */
   display: flex;
   gap: var(--card-gap);
   margin-left: calc(50% - var(--card-w) / 2);

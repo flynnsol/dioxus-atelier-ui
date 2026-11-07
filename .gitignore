@@ -2,3 +2,5 @@ target/
 dist/
 .DS_Store
 .atelier/
+.venv/
+__pycache__/

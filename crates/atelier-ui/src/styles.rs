@@ -147,4 +147,12 @@ mod tests {
         assert!(!radius.contains("999px"), "{radius}");
         assert!(radius.contains("calc(var(--card-w) / 2)") && radius.contains("var(--radius-card)"), "{radius}");
     }
+
+    #[test]
+    fn swiping_the_carousel_does_not_select_text() {
+        // Dragging across card text selected it while swiping (and a drag that started on a link began a
+        // native link drag, which cancelled the swipe: the Rust side stops that with ondragstart).
+        let d = declarations(COMPONENTS_SRC, ".carousel-track");
+        assert!(d.contains("user-select: none"), "{d}");
+    }
 }
