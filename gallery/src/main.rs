@@ -9,9 +9,11 @@ fn main() {
 fn App() -> Element {
     rsx! {
         Styles {}
+        Fonts {}
         ThemeProvider {
             main {
-                h1 { "Atelier UI gallery" }
+                h1 { style: "font-family: var(--font-display)", "Atelier UI gallery" }
+                p { "Body text in Inter, with a ", strong { "semibold" }, " word." }
                 ThemeToggle {}
             }
         }

@@ -1,0 +1,81 @@
+//! Bundled fonts: Playfair Display (headings) and Inter (body), Latin subset, OFL licensed.
+//!
+//! Dioxus renames bundled files with a content hash, so `@font-face` rules are written
+//! from Rust with `asset!` URLs. [`Fonts`] adds the rules and preloads the files, with
+//! `font-display: swap` so text shows at once in the fallback font.
+
+use dioxus::prelude::*;
+
+/// Playfair Display 700 (`--font-display` in `tokens.css`).
+pub const PLAYFAIR_700: Asset = asset!("/assets/fonts/playfair-700.woff2");
+/// Inter 400 (`--font-body`).
+pub const INTER_400: Asset = asset!("/assets/fonts/inter-400.woff2");
+/// Inter 600.
+pub const INTER_600: Asset = asset!("/assets/fonts/inter-600.woff2");
+
+#[cfg(test)]
+const PLAYFAIR_700_BYTES: &[u8] = include_bytes!("../assets/fonts/playfair-700.woff2");
+#[cfg(test)]
+const INTER_400_BYTES: &[u8] = include_bytes!("../assets/fonts/inter-400.woff2");
+#[cfg(test)]
+const INTER_600_BYTES: &[u8] = include_bytes!("../assets/fonts/inter-600.woff2");
+
+/// One `@font-face` rule for a `woff2` file.
+pub fn font_face_css(family: &str, weight: u16, url: &str) -> String {
+    format!(
+        "@font-face{{font-family:'{family}';font-weight:{weight};font-display:swap;src:url({url}) format('woff2')}}"
+    )
+}
+
+/// The rules for the bundled pairing, given the three file URLs.
+pub fn default_fonts_css(playfair_700: &str, inter_400: &str, inter_600: &str) -> String {
+    [
+        font_face_css("Playfair Display", 700, playfair_700),
+        font_face_css("Inter", 400, inter_400),
+        font_face_css("Inter", 600, inter_600),
+    ]
+    .concat()
+}
+
+/// Adds the bundled fonts to the page. Render it once near the app root.
+///
+/// The display font and Inter 400 are preloaded (the ones above the fold); Inter 600 loads
+/// when first used.
+#[component]
+pub fn Fonts() -> Element {
+    let css = default_fonts_css(&PLAYFAIR_700.to_string(), &INTER_400.to_string(), &INTER_600.to_string());
+    rsx! {
+        document::Link { rel: "preload", href: PLAYFAIR_700, r#as: "font", r#type: "font/woff2", crossorigin: "anonymous" }
+        document::Link { rel: "preload", href: INTER_400, r#as: "font", r#type: "font/woff2", crossorigin: "anonymous" }
+        document::Style { "{css}" }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn font_face_has_swap_woff2_and_the_url() {
+        let css = font_face_css("Inter", 400, "/assets/inter-abc.woff2");
+        assert!(css.contains("font-family:'Inter'"));
+        assert!(css.contains("font-weight:400"));
+        assert!(css.contains("font-display:swap"));
+        assert!(css.contains("url(/assets/inter-abc.woff2) format('woff2')"));
+    }
+
+    #[test]
+    fn default_faces_cover_the_bundled_pairing() {
+        let css = default_fonts_css("/p.woff2", "/i4.woff2", "/i6.woff2");
+        assert!(css.contains("Playfair Display"));
+        assert_eq!(css.matches("@font-face").count(), 3);
+        assert!(css.contains("font-weight:600"));
+    }
+
+    #[test]
+    fn bundled_font_files_are_real_woff2() {
+        for bytes in [PLAYFAIR_700_BYTES, INTER_400_BYTES, INTER_600_BYTES] {
+            assert_eq!(&bytes[..4], b"wOF2");
+        }
+    }
+}
