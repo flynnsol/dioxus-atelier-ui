@@ -1,0 +1,165 @@
+use dioxus::prelude::*;
+
+/// Visual weight. Use one `Primary` per view.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ButtonVariant {
+    /// The main action: filled with the accent.
+    Primary,
+    /// A normal button with a border.
+    #[default]
+    Secondary,
+    /// No border or fill until hovered; for quiet actions.
+    Ghost,
+}
+
+/// Padding and text size. The touch target is at least 44px tall at every size.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ButtonSize {
+    Small,
+    #[default]
+    Medium,
+    Large,
+}
+
+/// The class list for a button: the base, the variant, the size, then any extras (such as a hover
+/// effect like `btn--arrow`).
+pub fn button_class(variant: ButtonVariant, size: ButtonSize, extra: &str) -> String {
+    let mut c = String::from("btn");
+    match variant {
+        ButtonVariant::Primary => c.push_str(" btn--primary"),
+        ButtonVariant::Ghost => c.push_str(" btn--ghost"),
+        ButtonVariant::Secondary => {}
+    }
+    match size {
+        ButtonSize::Small => c.push_str(" btn--sm"),
+        ButtonSize::Large => c.push_str(" btn--lg"),
+        ButtonSize::Medium => {}
+    }
+    if !extra.is_empty() {
+        c.push(' ');
+        c.push_str(extra);
+    }
+    c
+}
+
+/// A button, or a link that looks like one when `href` is set.
+///
+/// A disabled button is a real `disabled` button. A disabled link has no `href` (so it cannot be
+/// followed) and says `aria-disabled`. The `disabled` attribute is only written when it applies,
+/// because the browser treats the presence of a boolean attribute as true.
+#[component]
+pub fn Button(
+    #[props(default)] variant: ButtonVariant,
+    #[props(default)] size: ButtonSize,
+    #[props(default)] href: Option<String>,
+    #[props(default)] disabled: bool,
+    #[props(default)] submit: bool,
+    #[props(default)] id: String,
+    #[props(default)] class: String,
+    #[props(default)] onclick: EventHandler<MouseEvent>,
+    children: Element,
+) -> Element {
+    let class = button_class(variant, size, &class);
+    match href {
+        Some(href) => rsx! {
+            a {
+                id: if id.is_empty() { None } else { Some(id.clone()) },
+                class: "{class}",
+                href: if disabled { None } else { Some(href) },
+                role: if disabled { Some("link") } else { None },
+                aria_disabled: if disabled { Some("true") } else { None },
+                onclick: move |e| {
+                    if disabled {
+                        e.prevent_default();
+                    } else {
+                        onclick.call(e);
+                    }
+                },
+                {children}
+            }
+        },
+        None => rsx! {
+            button {
+                id: if id.is_empty() { None } else { Some(id.clone()) },
+                class: "{class}",
+                r#type: if submit { "submit" } else { "button" },
+                disabled: if disabled { Some("true") } else { None },
+                onclick: move |e| onclick.call(e),
+                {children}
+            }
+        },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::elements::render;
+
+    #[test]
+    fn classes_compose_from_variant_size_and_extras() {
+        assert_eq!(button_class(ButtonVariant::Secondary, ButtonSize::Medium, ""), "btn");
+        assert_eq!(button_class(ButtonVariant::Primary, ButtonSize::Medium, ""), "btn btn--primary");
+        assert_eq!(button_class(ButtonVariant::Ghost, ButtonSize::Small, ""), "btn btn--ghost btn--sm");
+        assert_eq!(button_class(ButtonVariant::Primary, ButtonSize::Large, "btn--arrow"), "btn btn--primary btn--lg btn--arrow");
+    }
+
+    #[test]
+    fn defaults_are_a_plain_button_that_does_not_submit() {
+        fn app() -> Element {
+            rsx! { Button { "Save" } }
+        }
+        let html = render(app);
+        assert!(html.contains("<button") && html.contains(r#"class="btn""#) && html.contains(r#"type="button""#), "{html}");
+        assert!(!html.contains("disabled"), "an enabled button must not carry a disabled attribute at all: {html}");
+        assert!(html.contains("Save"));
+    }
+
+    #[test]
+    fn can_be_a_submit_button() {
+        fn app() -> Element {
+            rsx! { Button { submit: true, "Go" } }
+        }
+        assert!(render(app).contains(r#"type="submit""#));
+    }
+
+    #[test]
+    fn disabled_buttons_say_so() {
+        fn app() -> Element {
+            rsx! { Button { disabled: true, "No" } }
+        }
+        assert!(render(app).contains("disabled"));
+    }
+
+    #[test]
+    fn with_an_href_it_is_a_link() {
+        fn app() -> Element {
+            rsx! { Button { href: "/docs", variant: ButtonVariant::Primary, "Docs" } }
+        }
+        let html = render(app);
+        assert!(html.contains("<a ") && html.contains(r#"href="/docs""#) && html.contains("btn btn--primary"), "{html}");
+        assert!(!html.contains("<button"));
+    }
+
+    #[test]
+    fn a_disabled_link_cannot_be_followed() {
+        fn app() -> Element {
+            rsx! { Button { href: "/docs", disabled: true, "Docs" } }
+        }
+        let html = render(app);
+        assert!(!html.contains("href="), "no href, so it cannot navigate: {html}");
+        assert!(html.contains(r#"aria-disabled="true""#), "{html}");
+    }
+
+    #[test]
+    fn an_id_is_written_only_when_given() {
+        fn with() -> Element {
+            rsx! { Button { id: "save", "x" } }
+        }
+        fn without() -> Element {
+            rsx! { Button { "x" } }
+        }
+        assert!(render(with).contains(r#"id="save""#));
+        assert!(!render(without).contains("id="));
+    }
+}

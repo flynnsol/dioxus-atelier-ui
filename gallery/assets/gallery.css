@@ -103,3 +103,8 @@ main:focus { outline: none; }
 .story h3 { font-size: 1.5rem; }
 .story p { margin: 0; }
 .story-link { justify-self: start; color: inherit; }
+
+/* ---------- Elements page ---------- */
+.element-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); }
+.element-row + .element-row { margin-top: var(--space-4); }
+.element-subtitle { font-size: 1.25rem; margin-block: var(--space-8) var(--space-4); }

@@ -155,4 +155,37 @@ mod tests {
         let d = declarations(COMPONENTS_SRC, ".carousel-track");
         assert!(d.contains("user-select: none"), "{d}");
     }
+
+    #[test]
+    fn button_sizes_never_shrink_the_touch_target() {
+        // The base keeps 44px. The small size only trims padding and text, so it must not set its own
+        // min-height; the large one may only make it bigger.
+        assert!(TOKENS_SRC.split(".btn {").nth(1).unwrap().split('}').next().unwrap().contains("min-height: 44px"));
+        assert!(!declarations(COMPONENTS_SRC, ".btn--sm").contains("min-height"));
+        assert!(declarations(COMPONENTS_SRC, ".btn--lg").contains("min-height: 52px"));
+    }
+
+    #[test]
+    fn element_variants_exist() {
+        for (sel, needle) in [
+            (".btn--ghost", "background: transparent"),
+            (".pill--accent", "color: var(--color-accent-text)"),
+            (".card--highlight", "background: var(--color-accent)"),
+        ] {
+            assert!(declarations(COMPONENTS_SRC, sel).contains(needle), "{sel}");
+        }
+        // The general disabled rule (the carousel controls have their own, earlier in the file).
+        let disabled = COMPONENTS_SRC.split(".btn:disabled,\n.btn[aria-disabled=\"true\"] {").nth(1).expect("disabled rule");
+        assert!(disabled.split('}').next().unwrap().contains("cursor: not-allowed"));
+    }
+
+    #[test]
+    fn the_focus_ring_meets_the_3_to_1_contrast_for_focus_indicators() {
+        // The accent itself is only about 2.4:1 on the light page, so the ring uses the text-safe accent.
+        assert!(TOKENS_SRC.contains(":focus-visible { outline: 2px solid var(--color-accent-text);"));
+        for block in [":root {", r#":root[data-theme="dark"] {"#] {
+            let ratio = contrast(colour(block, "--color-accent-text"), colour(block, "--color-bg"));
+            assert!(ratio >= 3.0, "{block} focus ring contrast {ratio:.2}");
+        }
+    }
 }

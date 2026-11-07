@@ -188,4 +188,21 @@ mod tests {
         let rule = &css[at..at + css[at..].find('}').unwrap()];
         assert!(rule.contains("margin-top: var(--space-6)"), "{rule}");
     }
+
+    #[test]
+    fn elements_page_shows_buttons_badges_and_one_highlighted_card() {
+        let html = render_at("/elements");
+        assert_eq!(count(&html, "<h1"), 1);
+        for class in ["btn btn--primary", "btn btn--ghost", "btn--sm", "btn--lg"] {
+            assert!(html.contains(class), "missing {class}");
+        }
+        assert!(html.contains("pill pill--accent"));
+        assert_eq!(count(&html, "card--highlight"), 1, "one accent card per page");
+        assert!(html.contains("Clicked 0 times"));
+    }
+
+    #[test]
+    fn the_nav_lists_elements() {
+        assert!(render_at("/").contains(r#"href="/elements""#));
+    }
 }

@@ -325,8 +325,69 @@ class Carousel(BrowserCase):
         self.assertEqual(hit, {"corner": False, "base": True, "apex": True})
 
 
+class Elements(BrowserCase):
+    @per_browser
+    def test_buttons_work_by_mouse_and_keyboard_and_disabled_ones_do_not(self, name, br):
+        pg = self.open(br, "/elements")
+        counter = pg.locator("#counter")
+        self.assertEqual(counter.inner_text().strip(), "Clicked 0 times")
+        # An enabled button must not come out disabled: the browser treats the *presence* of a boolean
+        # attribute as true, whatever its value.
+        self.assertEqual(pg.evaluate("document.querySelector('#counter').disabled"), False)
+        counter.click(); self.assertEqual(counter.inner_text().strip(), "Clicked 1 times")
+        counter.focus(); pg.keyboard.press("Enter"); self.assertEqual(counter.inner_text().strip(), "Clicked 2 times")
+        pg.keyboard.press("Space"); self.assertEqual(counter.inner_text().strip(), "Clicked 3 times")
+        disabled = pg.locator("#disabled-button")
+        self.assertTrue(disabled.is_disabled())
+        disabled.click(force=True); self.assertEqual(counter.inner_text().strip(), "Clicked 3 times")
+        ids = []
+        counter.focus()
+        for _ in range(16):
+            pg.keyboard.press("Tab"); ids.append(pg.evaluate("document.activeElement.id"))
+        self.assertNotIn("disabled-button", ids, "a disabled button is not in the tab order")
+        self.assertEqual(pg.errs, [])
+
+    @per_browser
+    def test_the_link_button_follows_and_the_disabled_one_cannot(self, name, br):
+        pg = self.open(br, "/elements")
+        pg.locator("#link-button").click(); self.settle(pg, 300)
+        self.assertIn("#main", pg.url)
+        pg2 = self.open(br, "/elements")
+        dl = pg2.locator("#disabled-link")
+        self.assertIsNone(dl.get_attribute("href"))
+        self.assertEqual(dl.get_attribute("aria-disabled"), "true")
+        dl.click(force=True); self.settle(pg2, 300)
+        self.assertNotIn("#", pg2.url.split("/elements")[-1])
+
+    @per_browser
+    def test_every_button_size_keeps_a_44px_touch_target(self, name, br):
+        pg = self.open(br, "/elements")
+        heights = pg.evaluate("[...document.querySelectorAll('.btn')].map(b => Math.round(b.getBoundingClientRect().height))")
+        self.assertGreater(len(heights), 8)
+        self.assertGreaterEqual(min(heights), 44, heights)
+
+    @per_browser
+    def test_the_focus_ring_uses_the_text_safe_accent(self, name, br):
+        # The plain accent is only about 2.4:1 on the light page; focus indicators need 3:1.
+        pg = self.open(br, "/elements")
+        pg.locator("#counter").focus(); pg.keyboard.press("Shift+Tab"); pg.keyboard.press("Tab")
+        ring = pg.evaluate("""() => { const b = document.querySelector('#counter'); const s = getComputedStyle(b);
+            const probe = document.createElement('span'); probe.style.color = 'var(--color-accent-text)'; document.body.appendChild(probe);
+            const want = getComputedStyle(probe).color; probe.remove();
+            return { outline: s.outlineColor, width: s.outlineWidth, want, focused: b.matches(':focus-visible') } }""")
+        self.assertTrue(ring["focused"])
+        self.assertEqual(ring["outline"], ring["want"])
+        self.assertEqual(ring["width"], "2px")
+
+    @per_browser
+    def test_cards_and_badges_render_with_one_accent_card(self, name, br):
+        pg = self.open(br, "/elements")
+        self.assertEqual(pg.evaluate("document.querySelectorAll('.card--highlight').length"), 1)
+        self.assertGreaterEqual(pg.evaluate("document.querySelectorAll('.pill').length"), 2)
+
+
 class Layout(BrowserCase):
-    PAGES = ["/", "/foundations", "/motion", "/hover", "/widgets"]
+    PAGES = ["/", "/foundations", "/motion", "/hover", "/widgets", "/elements"]
     TOUCHING_JS = """() => {
       const sel = 'button, a, input, [role=tab], .card, .swatch, .hover-cell, .carousel-card, .carousel-track, .carousel-controls, .row-hover, .pill, .btn, p, h1, h2, h3';
       // Flush by design: shared dividers, one tab indicator and equal-width segments.

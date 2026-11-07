@@ -378,3 +378,21 @@ html:has(dialog.modal[open]) { overflow: hidden; scrollbar-gutter: stable; }
   .btn--roll:focus-visible .roll-a { transform: translateY(-100%); }
   .btn--roll:focus-visible .roll-b { transform: translateY(0); }
 }
+
+/* ---------- Core elements ---------- */
+/* Buttons. .btn and .btn--primary live in tokens.css. Sizes change padding and text, never the 44px
+   touch target; the large size may only grow it. */
+.btn--ghost { background: transparent; border-color: transparent; }
+.btn--sm { padding: var(--space-2) var(--space-4); font-size: 0.9375rem; }
+.btn--lg { min-height: 52px; padding: var(--space-4) var(--space-8); font-size: 1.125rem; }
+.btn:disabled,
+.btn[aria-disabled="true"] { opacity: 0.5; cursor: not-allowed; pointer-events: none; }
+@media (hover: hover) and (pointer: fine) {
+  .btn--ghost:hover { background: var(--color-surface-2); border-color: transparent; }
+}
+
+/* Badges: .pill is the neutral one. */
+.pill--accent { color: var(--color-accent-text); border-color: currentColor; }
+
+/* Cards: the one accent card on a page. */
+.card--highlight { background: var(--color-accent); border-color: transparent; color: var(--color-accent-contrast); }

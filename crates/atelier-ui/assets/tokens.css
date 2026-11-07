@@ -76,7 +76,7 @@ h1, h2, h3 { font-family: var(--font-display); line-height: 1.05; letter-spacing
 h1 { font-size: var(--text-display); }
 h2 { font-size: var(--text-h2); }
 a { color: inherit; }
-:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 3px; }
+:focus-visible { outline: 2px solid var(--color-accent-text); outline-offset: 3px; }  /* 3:1 or more on the page, which the plain accent is not */
 
 /* ---------- Utilities ---------- */
 .container { width: min(100% - var(--space-8), 1200px); margin-inline: auto; }
