@@ -411,8 +411,11 @@ class Elements(BrowserCase):
         pg.locator("#email").fill("a@b.co"); self.settle(pg, 200)
         self.assertEqual(pg.locator("#topic").input_value(), "bug")
         self.assertEqual(pg.locator("#message").input_value(), "Hello there")
-        # Keyboard: with focus on the select, ArrowDown moves to the next choice.
+        # Keyboard: with focus on the select, ArrowDown moves to the next choice (Firefox) or opens the list,
+        # where ArrowDown and Enter choose it (Chromium's customisable select).
         pg.locator("#topic").focus(); pg.keyboard.press("ArrowDown"); self.settle(pg, 200)
+        if pg.evaluate("document.querySelector('#topic').matches(':open')"):
+            pg.keyboard.press("ArrowDown"); pg.keyboard.press("Enter"); self.settle(pg, 200)
         self.assertNotEqual(pg.locator("#topic").input_value(), "bug")
         self.assertEqual(pg.errs, [])
 
@@ -422,10 +425,40 @@ class Elements(BrowserCase):
         for sel in ("#message", "#topic"):
             m = pg.evaluate(f"(() => {{ const e = document.querySelector('{sel}'), s = getComputedStyle(e); return [e.getBoundingClientRect().height, parseFloat(s.fontSize)] }})()")
             self.assertGreaterEqual(m[0], 44, f"{sel} {m}"); self.assertGreaterEqual(m[1], 16, f"{sel} font {m}")
-        pg.locator(".select-chevron").scroll_into_view_if_needed()
-        hit = pg.evaluate("""(() => { const c = document.querySelector('.select-chevron').getBoundingClientRect();
-            return document.elementFromPoint(c.left + c.width / 2, c.top + c.height / 2).id })()""")
-        self.assertEqual(hit, "topic", "a click on the chevron must reach the select")
+        if pg.locator(".select-chevron").is_visible():   # Chromium draws its own arrow instead
+            pg.locator(".select-chevron").scroll_into_view_if_needed()
+            hit = pg.evaluate("""(() => { const c = document.querySelector('.select-chevron').getBoundingClientRect();
+                return document.elementFromPoint(c.left + c.width / 2, c.top + c.height / 2).id })()""")
+            self.assertEqual(hit, "topic", "a click on the chevron must reach the select")
+
+    @per_browser
+    def test_the_drop_down_list_follows_the_theme(self, name, br):
+        probe = """(() => { const s = document.querySelector('#topic'), o = s.querySelector('option:nth-child(2)'), a = getComputedStyle(o);
+            return [a.backgroundColor, a.color, getComputedStyle(document.body).backgroundColor, getComputedStyle(document.querySelector('.card, .input')).backgroundColor] })()"""
+        for scheme in ("light", "dark"):
+            ctx = br.new_context(viewport={"width": 1280, "height": 900}, color_scheme=scheme, reduced_motion="reduce"); self.addCleanup(ctx.close)
+            pg = ctx.new_page(); pg.goto(URL + "/elements"); pg.wait_for_selector("main h1"); pg.wait_for_timeout(800)
+            opt_bg, opt_fg, page_bg, surface = pg.evaluate(probe)
+            self.assertNotEqual(opt_bg, "rgba(0, 0, 0, 0)", f"{scheme}: options must not fall back to the system colour")
+            self.assertEqual(opt_bg, surface, f"{scheme}: option background is the surface token")
+            self.assertEqual(pg.evaluate("getComputedStyle(document.querySelector('#topic')).color"), opt_fg, f"{scheme}: option text is the text token")
+
+    def test_chromium_draws_the_open_list_from_the_tokens(self):
+        br = BROWSERS["chromium"]
+        for scheme in ("light", "dark"):
+            ctx = br.new_context(viewport={"width": 1280, "height": 900}, color_scheme=scheme, reduced_motion="reduce"); self.addCleanup(ctx.close)
+            pg = ctx.new_page(); pg.goto(URL + "/elements"); pg.wait_for_selector("main h1"); pg.wait_for_timeout(800)
+            pg.locator("#topic").scroll_into_view_if_needed(); pg.locator("#topic").click(); pg.wait_for_timeout(400)
+            info = pg.evaluate("""(() => { const s = document.querySelector('#topic'); const p = getComputedStyle(s, '::picker(select)');
+                const surface = getComputedStyle(document.querySelector('.input')).backgroundColor;
+                const o = [...s.querySelectorAll('option')].map(e => e.getBoundingClientRect().height);
+                return { open: s.matches(':open'), bg: p.backgroundColor, surface, radius: p.borderTopLeftRadius, heights: o } })()""")
+            self.assertTrue(info["open"], info)
+            self.assertEqual(info["bg"], info["surface"], f"{scheme}: the list is the surface colour: {info}")
+            self.assertNotEqual(info["radius"], "0px", info)
+            self.assertTrue(all(h >= 44 for h in info["heights"][1:]), f"{scheme}: option touch size {info}")
+            pg.keyboard.press("Escape")
+
 
     @per_browser
     def test_the_focus_ring_uses_the_text_safe_accent(self, name, br):

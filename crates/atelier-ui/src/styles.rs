@@ -290,4 +290,18 @@ mod tests {
         assert!(declarations(COMPONENTS_SRC, ".select-chevron").contains("pointer-events: none"));
         assert!(declarations(COMPONENTS_SRC, ".select-wrap").contains("position: relative"));
     }
+
+    #[test]
+    fn the_drop_down_list_is_themed_everywhere_and_fully_styled_where_the_browser_allows() {
+        // Every browser: the options take the surface and text colours instead of the system's.
+        let opt = declarations(COMPONENTS_SRC, ".input--select option");
+        assert!(opt.contains("background: var(--color-surface)") && opt.contains("color: var(--color-text)"), "{opt}");
+        // Browsers with customisable selects: the whole list is drawn from the tokens.
+        let (_, after) = COMPONENTS_SRC.split_once("@supports (appearance: base-select) {").expect("a base-select block");
+        let block = after.split("\n}\n").next().unwrap();
+        for needle in ["::picker(select)", "background: var(--color-surface)", "border: 1px solid var(--color-border)", "::picker-icon", "min-height: 44px"] {
+            assert!(block.contains(needle), "missing {needle} in {block}");
+        }
+        assert!(block.contains(".select-chevron { display: none; }"), "the built-in arrow replaces the drawn one");
+    }
 }
