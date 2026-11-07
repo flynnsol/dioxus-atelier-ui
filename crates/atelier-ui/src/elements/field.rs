@@ -227,10 +227,10 @@ mod tests {
             }
         }
         let html = render(app);
-        assert!(html.contains("<select") && !html.contains("<input") && !html.contains("<textarea"), "{html}");
+        assert!(html.contains(r#"role="combobox""#) && !html.contains("<textarea"), "{html}");
         assert!(html.contains(r#"for="plan""#) && html.contains(r#"id="plan""#) && html.contains("Choose a plan"), "{html}");
-        assert!(html.contains(r#"aria-describedby="plan-error""#) && html.contains(r#"aria-invalid="true""#) && html.contains("required"), "{html}");
-        assert!(html.contains(r#"<option value="pro">Pro</option>"#), "{html}");
+        assert!(html.contains(r#"aria-describedby="plan-error""#) && html.contains(r#"aria-invalid="true""#) && html.contains(r#"aria-required="true""#), "{html}");
+        assert!(html.contains(r#"role="option""#) && html.contains("Pro"), "{html}");
     }
 
     #[test]

@@ -232,8 +232,8 @@ mod tests {
     fn elements_page_form_has_a_message_textarea_and_a_topic_select_with_labels() {
         let html = render_at("/elements");
         assert!(html.contains(r#"for="message""#) && html.contains("<textarea"), "{html}");
-        assert!(html.contains(r#"for="topic""#) && html.contains("<select"), "{html}");
-        assert!(html.contains(r#"<option value="bug">"#) && html.contains("Choose a topic"), "{html}");
+        assert!(html.contains(r#"for="topic""#) && html.contains(r#"role="combobox""#) && html.contains(r#"role="listbox""#), "{html}");
+        assert!(html.contains("A bug") && html.contains("Choose a topic"), "{html}");
     }
 
     #[test]

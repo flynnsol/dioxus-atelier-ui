@@ -392,73 +392,128 @@ class Elements(BrowserCase):
         self.assertGreaterEqual(min(heights), 44, heights)
 
     @per_browser
-    def test_textarea_and_select_work_by_keyboard_and_keep_their_state(self, name, br):
+    def test_textarea_works_and_keeps_its_state_and_size(self, name, br):
         pg = self.open(br, "/elements")
-        # The label's click goes to the textarea; typing works; it resizes only vertically.
         pg.locator("label[for=message]").click()
         self.assertEqual(pg.evaluate("document.activeElement.id"), "message")
         pg.keyboard.type("Hello there"); self.settle(pg, 200)
         self.assertEqual(pg.locator("#message").input_value(), "Hello there")
         self.assertEqual(pg.evaluate("getComputedStyle(document.querySelector('#message')).resize"), "vertical")
-        # The select starts on its placeholder, which cannot be chosen again.
-        self.assertEqual(pg.locator("#topic").input_value(), "")
-        self.assertTrue(pg.evaluate("document.querySelector('#topic option').disabled"))
-        pg.locator("label[for=topic]").click()
-        self.assertEqual(pg.evaluate("document.activeElement.id"), "topic")
-        pg.locator("#topic").select_option("bug"); self.settle(pg, 200)
-        self.assertEqual(pg.locator("#topic").input_value(), "bug")
-        # Typing elsewhere re-renders the page; a controlled select and textarea must not lose their values.
-        pg.locator("#email").fill("a@b.co"); self.settle(pg, 200)
-        self.assertEqual(pg.locator("#topic").input_value(), "bug")
+        pg.locator("#email").fill("a@b.co"); self.settle(pg, 200)   # a re-render must not lose it
         self.assertEqual(pg.locator("#message").input_value(), "Hello there")
-        # Keyboard: with focus on the select, ArrowDown moves to the next choice (Firefox) or opens the list,
-        # where ArrowDown and Enter choose it (Chromium's customisable select).
-        pg.locator("#topic").focus(); pg.keyboard.press("ArrowDown"); self.settle(pg, 200)
-        if pg.evaluate("document.querySelector('#topic').matches(':open')"):
-            pg.keyboard.press("ArrowDown"); pg.keyboard.press("Enter"); self.settle(pg, 200)
-        self.assertNotEqual(pg.locator("#topic").input_value(), "bug")
+        m = pg.evaluate("(() => { const e = document.querySelector('#message'); return [e.getBoundingClientRect().height, parseFloat(getComputedStyle(e).fontSize)] })()")
+        self.assertGreaterEqual(m[0], 44); self.assertGreaterEqual(m[1], 16)
+
+    def dropdown(self, pg):
+        d = {"button": pg.locator("#topic"), "list": pg.locator("#topic-list"), "options": pg.locator("#topic-list [role=option]")}
+        d["label"] = lambda: pg.locator("#topic .dropdown-label").inner_text()
+        d["open"] = lambda: d["button"].get_attribute("aria-expanded") == "true"
+        d["active"] = lambda: pg.evaluate("(() => { const b = document.querySelector('#topic'); const a = b.getAttribute('aria-activedescendant'); return a ? document.getElementById(a).textContent.trim() : null })()")
+        return d
+
+    @per_browser
+    def test_the_dropdown_works_by_mouse(self, name, br):
+        pg = self.open(br, "/elements"); d = self.dropdown(pg)
+        self.assertEqual(d["label"](), "Choose a topic"); self.assertFalse(d["open"]()); self.assertFalse(d["list"].is_visible())
+        d["button"].click(); self.settle(pg, 300)
+        self.assertTrue(d["open"]()); self.assertTrue(d["list"].is_visible()); self.assertEqual(d["options"].count(), 3)
+        heights = pg.evaluate("[...document.querySelectorAll('#topic-list [role=option]')].map(e => e.getBoundingClientRect().height)")
+        self.assertGreaterEqual(min(heights), 44, heights)
+        d["options"].nth(1).click(); self.settle(pg, 300)
+        self.assertEqual(d["label"](), "A bug"); self.assertFalse(d["open"]()); self.assertFalse(d["list"].is_visible())
+        self.assertEqual(d["options"].nth(1).get_attribute("aria-selected"), "true")
+        self.assertEqual(pg.evaluate("document.activeElement.id"), "topic", "focus stays on the button")
+        # Clicking elsewhere closes it, and a re-render keeps the choice.
+        d["button"].click(); self.settle(pg, 200); self.assertTrue(d["open"]())
+        pg.locator("h2", has_text="Form fields").click(); self.settle(pg, 300)
+        self.assertFalse(d["open"]())
+        pg.locator("#email").fill("a@b.co"); self.settle(pg, 200)
+        self.assertEqual(d["label"](), "A bug")
         self.assertEqual(pg.errs, [])
 
     @per_browser
-    def test_textarea_and_select_keep_the_touch_size_and_the_chevron_does_not_block_clicks(self, name, br):
-        pg = self.open(br, "/elements")
-        for sel in ("#message", "#topic"):
-            m = pg.evaluate(f"(() => {{ const e = document.querySelector('{sel}'), s = getComputedStyle(e); return [e.getBoundingClientRect().height, parseFloat(s.fontSize)] }})()")
-            self.assertGreaterEqual(m[0], 44, f"{sel} {m}"); self.assertGreaterEqual(m[1], 16, f"{sel} font {m}")
-        if pg.locator(".select-chevron").is_visible():   # Chromium draws its own arrow instead
-            pg.locator(".select-chevron").scroll_into_view_if_needed()
-            hit = pg.evaluate("""(() => { const c = document.querySelector('.select-chevron').getBoundingClientRect();
-                return document.elementFromPoint(c.left + c.width / 2, c.top + c.height / 2).id })()""")
-            self.assertEqual(hit, "topic", "a click on the chevron must reach the select")
+    def test_the_dropdown_works_by_keyboard(self, name, br):
+        pg = self.open(br, "/elements"); d = self.dropdown(pg)
+        pg.locator("#nickname").focus(); pg.keyboard.press("Tab")           # Tab reaches it from the field before
+        self.assertEqual(pg.evaluate("document.activeElement.id"), "topic")
+        pg.keyboard.press("ArrowDown"); self.settle(pg, 200)
+        self.assertTrue(d["open"]()); self.assertEqual(d["active"](), "A question")
+        pg.keyboard.press("ArrowDown"); self.assertEqual(d["active"](), "A bug")
+        pg.keyboard.press("End"); self.assertEqual(d["active"](), "An idea")
+        pg.keyboard.press("ArrowDown"); self.assertEqual(d["active"](), "An idea", "no wrap past the end")
+        pg.keyboard.press("Home"); self.assertEqual(d["active"](), "A question")
+        pg.keyboard.press("ArrowDown"); pg.keyboard.press("Enter"); self.settle(pg, 300)
+        self.assertEqual(d["label"](), "A bug"); self.assertFalse(d["open"]())
+        # Reopening starts on the current choice; Escape closes without changing it and keeps focus.
+        pg.keyboard.press("Enter"); self.settle(pg, 200)
+        self.assertTrue(d["open"]()); self.assertEqual(d["active"](), "A bug")
+        pg.keyboard.press("ArrowDown"); pg.keyboard.press("Escape"); self.settle(pg, 300)
+        self.assertFalse(d["open"]()); self.assertEqual(d["label"](), "A bug")
+        self.assertEqual(pg.evaluate("document.activeElement.id"), "topic")
+        # Space opens and chooses, and its key-up does not toggle the list again.
+        pg.keyboard.press("Space"); self.settle(pg, 200); self.assertTrue(d["open"]())
+        pg.keyboard.press("ArrowDown"); pg.keyboard.press("Space"); self.settle(pg, 300)
+        self.assertFalse(d["open"]()); self.assertEqual(d["label"](), "An idea")
+        # Typing a letter opens the list at the next match; the same letter again cycles; Tab closes and moves on.
+        pg.keyboard.press("a"); self.settle(pg, 200)
+        self.assertTrue(d["open"]()); self.assertEqual(d["active"](), "A question")
+        pg.keyboard.press("a"); self.assertEqual(d["active"](), "A bug")
+        pg.keyboard.press("z"); self.assertEqual(d["active"](), "A bug", "no match leaves it where it is")
+        pg.keyboard.press("Escape"); self.settle(pg, 200)
+        pg.keyboard.press("Enter"); pg.keyboard.press("Tab"); self.settle(pg, 300)
+        self.assertFalse(d["open"]()); self.assertEqual(pg.evaluate("document.activeElement.id"), "message")
+        self.assertEqual(pg.errs, [])
 
     @per_browser
-    def test_the_drop_down_list_follows_the_theme(self, name, br):
-        probe = """(() => { const s = document.querySelector('#topic'), o = s.querySelector('option:nth-child(2)'), a = getComputedStyle(o);
-            return [a.backgroundColor, a.color, getComputedStyle(document.body).backgroundColor, getComputedStyle(document.querySelector('.card, .input')).backgroundColor] })()"""
-        for scheme in ("light", "dark"):
-            ctx = br.new_context(viewport={"width": 1280, "height": 900}, color_scheme=scheme, reduced_motion="reduce"); self.addCleanup(ctx.close)
-            pg = ctx.new_page(); pg.goto(URL + "/elements"); pg.wait_for_selector("main h1"); pg.wait_for_timeout(800)
-            opt_bg, opt_fg, page_bg, surface = pg.evaluate(probe)
-            self.assertNotEqual(opt_bg, "rgba(0, 0, 0, 0)", f"{scheme}: options must not fall back to the system colour")
-            self.assertEqual(opt_bg, surface, f"{scheme}: option background is the surface token")
-            self.assertEqual(pg.evaluate("getComputedStyle(document.querySelector('#topic')).color"), opt_fg, f"{scheme}: option text is the text token")
+    def test_the_dropdown_label_click_chevron_click_and_touch_size(self, name, br):
+        pg = self.open(br, "/elements"); d = self.dropdown(pg)
+        pg.locator("label[for=topic]").click(); self.settle(pg, 200)
+        self.assertEqual(pg.evaluate("document.activeElement.id"), "topic", "the label reaches the control")
+        pg.keyboard.press("Escape"); self.settle(pg, 200)
+        m = pg.evaluate("(() => { const e = document.querySelector('#topic'); return [e.getBoundingClientRect().height, parseFloat(getComputedStyle(e).fontSize)] })()")
+        self.assertGreaterEqual(m[0], 44); self.assertGreaterEqual(m[1], 16)
+        c = pg.evaluate("(() => { const r = document.querySelector('.select-chevron').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2] })()")
+        pg.mouse.click(c[0], c[1]); self.settle(pg, 300)
+        self.assertTrue(d["open"](), "a click on the chevron opens the list")
 
-    def test_chromium_draws_the_open_list_from_the_tokens(self):
-        br = BROWSERS["chromium"]
+    @per_browser
+    def test_the_dropdown_list_follows_the_theme_and_flips_when_there_is_no_room(self, name, br):
         for scheme in ("light", "dark"):
             ctx = br.new_context(viewport={"width": 1280, "height": 900}, color_scheme=scheme, reduced_motion="reduce"); self.addCleanup(ctx.close)
             pg = ctx.new_page(); pg.goto(URL + "/elements"); pg.wait_for_selector("main h1"); pg.wait_for_timeout(800)
-            pg.locator("#topic").scroll_into_view_if_needed(); pg.locator("#topic").click(); pg.wait_for_timeout(400)
-            info = pg.evaluate("""(() => { const s = document.querySelector('#topic'); const p = getComputedStyle(s, '::picker(select)');
-                const surface = getComputedStyle(document.querySelector('.input')).backgroundColor;
-                const o = [...s.querySelectorAll('option')].map(e => e.getBoundingClientRect().height);
-                return { open: s.matches(':open'), bg: p.backgroundColor, surface, radius: p.borderTopLeftRadius, heights: o } })()""")
-            self.assertTrue(info["open"], info)
-            self.assertEqual(info["bg"], info["surface"], f"{scheme}: the list is the surface colour: {info}")
-            self.assertNotEqual(info["radius"], "0px", info)
-            self.assertTrue(all(h >= 44 for h in info["heights"][1:]), f"{scheme}: option touch size {info}")
+            d = self.dropdown(pg); d["button"].scroll_into_view_if_needed(); d["button"].click(); self.settle(pg, 300)
+            info = pg.evaluate("""(() => { const l = document.querySelector('#topic-list'), s = getComputedStyle(l), b = document.querySelector('#topic').getBoundingClientRect(), r = l.getBoundingClientRect();
+                return { bg: s.backgroundColor, surface: getComputedStyle(document.querySelector('.input')).backgroundColor, radius: s.borderTopLeftRadius, border: s.borderTopColor,
+                         page: getComputedStyle(document.body).backgroundColor, below: r.top >= b.bottom - 1, width: Math.round(r.width), buttonWidth: Math.round(b.width) } })()""")
+            self.assertEqual(info["bg"], info["surface"], f"{scheme}: {info}")
+            self.assertNotEqual(info["radius"], "0px"); self.assertNotEqual(info["border"], info["bg"])
+            self.assertTrue(info["below"], f"{scheme}: opens below with room: {info}")
+            self.assertEqual(info["width"], info["buttonWidth"], "the list is as wide as the button")
+            # The selected option is drawn in the text-safe accent.
+            d["options"].nth(2).click(); self.settle(pg, 300); d["button"].click(); self.settle(pg, 300)
+            sel = pg.evaluate("[getComputedStyle(document.querySelector('#topic-list [aria-selected=true]')).color, getComputedStyle(document.querySelector('.pill--accent')).color]")
+            self.assertEqual(sel[0], sel[1], f"{scheme}: selected option uses the accent text colour")
             pg.keyboard.press("Escape")
+        # Little room below: the list opens upward instead of running off the screen.
+        ctx = br.new_context(viewport={"width": 1280, "height": 520}, reduced_motion="reduce"); self.addCleanup(ctx.close)
+        pg = ctx.new_page(); pg.goto(URL + "/elements"); pg.wait_for_selector("main h1"); pg.wait_for_timeout(800)
+        d = self.dropdown(pg)
+        pg.evaluate("(() => { const b = document.querySelector('#topic'); window.scrollBy(0, b.getBoundingClientRect().bottom - innerHeight + 40) })()"); self.settle(pg, 200)
+        d["button"].click(); self.settle(pg, 300)
+        up = pg.evaluate("(() => { const l = document.querySelector('#topic-list').getBoundingClientRect(), b = document.querySelector('#topic').getBoundingClientRect(); return [l.bottom <= b.top + 1, l.top >= 0] })()")
+        self.assertEqual(up, [True, True], "opens upward and stays on screen")
 
+    @per_browser
+    def test_on_a_phone_the_open_dropdown_is_a_sheet_at_the_bottom_of_the_screen(self, name, br):
+        ctx = br.new_context(viewport={"width": 390, "height": 760}, has_touch=True, reduced_motion="reduce"); self.addCleanup(ctx.close)
+        pg = ctx.new_page(); pg.goto(URL + "/elements"); pg.wait_for_selector("main h1"); pg.wait_for_timeout(800)
+        d = self.dropdown(pg); d["button"].scroll_into_view_if_needed(); d["button"].tap(); self.settle(pg, 300)
+        self.assertTrue(d["open"]())
+        r = pg.evaluate("(() => { const l = document.querySelector('#topic-list').getBoundingClientRect(); return [l.left, l.right, l.bottom, innerWidth, innerHeight, document.documentElement.scrollWidth] })()")
+        self.assertGreaterEqual(r[0], 8); self.assertLessEqual(r[1], r[3] - 8); self.assertLessEqual(r[2], r[4], r)
+        self.assertGreater(r[2], r[4] - 40, f"sits at the bottom edge: {r}"); self.assertLessEqual(r[5], r[3], "no sideways scroll")
+        d["options"].nth(0).tap(); self.settle(pg, 300)
+        self.assertEqual(d["label"](), "A question"); self.assertFalse(d["open"]())
 
     @per_browser
     def test_the_focus_ring_uses_the_text_safe_accent(self, name, br):

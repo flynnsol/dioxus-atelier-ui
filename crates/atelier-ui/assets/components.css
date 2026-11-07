@@ -82,7 +82,9 @@
 }
 
 /* Page transition on route change (recipe 21, enter only). Rust remounts .page on a route key. */
-.page { animation: page-in var(--dur-slow) var(--ease-out) both; }
+/* Fill backwards only: a transform or filter left on .page after the animation would make it the containing
+   block for position: fixed descendants (the dropdown sheet, a modal), pinning them to the page, not the screen. */
+.page { animation: page-in var(--dur-slow) var(--ease-out) backwards; }
 @keyframes page-in {
   from { opacity: 0; filter: blur(8px); transform: translateY(12px); }
   to { opacity: 1; filter: none; transform: none; }
@@ -558,54 +560,91 @@ html:has(dialog.modal[open]) { overflow: hidden; scrollbar-gutter: stable; }
   transition: border-color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out);
 }
 .input--textarea { min-height: 7rem; resize: vertical; line-height: 1.5; }
-.select-wrap { position: relative; }
-.input--select { appearance: none; padding-inline-end: var(--space-12); cursor: pointer; }
+/* ---------- Dropdown (the Select component) ---------- */
+/* A button that keeps focus and a listbox. Phone first: the open list is a sheet at the bottom of the
+   screen; from 48rem it drops down from the button (or opens upward when there is no room below). */
+.dropdown { position: relative; }
+.dropdown-button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  width: 100%;
+  text-align: start;
+  cursor: pointer;
+}
+.dropdown-button:disabled { cursor: not-allowed; }
+.dropdown-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dropdown-label.is-placeholder { color: var(--color-text-muted); }
 /* A chevron drawn from two borders: it takes the text colour and needs no image. */
 .select-chevron {
-  position: absolute;
-  inset-inline-end: var(--space-4);
-  top: 50%;
+  flex: none;
   width: 8px;
   height: 8px;
   border-right: 2px solid var(--color-text-muted);
   border-bottom: 2px solid var(--color-text-muted);
-  transform: translateY(-70%) rotate(45deg);
+  transform: translateY(-25%) rotate(45deg);
+  transition: transform var(--dur-fast) var(--ease-out);
   pointer-events: none;
 }
-.input:disabled ~ .select-chevron { opacity: 0.6; }
-/* The list. Every browser: the options take the surface and text colours rather than the system's. */
-.input--select option { background: var(--color-surface); color: var(--color-text); }
-.input--select option:checked { background: var(--color-surface-2); }
-/* Browsers with customisable selects (Chromium): the whole list is drawn from the tokens. */
-@supports (appearance: base-select) {
-  .input--select, .input--select::picker(select) { appearance: base-select; }
-  .select-chevron { display: none; }   /* the built-in arrow replaces the drawn one */
-  .input--select { align-items: center; }
-  .input--select::picker-icon { color: var(--color-text-muted); transition: rotate var(--dur-fast) var(--ease-out); }
-  .input--select:open::picker-icon { rotate: 180deg; }
-  .input--select::picker(select) {
-    background: var(--color-surface);
-    color: var(--color-text);
-    border: 1px solid var(--color-border);
+.dropdown-button[aria-expanded="true"] .select-chevron { transform: translateY(25%) rotate(225deg); }
+.dropdown-list {
+  position: fixed;
+  inset-inline: var(--space-4);
+  bottom: calc(var(--space-4) + env(safe-area-inset-bottom));
+  z-index: 20;
+  max-height: 60dvh;
+  overflow-y: auto;
+  margin: 0;
+  padding: var(--space-2);
+  list-style: none;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--space-4);
+  box-shadow: 0 12px 32px color-mix(in srgb, var(--color-text) 16%, transparent);
+  visibility: hidden;
+  opacity: 0;
+  transform: translateY(var(--space-2));
+  transition: opacity var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out), visibility 0s linear var(--dur-fast);
+}
+.dropdown-list.is-open {
+  visibility: visible;
+  opacity: 1;
+  transform: none;
+  transition: opacity var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out), visibility 0s;
+}
+@media (min-width: 48rem) {
+  .dropdown-list {
+    position: absolute;
+    inset-inline: 0;
+    bottom: auto;
+    top: calc(100% + var(--space-1));
+    max-height: min(18rem, 50dvh);
     border-radius: var(--space-3);
-    padding: var(--space-2);
-    margin-block: var(--space-1);
-    box-shadow: 0 12px 32px color-mix(in srgb, var(--color-text) 16%, transparent);
   }
-  .input--select option {
-    display: flex;
-    align-items: center;
-    min-height: 44px;
-    padding: var(--space-2) var(--space-3);
-    border-radius: var(--space-2);
-    cursor: pointer;
-  }
-  .input--select option:focus-visible { background: var(--color-surface-2); }
-  @media (hover: hover) and (pointer: fine) {
-    .input--select option:hover { background: var(--color-surface-2); }
-  }
-  .input--select option:checked { color: var(--color-accent-text); font-weight: 600; background: transparent; }
-  .input--select option:disabled { color: var(--color-text-muted); cursor: default; }
+  .dropdown-list[data-placement="top"] { top: auto; bottom: calc(100% + var(--space-1)); transform: translateY(calc(var(--space-2) * -1)); }
+  .dropdown-list[data-placement="top"].is-open { transform: none; }
+}
+.dropdown-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: 44px;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--space-2);
+  cursor: pointer;
+}
+.dropdown-option.is-active { background: var(--color-surface-2); }
+.dropdown-option[aria-selected="true"] { color: var(--color-accent-text); font-weight: 600; }
+.dropdown-check { flex: none; width: 6px; height: 11px; }
+.dropdown-option[aria-selected="true"] .dropdown-check {
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: translateY(-15%) rotate(45deg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .dropdown-list, .dropdown-list.is-open, .select-chevron { transition: none; }
 }
 .input::placeholder { color: var(--color-text-muted); }
 .input:focus-visible { border-color: var(--color-accent-text); }

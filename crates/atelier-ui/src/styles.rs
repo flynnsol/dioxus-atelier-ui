@@ -281,27 +281,40 @@ mod tests {
     }
 
     #[test]
-    fn textarea_and_select_share_the_input_look_with_what_each_needs() {
+    fn the_textarea_resizes_vertically_and_the_dropdown_button_is_an_input_that_holds_a_chevron() {
         let ta = declarations(COMPONENTS_SRC, ".input--textarea");
         assert!(ta.contains("resize: vertical") && ta.contains("min-height"), "{ta}");
-        let sel = declarations(COMPONENTS_SRC, ".input--select");
-        assert!(sel.contains("appearance: none") && sel.contains("padding-inline-end"), "room for the chevron: {sel}");
-        // The chevron sits over the select and must not swallow the click that opens it.
+        assert!(declarations(COMPONENTS_SRC, ".dropdown").contains("position: relative"));
+        let button = declarations(COMPONENTS_SRC, ".dropdown-button");
+        assert!(button.contains("justify-content: space-between") && button.contains("text-align: start"), "{button}");
+        // The chevron sits inside the button and must not swallow the click that opens the list.
         assert!(declarations(COMPONENTS_SRC, ".select-chevron").contains("pointer-events: none"));
-        assert!(declarations(COMPONENTS_SRC, ".select-wrap").contains("position: relative"));
+        assert!(COMPONENTS_SRC.contains(r#".dropdown-button[aria-expanded="true"] .select-chevron"#), "it turns over when open");
+        assert!(declarations(COMPONENTS_SRC, ".dropdown-label.is-placeholder").contains("color: var(--color-text-muted)"));
     }
 
     #[test]
-    fn the_drop_down_list_is_themed_everywhere_and_fully_styled_where_the_browser_allows() {
-        // Every browser: the options take the surface and text colours instead of the system's.
-        let opt = declarations(COMPONENTS_SRC, ".input--select option");
-        assert!(opt.contains("background: var(--color-surface)") && opt.contains("color: var(--color-text)"), "{opt}");
-        // Browsers with customisable selects: the whole list is drawn from the tokens.
-        let (_, after) = COMPONENTS_SRC.split_once("@supports (appearance: base-select) {").expect("a base-select block");
-        let block = after.split("\n}\n").next().unwrap();
-        for needle in ["::picker(select)", "background: var(--color-surface)", "border: 1px solid var(--color-border)", "::picker-icon", "min-height: 44px"] {
-            assert!(block.contains(needle), "missing {needle} in {block}");
+    fn the_dropdown_list_is_drawn_from_the_tokens_hidden_when_closed_and_a_sheet_on_a_phone() {
+        let list = declarations(COMPONENTS_SRC, ".dropdown-list");
+        for needle in ["background: var(--color-surface)", "border: 1px solid var(--color-border)", "border-radius", "box-shadow", "visibility: hidden", "z-index: 20"] {
+            assert!(list.contains(needle), "{needle} in {list}");
         }
-        assert!(block.contains(".select-chevron { display: none; }"), "the built-in arrow replaces the drawn one");
+        assert!(list.contains("position: fixed") && list.contains("env(safe-area-inset-bottom)") && list.contains("60dvh"), "a bottom sheet by default: {list}");
+        assert!(declarations(COMPONENTS_SRC, ".dropdown-list.is-open").contains("visibility: visible"));
+        let (_, wide) = COMPONENTS_SRC.split_once("@media (min-width: 48rem) {\n  .dropdown-list").expect("a 48rem block for the list");
+        let wide = wide.split("\n}").next().unwrap();
+        assert!(wide.contains("position: absolute"), "below the button from tablet up: {wide}");
+        assert!(wide.contains(r#".dropdown-list[data-placement="top"]"#), "it can open upward: {wide}");
+        let opt = declarations(COMPONENTS_SRC, ".dropdown-option");
+        assert!(opt.contains("min-height: 44px"), "{opt}");
+        assert!(declarations(COMPONENTS_SRC, ".dropdown-option.is-active").contains("background: var(--color-surface-2)"));
+        assert!(declarations(COMPONENTS_SRC, r#".dropdown-option[aria-selected="true"]"#).contains("color: var(--color-accent-text)"));
+        assert!(!COMPONENTS_SRC.contains("base-select"), "no browser-specific select styling is left");
+    }
+
+    #[test]
+    fn the_page_transition_leaves_no_transform_behind_so_fixed_children_stay_fixed_to_the_screen() {
+        let page = declarations(COMPONENTS_SRC, ".page");
+        assert!(page.contains("backwards") && !page.contains("both") && !page.contains("forwards"), "{page}");
     }
 }
