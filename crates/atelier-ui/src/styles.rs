@@ -52,4 +52,41 @@ mod tests {
             .any(|l| l.contains('#') && l.contains(':') && !l.contains("var("));
         assert!(!raw, "components.css contains a raw hex colour");
     }
+
+    /// Value of a `--name: #rrggbb;` line inside the block that starts at `block`.
+    fn colour(block: &str, name: &str) -> (f64, f64, f64) {
+        let start = TOKENS_SRC.find(block).expect("block");
+        let body = &TOKENS_SRC[start..start + TOKENS_SRC[start..].find('}').unwrap()];
+        let line = body.lines().find(|l| l.trim_start().starts_with(name)).unwrap_or_else(|| panic!("{name} in {block}"));
+        let hex = line.split('#').nth(1).unwrap().trim_end_matches(';').trim();
+        let n = |i: usize| u8::from_str_radix(&hex[i..i + 2], 16).unwrap() as f64;
+        (n(0), n(2), n(4))
+    }
+
+    fn luminance((r, g, b): (f64, f64, f64)) -> f64 {
+        let f = |c: f64| {
+            let c = c / 255.0;
+            if c <= 0.03928 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) }
+        };
+        0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b)
+    }
+
+    fn contrast(a: (f64, f64, f64), b: (f64, f64, f64)) -> f64 {
+        let (la, lb) = (luminance(a), luminance(b));
+        (la.max(lb) + 0.05) / (la.min(lb) + 0.05)
+    }
+
+    #[test]
+    fn accent_text_meets_contrast_on_the_page_background_in_both_themes() {
+        for block in [":root {", r#":root[data-theme="dark"] {"#] {
+            let ratio = contrast(colour(block, "--color-accent-text"), colour(block, "--color-bg"));
+            assert!(ratio >= 4.5, "{block} accent-text contrast {ratio:.2}");
+        }
+    }
+
+    #[test]
+    fn stat_numbers_use_the_accent_text_token() {
+        let stat = COMPONENTS_SRC.split(".stat-number {").nth(1).unwrap().split('}').next().unwrap();
+        assert!(stat.contains("var(--color-accent-text)"), "{stat}");
+    }
 }

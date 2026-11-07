@@ -86,4 +86,15 @@ mod tests {
             .any(|l| l.contains('#') && l.contains(':') && !l.contains("var("));
         assert!(!raw, "gallery.css contains a raw hex colour");
     }
+
+    #[test]
+    fn motion_page_shows_stats_and_staggered_reveals() {
+        let html = render_at("/motion");
+        assert_eq!(count(&html, "data-target"), 3, "three count-up stats");
+        assert!(count(&html, r#"class="reveal""#) >= 3, "revealed cards");
+        for i in 0..3 {
+            assert!(html.contains(&format!("--i: {i}")), "stagger index {i}");
+        }
+        assert_eq!(count(&html, "<h1"), 1);
+    }
 }

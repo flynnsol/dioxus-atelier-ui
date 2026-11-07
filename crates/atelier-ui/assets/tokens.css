@@ -11,6 +11,7 @@
   --color-text-muted: #5a6b65;
   --color-border: #d5e0db;
   --color-accent: #0fb58a;
+  --color-accent-text: #087a5c;   /* accent used as text: 4.5:1 or more on --color-bg */
   --color-accent-contrast: #02130e;
 }
 :root[data-theme="dark"] {
@@ -21,6 +22,7 @@
   --color-text-muted: #8aa399;
   --color-border: #1c3329;
   --color-accent: #2fe0b0;
+  --color-accent-text: #2fe0b0;
   --color-accent-contrast: #02130e;
 }
 

@@ -12,3 +12,12 @@ dioxus = { workspace = true }
 default = []
 web = ["dioxus/web"]
 server = ["dioxus/server"]
+
+# Animation crates are browser-only. As a plain dependency, dioxus-motion breaks hydration in
+# fullstack (server) builds, so it lives under wasm32 only.
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+dioxus-motion = { version = "0.4.0", default-features = false, features = ["web"] }
+web-sys = { version = "0.3", features = ["Window", "MediaQueryList"] }
+
+[dev-dependencies]
+dioxus-ssr = "0.7.10"

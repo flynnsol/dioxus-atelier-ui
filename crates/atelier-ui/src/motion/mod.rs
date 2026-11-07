@@ -1,0 +1,14 @@
+//! Motion primitives. CSS does the motion; Rust decides when.
+
+mod count_up;
+mod reveal;
+
+pub use count_up::{format_thousands, CountUp};
+pub use reveal::Reveal;
+
+#[cfg(test)]
+pub(crate) fn render(app: fn() -> dioxus::prelude::Element) -> String {
+    let mut vdom = dioxus::prelude::VirtualDom::new(app);
+    vdom.rebuild_in_place();
+    dioxus_ssr::render(&vdom)
+}
