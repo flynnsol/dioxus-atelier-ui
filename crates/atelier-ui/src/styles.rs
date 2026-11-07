@@ -188,4 +188,21 @@ mod tests {
             assert!(ratio >= 3.0, "{block} focus ring contrast {ratio:.2}");
         }
     }
+
+    #[test]
+    fn the_danger_colour_is_readable_as_text_in_both_themes() {
+        for block in [":root {", r#":root[data-theme="dark"] {"#] {
+            let ratio = contrast(colour(block, "--color-danger"), colour(block, "--color-bg"));
+            assert!(ratio >= 4.5, "{block} danger contrast {ratio:.2}");
+        }
+    }
+
+    #[test]
+    fn form_fields_are_styled_from_tokens_with_a_44px_target_and_an_error_state() {
+        let input = declarations(COMPONENTS_SRC, ".input");
+        assert!(input.contains("min-height: 44px"), "{input}");
+        assert!(declarations(COMPONENTS_SRC, r#".input[aria-invalid="true"]"#).contains("var(--color-danger)"));
+        assert!(declarations(COMPONENTS_SRC, ".field-error").contains("color: var(--color-danger)"));
+        assert!(declarations(COMPONENTS_SRC, ".field-error:empty").contains("display: none"), "an empty live region takes no space");
+    }
 }

@@ -115,3 +115,7 @@ main:focus { outline: none; }
 .element-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); }
 .element-row + .element-row { margin-top: var(--space-4); }
 .element-subtitle { font-size: 1.25rem; margin-block: var(--space-8) var(--space-4); }
+
+.demo-form { display: grid; gap: var(--space-6); max-width: 440px; }
+.demo-form .element-row { margin-top: var(--space-2); }
+.demo-form .element-row p { margin: 0; }

@@ -205,4 +205,14 @@ mod tests {
     fn the_nav_lists_elements() {
         assert!(render_at("/").contains(r#"href="/elements""#));
     }
+
+    #[test]
+    fn elements_page_has_a_sign_up_form_with_labelled_fields() {
+        let html = render_at("/elements");
+        assert_eq!(count(&html, "<form"), 1);
+        assert!(html.contains(r#"for="email""#) && html.contains("We never share it."));
+        assert!(html.contains(r#"id="email-error""#), "the live region for the error is in the page from the start");
+        assert!(!html.contains("aria-invalid"), "valid until submitted");
+        assert!(html.contains("Sign up"));
+    }
 }

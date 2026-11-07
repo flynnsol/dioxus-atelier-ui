@@ -12,7 +12,7 @@ pub mod theme;
 
 pub mod prelude {
     //! Convenience re-exports for consumers.
-    pub use crate::elements::{Badge, BadgeTone, Button, ButtonSize, ButtonVariant, Card};
+    pub use crate::elements::{Badge, BadgeTone, Button, ButtonSize, ButtonVariant, Card, Field, Input, InputType};
     pub use crate::fonts::Fonts;
     pub use crate::motion::{prefers_reduced_motion, Arrow, CountUp, Hover, PointerVars, Reveal, RevealSpeed, RollText};
     pub use crate::styles::Styles;

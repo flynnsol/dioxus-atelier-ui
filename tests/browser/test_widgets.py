@@ -405,6 +405,44 @@ class Elements(BrowserCase):
         self.assertEqual(ring["width"], "2px")
 
     @per_browser
+    def test_form_fields_are_labelled_validated_and_announced(self, name, br):
+        pg = self.open(br, "/elements")
+        email = pg.locator("#email")
+        pg.locator("label[for=email]").click()
+        self.assertEqual(pg.evaluate("document.activeElement.id"), "email", "clicking the label focuses the input")
+        self.assertEqual(pg.evaluate("document.querySelector('#email').getAttribute('aria-describedby')"), "email-hint")
+        self.assertIsNone(email.get_attribute("aria-invalid"))
+        self.assertEqual(pg.evaluate("document.querySelector('#email-error').getAttribute('aria-live')"), "polite")
+        self.assertEqual(pg.evaluate("document.querySelector('#email-error').textContent"), "", "empty until there is an error")
+        pg.locator("#signup button[type=submit]").click(); self.settle(pg, 400)
+        self.assertEqual(email.get_attribute("aria-invalid"), "true")
+        self.assertEqual(email.get_attribute("aria-describedby"), "email-hint email-error")
+        self.assertIn("Enter an email address", pg.locator("#email-error").inner_text())
+        self.assertEqual(pg.evaluate("document.activeElement.id"), "email", "focus moves to the invalid field")
+        self.assertEqual(pg.locator("#form-done").count(), 0)
+        email.fill("not-an-email"); pg.locator("#signup button[type=submit]").click(); self.settle(pg, 300)
+        self.assertEqual(email.get_attribute("aria-invalid"), "true")
+        email.fill("a@b.co")
+        self.assertIsNone(email.get_attribute("aria-invalid"), "typing clears the error")
+        pg.locator("#signup button[type=submit]").click(); self.settle(pg, 300)
+        self.assertEqual(pg.locator("#form-done").inner_text().strip(), "Thanks, a@b.co.")
+        self.assertEqual(pg.errs, [])
+
+    @per_browser
+    def test_a_disabled_field_is_not_focusable_and_the_required_marker_is_decorative(self, name, br):
+        pg = self.open(br, "/elements")
+        self.assertTrue(pg.locator("#plan").is_disabled())
+        pg.locator("#email").focus()
+        ids = []
+        for _ in range(6):
+            pg.keyboard.press("Tab"); ids.append(pg.evaluate("document.activeElement.id"))
+        self.assertNotIn("plan", ids)
+        self.assertEqual(pg.evaluate("document.querySelector('label[for=email] .field-required').getAttribute('aria-hidden')"), "true")
+        self.assertTrue(pg.evaluate("document.querySelector('#email').required"))
+        self.assertFalse(pg.evaluate("document.querySelector('#nickname').required"), "optional fields are not required")
+        self.assertFalse(pg.evaluate("document.querySelector('#nickname').disabled"), "an enabled field is not disabled")
+
+    @per_browser
     def test_cards_and_badges_render_with_one_accent_card(self, name, br):
         pg = self.open(br, "/elements")
         self.assertEqual(pg.evaluate("document.querySelectorAll('.card--highlight').length"), 1)

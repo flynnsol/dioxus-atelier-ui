@@ -8,10 +8,22 @@ const VARIANTS: [(ButtonVariant, &str); 3] = [
 ];
 const SIZES: [(ButtonSize, &str); 3] = [(ButtonSize::Small, "Small"), (ButtonSize::Medium, "Medium"), (ButtonSize::Large, "Large")];
 
-/// Buttons, badges and cards. More elements are added here as they are built.
+/// Good enough for a demo: something before an @, and a dot after it.
+fn looks_like_an_email(s: &str) -> bool {
+    match s.split_once('@') {
+        Some((name, host)) => !name.is_empty() && host.contains('.') && !host.starts_with('.') && !host.ends_with('.'),
+        None => false,
+    }
+}
+
+/// Buttons, badges, cards and form fields. More elements are added here as they are built.
 #[component]
 pub fn Elements() -> Element {
     let mut clicks = use_signal(|| 0u32);
+    let mut email = use_signal(String::new);
+    let mut nickname = use_signal(String::new);
+    let mut error = use_signal(String::new);
+    let mut done = use_signal(|| None::<String>);
     rsx! {
         section { class: "section container",
             span { class: "pill", "Elements" }
@@ -42,6 +54,56 @@ pub fn Elements() -> Element {
             div { class: "element-row",
                 Badge { "Draft" }
                 Badge { tone: BadgeTone::Accent, "New" }
+            }
+        }
+        section { class: "container section-tight",
+            h2 { class: "section-title", "Form fields" }
+            p { class: "muted", "A field wires its label, hint and error to the input, and announces errors." }
+            form {
+                id: "signup",
+                class: "demo-form",
+                // Our own message replaces the browser's validation bubble.
+                novalidate: "true",
+                onsubmit: move |e| {
+                    e.prevent_default();
+                    if looks_like_an_email(&email()) {
+                        error.set(String::new());
+                        done.set(Some(email()));
+                    } else {
+                        done.set(None);
+                        error.set("Enter an email address like name@example.com.".to_string());
+                        // Move focus to the field that needs fixing.
+                        document::eval("document.getElementById('email').focus()");
+                    }
+                },
+                Field {
+                    id: "email",
+                    label: "Email",
+                    input_type: InputType::Email,
+                    autocomplete: "email",
+                    required: true,
+                    hint: "We never share it.",
+                    value: email(),
+                    error: error(),
+                    oninput: move |v: String| {
+                        email.set(v);
+                        error.set(String::new());
+                    },
+                }
+                Field {
+                    id: "nickname",
+                    label: "Nickname",
+                    hint: "Optional.",
+                    value: nickname(),
+                    oninput: move |v: String| nickname.set(v),
+                }
+                Field { id: "plan", label: "Plan", value: "Free", disabled: true }
+                div { class: "element-row",
+                    Button { submit: true, variant: ButtonVariant::Primary, "Sign up" }
+                    if let Some(address) = done() {
+                        p { id: "form-done", class: "muted", role: "status", "Thanks, {address}." }
+                    }
+                }
             }
         }
         section { class: "container section-tight",
