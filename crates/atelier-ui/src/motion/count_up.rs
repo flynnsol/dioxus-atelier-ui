@@ -20,19 +20,12 @@ mod counter {
     use dioxus_motion::prelude::*;
     use std::time::Duration;
 
-    fn prefers_reduced_motion() -> bool {
-        web_sys::window()
-            .and_then(|w| w.match_media("(prefers-reduced-motion: reduce)").ok().flatten())
-            .map(|m| m.matches())
-            .unwrap_or(false)
-    }
-
     pub fn use_counter(_target: i64) -> (impl Fn() -> i64 + Copy, impl FnMut(i64, u64) + Copy) {
         let motion = use_motion(0.0_f32).expect("finite initial value");
         let get = move || motion.get_value().round() as i64;
         let start = move |target: i64, ms: u64| {
             let mut motion = motion;
-            let ms = if prefers_reduced_motion() { 1 } else { ms };
+            let ms = super::super::reduced::effective_ms(ms, super::super::reduced::prefers_reduced_motion());
             let cfg = AnimationConfig::new(AnimationMode::Tween(Tween::new(Duration::from_millis(ms))));
             let _ = motion.animate_to(target as f32, cfg);
         };
