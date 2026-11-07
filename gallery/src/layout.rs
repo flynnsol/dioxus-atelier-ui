@@ -8,30 +8,25 @@ pub fn Shell() -> Element {
     let route = use_route::<Route>();
     rsx! {
         a { class: "skip-link", href: "#main", "Skip to content" }
-        header { class: "site-header",
-            div { class: "container site-header-inner",
-                Link { class: "brand", to: Route::Home {}, "Atelier UI" }
-                nav { class: "site-nav", aria_label: "Primary",
-                    ul {
-                        for (label, to) in nav() {
-                            li { key: "{label}",
-                                Link { class: "link-draw", to: to, "{label}" }
-                            }
-                        }
-                    }
+        Nav {
+            label: "Primary",
+            brand: rsx! { Link { class: "brand", to: Route::Home {}, "Atelier UI" } },
+            actions: rsx! { ThemeToggle {} },
+            for (label, to) in nav() {
+                li { key: "{label}",
+                    Link { class: "link-draw", to: to, "{label}" }
                 }
-                ThemeToggle {}
             }
         }
         main { id: "main", tabindex: "-1",
             // Keyed by route so the page-in animation replays on navigation.
             div { class: "page", key: "{route}", Outlet::<Route> {} }
         }
-        footer { class: "site-footer",
-            div { class: "container site-footer-inner",
+        Footer {
+            brand: rsx! {
                 p { class: "brand", "Atelier UI" }
                 p { class: "muted", "Components for Dioxus, designed with the Atelier skills." }
-            }
+            },
         }
     }
 }

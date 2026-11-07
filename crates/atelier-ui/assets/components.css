@@ -210,6 +210,102 @@ html:has(dialog.modal[open]) { overflow: hidden; scrollbar-gutter: stable; }
   .accordion-body, .accordion-icon, .accordion-inner { transition: none; }
 }
 
+/* ---------- Nav and Footer ---------- */
+.nav {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  background: color-mix(in srgb, var(--color-bg) 85%, transparent);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--color-border);
+}
+.nav-inner {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  min-height: 64px;
+}
+.brand {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 1.25rem;
+  letter-spacing: -0.02em;
+  text-decoration: none;
+  margin: 0;
+}
+.nav-panel { margin-inline-start: auto; }
+.nav-list { display: flex; gap: var(--space-6); list-style: none; margin: 0; padding: 0; }
+.nav-list a { display: inline-block; padding-block: var(--space-3); }
+.nav-list a[aria-current="page"] { font-weight: 600; }
+.nav-actions { display: flex; align-items: center; gap: var(--space-3); }
+.nav-toggle { display: none; }
+
+@media (max-width: 720px) {
+  .nav-inner { flex-wrap: wrap; gap: var(--space-3); padding-block: var(--space-2); align-content: center; }
+  .nav-brand { margin-inline-end: auto; }
+  .nav-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 44px;
+    min-height: 44px;
+    order: 2;
+    background: transparent;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-pill);
+    color: var(--color-text);
+    cursor: pointer;
+  }
+  .nav-actions { order: 1; }
+  /* Three bars that become a cross when the menu is open. */
+  .nav-toggle-bars,
+  .nav-toggle-bars::before,
+  .nav-toggle-bars::after {
+    display: block;
+    width: 18px;
+    height: 2px;
+    background: currentColor;
+    border-radius: var(--radius-pill);
+    transition: transform var(--dur-fast) var(--ease-out), opacity var(--dur-fast) var(--ease-out);
+  }
+  .nav-toggle-bars { position: relative; }
+  .nav-toggle-bars::before,
+  .nav-toggle-bars::after { content: ""; position: absolute; left: 0; }
+  .nav-toggle-bars::before { top: -6px; }
+  .nav-toggle-bars::after { top: 6px; }
+  .nav-toggle[aria-expanded="true"] .nav-toggle-bars { background: transparent; }
+  .nav-toggle[aria-expanded="true"] .nav-toggle-bars::before { transform: translateY(6px) rotate(45deg); }
+  .nav-toggle[aria-expanded="true"] .nav-toggle-bars::after { transform: translateY(-6px) rotate(-45deg); }
+
+  /* Closed: out of sight and out of the tab order (visibility, not just height). */
+  .nav-panel {
+    order: 3;
+    flex-basis: 100%;
+    margin-inline-start: 0;
+    display: grid;
+    grid-template-rows: 0fr;
+    visibility: hidden;
+    transition: grid-template-rows var(--dur-base) var(--ease-out), visibility 0s linear var(--dur-base);
+  }
+  .nav-panel.is-open {
+    grid-template-rows: 1fr;
+    visibility: visible;
+    transition: grid-template-rows var(--dur-base) var(--ease-out), visibility 0s;
+  }
+  .nav-list { flex-direction: column; gap: 0; overflow: hidden; min-height: 0; }
+  .nav-list a { display: block; padding-block: var(--space-4); min-height: 44px; }
+}
+@media (max-width: 720px) and (prefers-reduced-motion: reduce) {
+  .nav-panel, .nav-toggle-bars, .nav-toggle-bars::before, .nav-toggle-bars::after { transition: none; }
+}
+
+.footer { border-top: 1px solid var(--color-border); padding-block: var(--space-12); }
+.footer-inner { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-6); }
+.footer-brand p { margin: 0; }
+.footer-brand p + p { margin-top: var(--space-2); }
+.footer-links { display: flex; flex-wrap: wrap; gap: var(--space-6); }
+.footer-legal { margin: var(--space-8) auto 0; color: var(--color-text-muted); font-size: 0.875rem; }
+
 /* ---------- Accessibility utilities ---------- */
 /* Visually hidden but read by screen readers: use for the final value of a count-up, icon-only labels. */
 .sr-only {

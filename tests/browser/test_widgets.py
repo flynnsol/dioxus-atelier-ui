@@ -449,6 +449,71 @@ class Elements(BrowserCase):
         self.assertGreaterEqual(pg.evaluate("document.querySelectorAll('.pill').length"), 2)
 
 
+class NavMenu(BrowserCase):
+    def narrow(self, br, path="/elements"):
+        ctx = br.new_context(viewport={"width": 390, "height": 800}, reduced_motion="reduce"); self.addCleanup(ctx.close)
+        pg = ctx.new_page(); pg.errs = []; pg.on("pageerror", lambda e: pg.errs.append(str(e)))
+        pg.goto(URL + path); pg.wait_for_selector("main h1"); pg.wait_for_timeout(900)
+        return pg
+
+    @per_browser
+    def test_wide_screens_show_the_links_in_a_row_and_no_menu_button(self, name, br):
+        pg = self.open(br, "/elements")
+        self.assertFalse(pg.locator(".nav-toggle").is_visible())
+        tops = pg.evaluate("[...document.querySelectorAll('.nav-list a')].map(a => Math.round(a.getBoundingClientRect().top))")
+        self.assertEqual(len(set(tops)), 1, f"links in one row: {tops}")
+        self.assertTrue(all(pg.locator(".nav-list a").nth(i).is_visible() for i in range(5)))
+
+    @per_browser
+    def test_narrow_screens_hide_the_links_until_the_menu_is_opened(self, name, br):
+        pg = self.narrow(br)
+        toggle = pg.locator(".nav-toggle")
+        self.assertTrue(toggle.is_visible())
+        self.assertEqual(toggle.get_attribute("aria-expanded"), "false")
+        self.assertFalse(pg.locator(".nav-list a").first.is_visible())
+        # Closed links must also be out of the tab order, not just out of sight.
+        pg.locator(".skip-link").focus()
+        seen = []
+        for _ in range(3):
+            pg.keyboard.press("Tab"); seen.append(pg.evaluate("document.activeElement.className"))
+        self.assertFalse(any("link-draw" in c for c in seen), f"tabbed into a hidden link: {seen}")
+        toggle.click(); self.settle(pg, 400)
+        self.assertEqual(toggle.get_attribute("aria-expanded"), "true")
+        self.assertTrue(pg.locator(".nav-list a").first.is_visible())
+        box = pg.evaluate("[...document.querySelectorAll('.nav-list a')].map(a => a.getBoundingClientRect().height)")
+        self.assertTrue(all(h >= 44 for h in box), f"touch targets: {box}")
+        self.assertEqual(pg.evaluate("document.documentElement.scrollWidth <= innerWidth"), True, "no sideways scroll")
+        self.assertEqual(pg.errs, [])
+
+    @per_browser
+    def test_the_header_buttons_are_round_44px_and_clear_of_the_top_edge(self, name, br):
+        # The theme button was a 60x53 oval and, in the narrow layout, sat flush against the top of the page.
+        for pg in (self.narrow(br), self.open(br, "/elements")):
+            for sel in (".theme-toggle", ".nav-toggle"):
+                box = pg.evaluate(f"(() => {{ const e = document.querySelector('{sel}'); const r = e.getBoundingClientRect(); return [r.width, r.height, r.top] }})()")
+                if box[0] == 0:
+                    continue   # the menu button is hidden on wide screens
+                self.assertEqual([round(box[0]), round(box[1])], [44, 44], f"{sel} {box}")
+                self.assertGreaterEqual(box[2], 4, f"{sel} touches the top edge: {box}")
+
+    @per_browser
+    def test_escape_closes_the_menu_and_returns_focus_to_the_button(self, name, br):
+        pg = self.narrow(br)
+        toggle = pg.locator(".nav-toggle")
+        toggle.click(); pg.locator(".nav-list a").nth(1).focus()
+        pg.keyboard.press("Escape"); self.settle(pg, 300)
+        self.assertEqual(toggle.get_attribute("aria-expanded"), "false")
+        self.assertEqual(pg.evaluate("document.activeElement.classList.contains('nav-toggle')"), True)
+
+    @per_browser
+    def test_choosing_a_link_closes_the_menu_and_goes_there(self, name, br):
+        pg = self.narrow(br)
+        pg.locator(".nav-toggle").click(); self.settle(pg, 300)
+        pg.locator(".nav-list a", has_text="Widgets").click(); pg.wait_for_selector("main h1"); self.settle(pg, 400)
+        self.assertTrue(pg.url.endswith("/widgets"), pg.url)
+        self.assertEqual(pg.locator(".nav-toggle").get_attribute("aria-expanded"), "false")
+
+
 class Layout(BrowserCase):
     PAGES = ["/", "/foundations", "/motion", "/hover", "/widgets", "/elements"]
     TOUCHING_JS = """() => {
@@ -488,7 +553,7 @@ class Layout(BrowserCase):
         sampler = """
           window.__nav = []; const t0 = performance.now();
           (function tick() {
-            const a = document.querySelector('.site-nav a[aria-current="page"]');
+            const a = document.querySelector('.nav-list a[aria-current="page"]');
             if (a) { const s = getComputedStyle(a); window.__nav.push([s.backgroundSize, s.backgroundPosition]); }
             if (performance.now() - t0 < 2000) requestAnimationFrame(tick);
           })();"""

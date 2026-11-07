@@ -150,10 +150,12 @@ mod tests {
     fn widgets_page_shows_accordions_with_one_open() {
         let html = render_at("/widgets");
         assert_eq!(count(&html, "<h1"), 1);
-        assert_eq!(count(&html, r#"role="region""#), 3, "three accordion panels");
-        assert_eq!(count(&html, r#"aria-expanded="true""#), 1, "one starts open");
-        assert_eq!(count(&html, r#"aria-expanded="false""#), 2);
-        assert_eq!(count(&html, "accordion-group"), 1, "the demo is one exclusive group");
+        // Only the page content: the nav's menu button also says aria-expanded.
+        let html = html.split("<main").nth(1).expect("main");
+        assert_eq!(count(html, r#"role="region""#), 3, "three accordion panels");
+        assert_eq!(count(html, r#"aria-expanded="true""#), 1, "one starts open");
+        assert_eq!(count(html, r#"aria-expanded="false""#), 2);
+        assert_eq!(count(html, "accordion-group"), 1, "the demo is one exclusive group");
     }
 
     #[test]
