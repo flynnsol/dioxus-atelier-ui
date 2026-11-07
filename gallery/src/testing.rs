@@ -45,6 +45,26 @@ mod tests {
     }
 
     #[test]
+    fn home_is_a_centred_hero_then_a_surface_section_then_one_accent_call_to_action() {
+        let html = render_at("/");
+        assert_eq!(count(&html, "hero--centered"), 1);
+        assert_eq!(count(&html, "section--surface"), 1);
+        assert_eq!(count(&html, "section--accent"), 1, "one accent section per page");
+        // The primary action is in the hero only: the closing section uses a different weight.
+        assert_eq!(count(&html, "btn--primary"), 1, "one primary action: {html}");
+        assert!(html.find("hero--centered").unwrap() < html.find("section--surface").unwrap());
+        assert!(html.find("section--surface").unwrap() < html.find("section--accent").unwrap());
+    }
+
+    #[test]
+    fn elements_page_shows_a_split_hero_with_a_second_level_headline() {
+        let html = render_at("/elements");
+        assert_eq!(count(&html, "<h1"), 1, "still one h1");
+        assert_eq!(count(&html, "hero--split"), 1);
+        assert!(html.contains("hero-media"));
+    }
+
+    #[test]
     fn home_call_to_action_goes_to_foundations() {
         let html = render_at("/");
         assert!(html.contains("btn--primary") && html.contains(r#"href="/foundations""#));

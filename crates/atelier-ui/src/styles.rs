@@ -253,4 +253,30 @@ mod tests {
         assert!(TOKENS_SRC.contains("--stagger-step: 60ms;"));
         assert!(TOKENS_SRC.contains("@media (min-width: 48rem) { :root { --stagger-step: 80ms; } }"));
     }
+
+    // ---- Hero and Section
+
+    #[test]
+    fn the_split_hero_is_stacked_on_a_phone_and_two_columns_from_tablet() {
+        let (before, after) = COMPONENTS_SRC.split_once("@media (min-width: 48rem) {\n  .hero {").expect("the hero's 48rem block");
+        assert!(!before.contains(".hero--split {"), "no columns before the media query: stacked by default");
+        let wide = after.split("\n}").next().unwrap();
+        assert!(wide.contains(".hero--split { grid-template-columns"), "{wide}");
+    }
+
+    #[test]
+    fn an_empty_actions_row_takes_no_space_and_hero_media_can_shrink() {
+        assert!(declarations(COMPONENTS_SRC, ".hero-actions:empty").contains("display: none"));
+        assert!(declarations(COMPONENTS_SRC, ".hero-media").contains("min-width: 0"));
+    }
+
+    #[test]
+    fn section_tones_use_tokens_and_the_accent_one_uses_the_contrast_text_colour() {
+        assert!(declarations(COMPONENTS_SRC, ".section--surface").contains("background: var(--color-surface)"));
+        let accent = declarations(COMPONENTS_SRC, ".section--accent");
+        assert!(accent.contains("background: var(--color-accent)") && accent.contains("color: var(--color-accent-contrast)"), "{accent}");
+        // The tag and the lede must not fall back to the muted or accent-text colours on the accent fill.
+        assert!(COMPONENTS_SRC.contains(".section--accent .section-lede"), "the lede inherits the contrast colour");
+        assert!(COMPONENTS_SRC.contains(".section--accent .pill"), "the tag inherits the contrast colour");
+    }
 }

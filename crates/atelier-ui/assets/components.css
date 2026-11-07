@@ -214,6 +214,46 @@ html:has(dialog.modal[open]) { overflow: hidden; scrollbar-gutter: stable; }
   .accordion-body, .accordion-icon, .accordion-inner { transition: none; }
 }
 
+/* ---------- Hero and sections ---------- */
+/* Phone first: everything stacks. From 48rem the split hero puts the media beside the text. */
+.hero {
+  position: relative;
+  display: grid;
+  gap: var(--space-8);
+  padding-block: var(--space-12) var(--space-12);
+}
+.hero::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: radial-gradient(ellipse 60% 50% at 50% 30%, color-mix(in srgb, var(--color-accent) 22%, transparent), transparent 70%);
+}
+.hero-copy { display: grid; gap: var(--space-6); justify-items: start; align-content: center; min-width: 0; }
+.hero--centered .hero-copy { justify-items: center; text-align: center; }
+.hero h1, .hero-title { max-width: 16ch; }
+.hero-title { font-size: var(--text-display); }
+.hero-lede { max-width: 60ch; margin: 0; color: var(--color-text-muted); }
+.hero-actions { display: flex; gap: var(--space-4); flex-wrap: wrap; }
+.hero--centered .hero-actions { justify-content: center; }
+.hero-actions:empty { display: none; }
+.hero-media { min-width: 0; border-radius: var(--radius-card); overflow: hidden; }
+.hero--split .hero-media { border: 1px solid var(--color-border); }
+@media (min-width: 48rem) {
+  .hero { padding-block: var(--space-32) var(--space-24); }
+  .hero--split { grid-template-columns: 1.1fr 0.9fr; align-items: center; gap: var(--space-12); }
+}
+
+.section-head { display: grid; gap: var(--space-4); justify-items: start; margin-bottom: var(--space-8); }
+.section-head .section-title { margin: 0; }
+.section-lede { max-width: 60ch; margin: 0; color: var(--color-text-muted); }
+.section--surface { background: var(--color-surface); border-block: 1px solid var(--color-border); }
+.section--accent { background: var(--color-accent); color: var(--color-accent-contrast); }
+/* On the accent fill the muted and accent-text colours are too faint: use the contrast colour throughout. */
+.section--accent .section-lede,
+.section--accent .muted { color: inherit; }
+.section--accent .pill { color: inherit; border-color: currentColor; }
+
 /* ---------- Nav and Footer ---------- */
 /* Phone first: a brand, the actions and a menu button, with the links in a panel below. From 48rem the
    links sit inline and the button goes away. */

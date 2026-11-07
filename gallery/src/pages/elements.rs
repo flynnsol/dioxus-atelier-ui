@@ -107,6 +107,22 @@ pub fn Elements() -> Element {
             }
         }
         section { class: "container section-tight",
+            h2 { class: "section-title", "Hero" }
+            p { class: "muted", "The split hero stacks on a phone and sits side by side from tablet up. This one is an h2 because the page already has an h1." }
+        }
+        Hero {
+            variant: HeroVariant::Split,
+            level: 2,
+            tag: "Split hero",
+            title: "Text on one side, the product on the other",
+            lede: "The media can be a screenshot, a device or any block.",
+            actions: rsx! {
+                Button { variant: ButtonVariant::Primary, "Get started" }
+                Button { "Learn more" }
+            },
+            media: rsx! { div { class: "demo-image", role: "img", aria_label: "A placeholder for product media" } },
+        }
+        section { class: "container section-tight",
             h2 { class: "section-title", "Cards" }
             p { class: "muted", "Use one highlighted card per page." }
             div { class: "grid-3",

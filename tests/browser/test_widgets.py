@@ -514,6 +514,57 @@ class NavMenu(BrowserCase):
         self.assertEqual(pg.locator(".nav-toggle").get_attribute("aria-expanded"), "false")
 
 
+class Sections(BrowserCase):
+    CONTRAST_JS = """() => {
+      const rgb = c => { const m = c.match(/[\\d.]+/g).map(Number); return c.startsWith('color(') ? m.slice(-3).map(v => v * 255) : m.slice(0, 3); };
+      const lum = ([r, g, b]) => { const f = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
+      const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+      const out = [];
+      for (const sec of document.querySelectorAll('.section')) {
+        const bg = rgb(getComputedStyle(sec).backgroundColor.startsWith('rgba(0, 0, 0, 0)') ? getComputedStyle(document.body).backgroundColor : getComputedStyle(sec).backgroundColor);
+        for (const sel of ['.section-title', '.section-lede', '.pill', '.muted', 'h3']) {
+          for (const e of sec.querySelectorAll(sel)) {
+            if (e.closest('.card')) continue;   // cards bring their own surface
+            out.push([sec.className, sel, +ratio(rgb(getComputedStyle(e).color), bg).toFixed(2)]);
+          }
+        }
+      }
+      return out;
+    }"""
+
+    def check_contrast(self, br, scheme):
+        ctx = br.new_context(viewport={"width": 1280, "height": 900}, color_scheme=scheme, reduced_motion="reduce"); self.addCleanup(ctx.close)
+        pg = ctx.new_page(); pg.goto(URL + "/"); pg.wait_for_selector("main h1"); pg.wait_for_timeout(900)
+        rows = pg.evaluate(self.CONTRAST_JS)
+        self.assertTrue(any("section--accent" in r[0] for r in rows) and any("section--surface" in r[0] for r in rows), rows)
+        low = [r for r in rows if r[2] < 4.5]
+        self.assertEqual(low, [], f"{scheme}: text under 4.5:1 on its section")
+
+    @per_browser
+    def test_text_in_every_section_tone_is_readable_in_light_and_dark(self, name, br):
+        for scheme in ("light", "dark"):
+            self.check_contrast(br, scheme)
+
+    @per_browser
+    def test_the_split_hero_is_stacked_on_a_phone_and_side_by_side_on_a_desktop(self, name, br):
+        box = "(() => { const c = document.querySelector('.hero--split .hero-copy').getBoundingClientRect(), m = document.querySelector('.hero--split .hero-media').getBoundingClientRect(); return [c.left, c.top, c.right, c.bottom, m.left, m.top, m.right, m.bottom] })()"
+        pg = self.open(br, "/elements")
+        c = pg.evaluate(box)
+        self.assertGreaterEqual(c[4], c[2], f"desktop: media starts right of the text: {c}")
+        self.assertLess(abs((c[1] + c[3]) / 2 - (c[5] + c[7]) / 2), 200, "vertically aligned")
+        ctx = br.new_context(viewport={"width": 390, "height": 800}, reduced_motion="reduce"); self.addCleanup(ctx.close)
+        ph = ctx.new_page(); ph.goto(URL + "/elements"); ph.wait_for_selector("main h1"); ph.wait_for_timeout(800)
+        p = ph.evaluate(box)
+        self.assertGreaterEqual(p[5], p[3], f"phone: media is below the text: {p}")
+        self.assertGreaterEqual(p[7] - p[5], 100, "the media has height")
+
+    @per_browser
+    def test_only_one_h1_and_the_empty_hero_actions_row_takes_no_space(self, name, br):
+        pg = self.open(br, "/")
+        self.assertEqual(pg.evaluate("document.querySelectorAll('h1').length"), 1)
+        self.assertEqual(pg.evaluate("[...document.querySelectorAll('.hero-actions')].filter(e => !e.children.length).every(e => getComputedStyle(e).display === 'none')"), True)
+
+
 class Phone(BrowserCase):
     PAGES = ["/", "/foundations", "/motion", "/hover", "/widgets", "/elements"]
 

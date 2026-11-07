@@ -6,26 +6,6 @@
 .btn.theme-toggle { padding: 0; width: 44px; height: 44px; justify-content: center; }
 main:focus { outline: none; }
 
-/* ---------- Hero ---------- */
-.hero {
-  position: relative;
-  display: grid;
-  justify-items: center;
-  gap: var(--space-6);
-  text-align: center;
-  padding-block: var(--space-32) var(--space-24);
-}
-.hero::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  background: radial-gradient(ellipse 60% 50% at 50% 30%, color-mix(in srgb, var(--color-accent) 22%, transparent), transparent 70%);
-}
-.hero h1 { max-width: 16ch; }
-.hero-lede { max-width: 60ch; margin: 0; color: var(--color-text-muted); }
-.hero-actions { display: flex; gap: var(--space-4); flex-wrap: wrap; justify-content: center; }
-
 /* ---------- Sections and grids ---------- */
 .section-tight { padding-block: var(--space-12); }
 .section-title { margin-block: var(--space-4) var(--space-8); }
