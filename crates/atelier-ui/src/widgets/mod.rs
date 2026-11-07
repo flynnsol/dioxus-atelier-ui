@@ -1,9 +1,11 @@
 //! Interactive widgets: accessible by default (keyboard, ARIA, reduced motion).
 
 mod accordion;
+mod modal;
 mod tabs;
 
 pub use accordion::{Accordion, AccordionGroup};
+pub use modal::Modal;
 pub use tabs::{TabPanel, Tabs};
 
 #[cfg(test)]

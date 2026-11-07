@@ -10,6 +10,7 @@ const FAQ: [(&str, &str); 3] = [
 /// Interactive widgets. Tabs, modal and carousel are added here as they are built.
 #[component]
 pub fn Widgets() -> Element {
+    let mut modal_open = use_signal(|| false);
     rsx! {
         section { class: "section container",
             span { class: "pill", "Widgets" }
@@ -45,6 +46,21 @@ pub fn Widgets() -> Element {
                     TabPanel { index: 2,
                         p { "Real buttons, labelled regions, and a keyboard path through every widget." }
                     }
+                }
+            }
+        }
+        section { class: "container section-tight",
+            h2 { class: "section-title", "Modal" }
+            p { class: "muted", "Escape, the close button or a click outside closes it. Focus stays inside and returns here." }
+            button { class: "btn btn--primary btn--arrow", r#type: "button", onclick: move |_| modal_open.set(true),
+                "Open modal"
+                Arrow {}
+            }
+            Modal { open: modal_open, title: "Unlock higher limits",
+                p { class: "muted", "One clear action per modal keeps the choice simple." }
+                div { class: "modal-actions",
+                    button { class: "btn btn--primary", r#type: "button", onclick: move |_| modal_open.set(false), "Confirm" }
+                    button { class: "btn", r#type: "button", onclick: move |_| modal_open.set(false), "Not now" }
                 }
             }
         }

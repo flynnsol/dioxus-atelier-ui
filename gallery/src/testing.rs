@@ -162,4 +162,12 @@ mod tests {
         assert_eq!(count(&html, r#"role="tab""#), 3);
         assert_eq!(count(&html, r#"role="tabpanel""#), 3);
     }
+
+    #[test]
+    fn widgets_page_has_a_modal_with_an_opener() {
+        let html = render_at("/widgets");
+        assert_eq!(count(&html, "<dialog"), 1);
+        assert!(html.contains("Open modal"));
+        assert!(!html.contains("<dialog open"), "closed on first render");
+    }
 }

@@ -124,7 +124,9 @@
 /* Modal (recipe 20). Native <dialog>: focus trap, Escape and top layer come free. */
 .modal {
   max-width: min(92vw, 440px);
-  padding: var(--space-8);
+  max-height: 85vh;
+  overflow: auto;
+  padding: 0;
   background: var(--color-bg);
   color: var(--color-text);
   border: 1px solid var(--color-border);
@@ -137,6 +139,30 @@
     overlay var(--dur-base) allow-discrete,
     display var(--dur-base) allow-discrete;
 }
+.modal-body { position: relative; padding: var(--space-8); }
+.modal-body h2 { font-size: 1.75rem; margin-right: var(--space-8); margin-bottom: var(--space-4); }
+.modal-close {
+  position: absolute;
+  top: var(--space-3);
+  right: var(--space-3);
+  display: grid;
+  place-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  background: none;
+  border: 0;
+  border-radius: var(--radius-pill);
+  color: var(--color-text-muted);
+  font: inherit;
+  font-size: 1.5rem;
+  cursor: pointer;
+  transition: color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out);
+}
+@media (hover: hover) and (pointer: fine) {
+  .modal-close:hover { color: var(--color-text); background: var(--color-surface-2); }
+}
+/* The page behind a modal does not scroll. The gutter stays reserved so nothing shifts. */
+html:has(dialog.modal[open]) { overflow: hidden; scrollbar-gutter: stable; }
 .modal[open] { opacity: 1; transform: none; }
 @starting-style { .modal[open] { opacity: 0; transform: scale(0.96); } }
 .modal::backdrop {

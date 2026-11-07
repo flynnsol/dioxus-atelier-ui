@@ -96,3 +96,5 @@ main:focus { outline: none; }
 .reveal-row-label { font-size: 1.25rem; margin-block-end: var(--space-4); }
 
 .widget-demo { max-width: 720px; }
+
+.modal-actions { display: flex; gap: var(--space-3); flex-wrap: wrap; margin-top: var(--space-6); }
