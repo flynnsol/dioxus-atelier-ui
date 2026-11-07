@@ -1,3 +1,4 @@
+use atelier_ui::prelude::*;
 use dioxus::prelude::*;
 
 fn main() {
@@ -7,6 +8,7 @@ fn main() {
 #[component]
 fn App() -> Element {
     rsx! {
+        Styles {}
         main { h1 { "Atelier UI gallery" } }
     }
 }
