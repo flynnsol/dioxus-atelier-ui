@@ -317,4 +317,19 @@ mod tests {
         let page = declarations(COMPONENTS_SRC, ".page");
         assert!(page.contains("backwards") && !page.contains("both") && !page.contains("forwards"), "{page}");
     }
+
+    #[test]
+    fn the_primary_hover_fill_has_more_contrast_with_the_button_text_than_the_accent_in_both_themes() {
+        // Atelier 1.2.2: every palette defines --color-accent-hover. Blending the accent toward the text
+        // colour (the old hover) lowered the contrast with the button's text.
+        for block in [":root {", r#":root[data-theme="dark"] {"#] {
+            let text = colour(block, "--color-accent-contrast");
+            let (rest, hover) = (contrast(colour(block, "--color-accent"), text), contrast(colour(block, "--color-accent-hover"), text));
+            assert!(hover > rest, "{block}: hover {hover:.2} must beat the accent's {rest:.2}");
+            assert!(hover >= 4.5, "{block}: hover {hover:.2}");
+        }
+        let hover = declarations(TOKENS_SRC, "  .btn--primary:hover");
+        assert!(hover.contains("background: var(--color-accent-hover)"), "{hover}");
+        assert!(!hover.contains("color-mix"), "{hover}");
+    }
 }

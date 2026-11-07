@@ -11,6 +11,7 @@
   --color-text-muted: #5a6b65;
   --color-border: #d5e0db;
   --color-accent: #0fb58a;
+  --color-accent-hover: #3ac29f;   /* the primary button's hover fill: more contrast with its text than the accent */
   --color-accent-text: #087a5c;   /* accent used as text: 4.5:1 or more on --color-bg */
   --color-accent-contrast: #02130e;
   --color-danger: #b42318;   /* errors: 4.5:1 or more on --color-bg */
@@ -23,6 +24,7 @@
   --color-text-muted: #8aa399;
   --color-border: #1c3329;
   --color-accent: #2fe0b0;
+  --color-accent-hover: #54e6be;
   --color-accent-text: #2fe0b0;
   --color-accent-contrast: #02130e;
   --color-danger: #ff8a80;
@@ -141,7 +143,7 @@ a { color: inherit; }
    Each button gets one extra hover effect from components.css: .btn--arrow, .btn--roll, .btn--shine or .btn--sweep. */
 @media (hover: hover) and (pointer: fine) {
   .btn:hover { background: var(--color-surface-2); border-color: var(--color-accent); }
-  .btn--primary:hover { background: color-mix(in srgb, var(--color-accent) 85%, var(--color-text)); border-color: transparent; }
+  .btn--primary:hover { background: var(--color-accent-hover); border-color: transparent; }
 }
 @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
   .card:hover {

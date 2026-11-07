@@ -516,6 +516,24 @@ class Elements(BrowserCase):
         self.assertEqual(d["label"](), "A question"); self.assertFalse(d["open"]())
 
     @per_browser
+    def test_the_primary_button_hover_uses_the_accent_hover_token_and_keeps_its_contrast(self, name, br):
+        def lum(c):
+            f = lambda v: (v / 255 / 12.92) if v / 255 <= 0.03928 else (((v / 255 + 0.055) / 1.055) ** 2.4)
+            r, g, b = c; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b)
+        ratio = lambda a, b: (max(lum(a), lum(b)) + 0.05) / (min(lum(a), lum(b)) + 0.05)
+        parse = lambda c: [float(x) for x in __import__("re").findall(r"[\d.]+", c)[:3]]
+        for scheme in ("light", "dark"):
+            ctx = br.new_context(viewport={"width": 1280, "height": 900}, color_scheme=scheme, reduced_motion="reduce"); self.addCleanup(ctx.close)
+            pg = ctx.new_page(); pg.goto(URL + "/elements"); pg.wait_for_selector("main h1"); pg.wait_for_timeout(800)
+            btn = pg.locator("#counter")
+            rest = pg.evaluate("(() => { const s = getComputedStyle(document.querySelector('#counter')); return [s.backgroundColor, s.color] })()")
+            btn.hover(); pg.wait_for_timeout(500)
+            hov = pg.evaluate("getComputedStyle(document.querySelector('#counter')).backgroundColor")
+            token = pg.evaluate("(() => { const p = document.createElement('span'); p.style.color = 'var(--color-accent-hover)'; document.body.appendChild(p); const c = getComputedStyle(p).color; p.remove(); return c })()")
+            self.assertEqual(hov, token, f"{scheme}: the hover fill is the token")
+            self.assertGreater(ratio(parse(hov), parse(rest[1])), ratio(parse(rest[0]), parse(rest[1])), f"{scheme}: hover must not lower the text contrast")
+
+    @per_browser
     def test_the_focus_ring_uses_the_text_safe_accent(self, name, br):
         # The plain accent is only about 2.4:1 on the light page; focus indicators need 3:1.
         pg = self.open(br, "/elements")
