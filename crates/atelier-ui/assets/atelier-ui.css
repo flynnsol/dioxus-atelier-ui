@@ -263,9 +263,17 @@ html:has(dialog.modal[open]) { overflow: hidden; scrollbar-gutter: stable; }
   position: sticky;
   top: 0;
   z-index: 10;
+  border-bottom: 1px solid var(--color-border);
+}
+/* The glass is drawn on a pseudo-element behind the content. A blur on .nav itself would make it the containing
+   block for position: fixed descendants (the phone sheet of a drop-down in the header), pinning them to the header. */
+.nav::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
   background: color-mix(in srgb, var(--color-bg) 85%, transparent);
   backdrop-filter: blur(12px);
-  border-bottom: 1px solid var(--color-border);
 }
 .nav-inner {
   display: flex;
@@ -575,6 +583,8 @@ html:has(dialog.modal[open]) { overflow: hidden; scrollbar-gutter: stable; }
 }
 .dropdown-button:disabled { cursor: not-allowed; }
 .dropdown-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dropdown-leading { display: inline-flex; flex: none; }
+.dropdown-leading + .dropdown-label { margin-inline-end: auto; }
 .dropdown-label.is-placeholder { color: var(--color-text-muted); }
 /* A chevron drawn from two borders: it takes the text colour and needs no image. */
 .select-chevron {

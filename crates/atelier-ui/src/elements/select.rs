@@ -136,6 +136,12 @@ pub fn Select(
     #[props(default)] disabled: bool,
     #[props(default)] invalid: bool,
     #[props(default)] describedby: String,
+    /// Extra classes for the wrapper, for laying the drop-down out in a toolbar.
+    #[props(default)] class: String,
+    /// The accessible name when there is no `<label for>` (a drop-down in a toolbar).
+    #[props(default)] aria_label: String,
+    /// Shown before the current label inside the button (a colour swatch, an icon). Decorative.
+    #[props(default)] leading: Option<Element>,
     #[props(default)] oninput: EventHandler<String>,
 ) -> Element {
     let base = if id.is_empty() { format!("dropdown-{}", current_scope_id().0) } else { id };
@@ -156,6 +162,7 @@ pub fn Select(
     };
     let label_class = if is_placeholder { "dropdown-label is-placeholder" } else { "dropdown-label" };
     let list_class = if open() { "dropdown-list is-open" } else { "dropdown-list" };
+    let wrapper_class = if class.is_empty() { "dropdown".to_string() } else { format!("dropdown {class}") };
 
     let key_options = options.clone();
     let key_base = base.clone();
@@ -166,7 +173,7 @@ pub fn Select(
     let click_option_id = option_id.clone();
 
     rsx! {
-        div { class: "dropdown",
+        div { class: "{wrapper_class}",
             if !name.is_empty() {
                 input { r#type: "hidden", name: "{name}", value: "{value}" }
             }
@@ -175,6 +182,7 @@ pub fn Select(
                 id: "{base}",
                 r#type: "button",
                 role: "combobox",
+                aria_label: non_empty(&aria_label),
                 aria_haspopup: "listbox",
                 aria_expanded: "{open()}",
                 aria_controls: "{list_id}",
@@ -259,6 +267,9 @@ pub fn Select(
                         }
                     }
                 },
+                if let Some(leading) = &leading {
+                    span { class: "dropdown-leading", aria_hidden: "true", {leading.clone()} }
+                }
                 span { class: "{label_class}", "{label}" }
                 span { class: "select-chevron", aria_hidden: "true" }
             }
@@ -453,5 +464,35 @@ mod tests {
         s.sort();
         s.dedup();
         assert_eq!(s.len(), ids.len(), "duplicate ids: {ids:?}");
+    }
+
+    #[test]
+    fn extra_classes_go_on_the_wrapper_and_a_toolbar_drop_down_can_be_named() {
+        fn app() -> Element {
+            rsx! { Select { id: "p", options: plans(), class: "toolbar-pick", aria_label: "Plan" } }
+        }
+        let html = render(app);
+        assert!(html.contains(r#"<div class="dropdown toolbar-pick">"#), "{html}");
+        assert!(html.contains(r#"aria-label="Plan""#), "{html}");
+        fn plain() -> Element {
+            rsx! { Select { options: plans() } }
+        }
+        let html = render(plain);
+        assert!(html.contains(r#"<div class="dropdown">"#) && !html.contains(r#" aria-label=""#), "no empty class or name: {html}");
+    }
+
+    #[test]
+    fn a_leading_element_sits_inside_the_button_before_the_label_and_is_hidden_from_assistive_technology() {
+        fn app() -> Element {
+            rsx! { Select { id: "p", options: plans(), value: "pro", leading: rsx! { span { id: "swatch" } } } }
+        }
+        let html = render(app);
+        let button = &html[html.find("<button").unwrap()..html.find("</button>").unwrap()];
+        assert!(button.contains(r#"<span class="dropdown-leading" aria-hidden="true"><span id="swatch"></span></span>"#), "{button}");
+        assert!(button.find("dropdown-leading").unwrap() < button.find("dropdown-label").unwrap(), "{button}");
+        fn plain() -> Element {
+            rsx! { Select { options: plans() } }
+        }
+        assert!(!render(plain).contains("dropdown-leading"), "nothing is drawn without one");
     }
 }

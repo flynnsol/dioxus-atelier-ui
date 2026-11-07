@@ -472,7 +472,7 @@ class Elements(BrowserCase):
         pg.keyboard.press("Escape"); self.settle(pg, 200)
         m = pg.evaluate("(() => { const e = document.querySelector('#topic'); return [e.getBoundingClientRect().height, parseFloat(getComputedStyle(e).fontSize)] })()")
         self.assertGreaterEqual(m[0], 44); self.assertGreaterEqual(m[1], 16)
-        c = pg.evaluate("(() => { const r = document.querySelector('.select-chevron').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2] })()")
+        c = pg.evaluate("(() => { const r = document.querySelector('#topic .select-chevron').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2] })()")
         pg.mouse.click(c[0], c[1]); self.settle(pg, 300)
         self.assertTrue(d["open"](), "a click on the chevron opens the list")
 
@@ -831,6 +831,118 @@ class Palettes(BrowserCase):
             for theme, accent in (("light", light), ("dark", dark)):
                 first, settled = self.visit(br, {"atelier-palette": slug, "atelier-theme": theme})
                 self.assertEqual((first["accent"], settled["accent"]), (accent, accent), f"{slug} {theme}")
+
+
+class PalettePicker(BrowserCase):
+    ACCENT = {"olive-mist": "#667713", "ember-night": "#f2c200", "meadow-cream": "#1fc45a", "emerald-lab": "#0fb58a",
+              "ink-and-coral": "#d63a1c", "ocean-glass": "#1766d9", "plum-dusk": "#8b2fc9"}
+    ROOT = "(() => { const r = document.documentElement, s = getComputedStyle(r); return [r.dataset.palette, s.getPropertyValue('--color-accent').trim(), localStorage.getItem('atelier-palette')] })()"
+
+    @per_browser
+    def test_choosing_a_palette_by_mouse_changes_the_page_and_survives_a_reload(self, name, br):
+        pg = self.open(br, "/elements")
+        self.assertEqual(pg.evaluate(self.ROOT)[0], "emerald-lab")
+        pg.locator("#palette-picker").click(); self.settle(pg, 300)
+        self.assertEqual(pg.locator("#palette-picker-list [role=option]").count(), 7)
+        pg.locator("#palette-picker-list [role=option]", has_text="Ocean Glass").click(); self.settle(pg, 400)
+        self.assertEqual(pg.evaluate(self.ROOT), ["ocean-glass", self.ACCENT["ocean-glass"], "ocean-glass"], "applied and remembered")
+        swatch = pg.evaluate("getComputedStyle(document.querySelector('.palette-swatch')).backgroundColor")
+        accent = pg.evaluate("(() => { const p = document.createElement('i'); p.style.color = 'var(--color-accent)'; document.body.appendChild(p); const c = getComputedStyle(p).color; p.remove(); return c })()")
+        self.assertEqual(swatch, accent, "the swatch shows the current accent")
+        pg.reload(); pg.wait_for_selector("main h1"); self.settle(pg, 800)
+        self.assertEqual(pg.evaluate(self.ROOT), ["ocean-glass", self.ACCENT["ocean-glass"], "ocean-glass"], "still chosen after a reload")
+        self.assertEqual(pg.locator("#palette-picker").get_attribute("aria-label"), "Palette")
+        self.assertEqual(pg.errs, [])
+
+    @per_browser
+    def test_choosing_a_palette_by_keyboard_works_and_the_choice_is_independent_of_the_theme(self, name, br):
+        pg = self.open(br, "/elements")
+        pg.locator("#palette-picker").focus(); pg.keyboard.press("End"); pg.keyboard.press("Enter"); self.settle(pg, 300)
+        self.assertEqual(pg.evaluate(self.ROOT)[:2], ["plum-dusk", self.ACCENT["plum-dusk"]], "End then Enter picks the last palette")
+        pg.keyboard.press("Enter"); pg.keyboard.press("Home"); pg.keyboard.press("Enter"); self.settle(pg, 300)
+        self.assertEqual(pg.evaluate(self.ROOT)[:2], ["olive-mist", self.ACCENT["olive-mist"]])
+        pg.locator(".theme-toggle").click(); self.settle(pg, 500)   # switching to dark keeps the palette
+        self.assertEqual(pg.evaluate("[document.documentElement.dataset.palette, document.documentElement.dataset.theme]"), ["olive-mist", "dark"])
+        self.assertEqual(pg.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--color-accent').trim()"), "#a6bd3a", "Olive Mist dark")
+
+    @per_browser
+    def test_the_header_never_overflows_or_overlaps_from_320_to_1280(self, name, br):
+        for width in (320, 390, 600, 767, 768, 800, 1023, 1024, 1280):
+            ctx = br.new_context(viewport={"width": width, "height": 800}, reduced_motion="reduce"); self.addCleanup(ctx.close)
+            pg = ctx.new_page(); pg.goto(URL + "/elements"); pg.wait_for_selector("main h1"); pg.wait_for_timeout(700)
+            info = pg.evaluate("""() => {
+              const vis = e => { const r = e.getBoundingClientRect(), s = getComputedStyle(e); return r.width > 2 && r.height > 2 && s.visibility !== 'hidden' && s.display !== 'none' };
+              const parts = [...document.querySelectorAll('.nav-brand a, .nav-toggle, .palette-picker .dropdown-button, .theme-toggle, .nav-list a')].filter(vis)
+                .map(e => { const r = e.getBoundingClientRect(); return { n: (e.id || e.className || e.tagName).toString().split(' ')[0], l: r.left, r: r.right, t: r.top, b: r.bottom } });
+              const overlaps = [];
+              for (let i = 0; i < parts.length; i++) for (let j = i + 1; j < parts.length; j++) { const a = parts[i], b = parts[j];
+                if (a.l < b.r - 1 && b.l < a.r - 1 && a.t < b.b - 1 && b.t < a.b - 1) overlaps.push(a.n + ' x ' + b.n) }
+              return { overflow: document.documentElement.scrollWidth - innerWidth, off: parts.filter(p => p.r > innerWidth + 0.5 || p.l < -0.5).map(p => p.n), overlaps,
+                       height: Math.round(document.querySelector('.nav').getBoundingClientRect().height) } }""")
+            self.assertEqual((info["overflow"] <= 0, info["off"], info["overlaps"]), (True, [], []), f"{name} {width}px: {info}")
+
+    @per_browser
+    def test_on_a_phone_the_open_palette_list_is_a_sheet_at_the_bottom_of_the_screen_not_pinned_to_the_header(self, name, br):
+        # A position: fixed child is placed against the nearest ancestor with a backdrop-filter, filter or transform,
+        # so a blur on the header put this sheet at the top of the page, cut off above the screen.
+        for width, height in ((390, 760), (320, 640)):
+            ctx = br.new_context(viewport={"width": width, "height": height}, has_touch=True, reduced_motion="reduce"); self.addCleanup(ctx.close)
+            pg = ctx.new_page(); pg.goto(URL + "/elements"); pg.wait_for_selector("main h1"); pg.wait_for_timeout(800)
+            pg.locator("#palette-picker").tap(); self.settle(pg, 400)
+            r = pg.evaluate("(() => { const l = document.querySelector('#palette-picker-list').getBoundingClientRect(); return [l.top, l.bottom, innerHeight] })()")
+            self.assertGreaterEqual(r[0], 0, f"{width}px: the sheet runs off the top of the screen: {r}")
+            self.assertLessEqual(r[1], r[2], f"{width}px: {r}")
+            self.assertGreater(r[1], r[2] - 40, f"{width}px: it sits at the bottom edge: {r}")
+            pg.locator("#palette-picker-list [role=option]", has_text="Plum Dusk").tap(); self.settle(pg, 400)
+            self.assertEqual(pg.evaluate("document.documentElement.dataset.palette"), "plum-dusk")
+
+    @per_browser
+    def test_nothing_touches_by_accident_in_other_palettes(self, name, br):
+        for slug, scheme in (("ink-and-coral", "dark"), ("ember-night", "light")):
+            ctx = br.new_context(viewport={"width": 1280, "height": 900}, color_scheme=scheme, reduced_motion="reduce"); self.addCleanup(ctx.close)
+            for path in Layout.PAGES:
+                pg = ctx.new_page(); pg.add_init_script(f"localStorage.setItem('atelier-palette','{slug}')")
+                pg.goto(URL + path); pg.wait_for_selector("main h1"); pg.wait_for_timeout(900)
+                self.assertEqual(pg.evaluate(Layout.TOUCHING_JS), [], f"{name} {slug} {path}")
+                pg.close()
+
+    CONTRAST_AUDIT = """() => {
+      const nums = c => c.match(/-?[\\d.]+(?:e-?\\d+)?/g).map(Number);
+      const parse = c => { const m = nums(c); return c.startsWith('color(') ? [m[0] * 255, m[1] * 255, m[2] * 255, m.length > 3 ? m[3] : 1] : [m[0], m[1], m[2], m.length > 3 ? m[3] : 1] };
+      const over = (f, b) => { const a = f[3]; return [0, 1, 2].map(i => f[i] * a + b[i] * (1 - a)).concat([1]) };
+      const lin = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4 };
+      const lum = c => 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2]);
+      const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05) };
+      const out = [];
+      const root = parse(getComputedStyle(document.body).backgroundColor);
+      for (const el of document.querySelectorAll('main *, .nav *, .footer *')) {
+        const own = [...el.childNodes].some(n => n.nodeType === 3 && n.textContent.trim());
+        if (!own) continue;
+        const r = el.getBoundingClientRect(), cs = getComputedStyle(el);
+        if (r.width < 2 || r.height < 2 || cs.visibility === 'hidden' || el.closest('[aria-hidden=true], .sr-only, :disabled, [aria-disabled=true], .dropdown-list, dialog:not([open])')) continue;
+        if (parseFloat(cs.opacity) < 0.95) continue;
+        let bg = [255, 255, 255, 1];
+        const chain = []; for (let e = el; e; e = e.parentElement) chain.unshift(e);
+        let base = root.slice(); for (const e of chain) { const c = parse(getComputedStyle(e).backgroundColor); if (c[3] > 0) base = over(c, base) }
+        const fg = over(parse(cs.color), base);
+        const size = parseFloat(cs.fontSize), bold = parseInt(cs.fontWeight) >= 700;
+        const need = (size >= 24 || (size >= 18.66 && bold)) ? 3 : 4.5;
+        const got = ratio(fg, base);
+        if (got < need) out.push([(el.className && el.className.toString().split(' ')[0]) || el.tagName.toLowerCase(), el.textContent.trim().slice(0, 24), +got.toFixed(2), need]);
+      }
+      return out }"""
+
+    def test_rendered_text_has_enough_contrast_in_every_palette_and_theme(self):
+        # The contrast test on the CSS values cannot see text drawn over a surface, a gradient or a filled card.
+        br = BROWSERS["chromium"]
+        for slug in PalettePicker.ACCENT:
+            for scheme in ("light", "dark"):
+                ctx = br.new_context(viewport={"width": 1280, "height": 900}, color_scheme=scheme, reduced_motion="reduce"); self.addCleanup(ctx.close)
+                for path in ("/", "/elements", "/widgets", "/foundations"):
+                    pg = ctx.new_page(); pg.add_init_script(f"localStorage.setItem('atelier-palette','{slug}')")
+                    pg.goto(URL + path); pg.wait_for_selector("main h1"); pg.wait_for_timeout(900)
+                    self.assertEqual(pg.evaluate(self.CONTRAST_AUDIT), [], f"{slug} {scheme} {path}")
+                    pg.close()
 
 
 class Layout(BrowserCase):

@@ -3,6 +3,18 @@
 .muted { color: var(--color-text-muted); }
 
 /* ---------- Header and footer: the Nav and Footer elements carry their own styles ---------- */
+/* Palette picker in the header. Phone first: a swatch of the current accent and the chevron; the name is visually
+   hidden (still read aloud) until there is room for it. */
+.palette-swatch { display: block; width: 16px; height: 16px; border-radius: var(--radius-pill); background: var(--color-accent); box-shadow: 0 0 0 1px var(--color-border); }
+.palette-picker .dropdown-button { width: auto; gap: var(--space-2); padding-inline: var(--space-3); }
+.palette-picker .dropdown-label { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+@media (min-width: 48rem) {
+  .palette-picker .dropdown-list { inset-inline: auto 0; min-width: 13rem; }
+}
+@media (min-width: 64rem) {
+  .palette-picker .dropdown-button { min-width: 10.5rem; padding-inline: var(--space-4); }
+  .palette-picker .dropdown-label { position: static; width: auto; height: auto; margin: 0; overflow: hidden; clip: auto; }
+}
 .btn.theme-toggle { padding: 0; width: 44px; height: 44px; justify-content: center; }
 main:focus { outline: none; }
 

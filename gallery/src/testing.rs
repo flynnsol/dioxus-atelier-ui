@@ -287,4 +287,37 @@ mod tests {
         let head = html.split("</head>").next().unwrap();
         assert!(head.contains("dataset.palette"), "in the head, before the first paint");
     }
+
+    #[test]
+    fn the_header_has_a_palette_picker_named_palette_with_all_seven_options() {
+        let html = render_at("/");
+        let header = html.split("</header>").next().unwrap();
+        assert!(header.contains(r#"aria-label="Palette""#) && header.contains(r#"role="combobox""#), "{header}");
+        for label in ["Olive Mist", "Ember Night", "Meadow Cream", "Emerald Lab", "Ink and Coral", "Ocean Glass", "Plum Dusk"] {
+            assert!(header.contains(label), "missing {label}");
+        }
+        assert_eq!(count(header, r#"role="option""#), 7);
+        // Emerald Lab is current to begin with, and its swatch is drawn before the label.
+        assert!(header.contains(r#"<span class="dropdown-label">Emerald Lab</span>"#), "{header}");
+        assert!(header.contains("palette-swatch"), "{header}");
+    }
+
+    #[test]
+    fn the_palette_picker_is_a_swatch_on_a_phone_and_shows_its_name_from_64rem() {
+        let css = include_str!("../assets/gallery.css");
+        let rule = |sel: &str| -> String {
+            let at = css.find(sel).unwrap_or_else(|| panic!("{sel} missing"));
+            css[at..at + css[at..].find('}').unwrap()].to_string()
+        };
+        assert!(rule(".palette-swatch {").contains("background: var(--color-accent)"), "the swatch shows the current accent");
+        // Phone first: the label is visually hidden (still read aloud) until there is room for it.
+        let hidden = rule(".palette-picker .dropdown-label {");
+        assert!(hidden.contains("position: absolute") && hidden.contains("clip"), "{hidden}");
+        assert!(!css.contains("@media (max-width"), "phone first: only min-width queries");
+        let wide = css.split("@media (min-width: 64rem) {").nth(1).expect("a 64rem block").split("\n}").next().unwrap();
+        assert!(wide.contains(".palette-picker .dropdown-label"), "{wide}");
+        // From tablet up the open list is wider than the compact button.
+        let tablet = css.split("@media (min-width: 48rem) {").nth(1).expect("a 48rem block").split("\n}").next().unwrap();
+        assert!(tablet.contains(".palette-picker .dropdown-list") && tablet.contains("min-width"), "{tablet}");
+    }
 }

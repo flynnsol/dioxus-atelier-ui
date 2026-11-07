@@ -556,4 +556,21 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn a_leading_element_stays_with_the_label_instead_of_spreading_across_the_button() {
+        assert!(declarations(COMPONENTS_SRC, ".dropdown-leading").contains("flex: none"));
+        assert!(declarations(COMPONENTS_SRC, ".dropdown-leading + .dropdown-label").contains("margin-inline-end: auto"));
+    }
+
+    #[test]
+    fn the_nav_creates_no_containing_block_so_fixed_children_such_as_the_phone_sheet_stay_fixed_to_the_screen() {
+        // backdrop-filter, filter, transform, perspective, will-change and contain on an ancestor make it the containing
+        // block for position: fixed descendants. The glass blur lives on a pseudo-element instead.
+        let nav = declarations(COMPONENTS_SRC, ".nav");
+        for property in ["backdrop-filter", "filter:", "transform", "perspective", "will-change", "contain:"] {
+            assert!(!nav.contains(property), ".nav must not set {property}: {nav}");
+        }
+        assert!(declarations(COMPONENTS_SRC, ".nav::before").contains("backdrop-filter: blur(12px)"), "the blur is on ::before");
+    }
 }
