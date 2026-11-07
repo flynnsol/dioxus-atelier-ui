@@ -87,7 +87,14 @@ main:focus { outline: none; }
 .hover-cell-head h3 { font-size: 1.25rem; }
 .hover-demo { display: grid; align-items: center; justify-items: start; min-height: 140px; padding-top: var(--space-3); }
 .hover-demo > .pointer-zone, .hover-demo > .spotlight, .hover-demo > .zoom-frame { width: 100%; }
-.demo-image { height: 120px; background: linear-gradient(135deg, var(--color-accent), var(--color-surface-2)); }
+/* An image with hard edges and fine detail: scaling a smooth gradient by 8% is nearly invisible. */
+.demo-image {
+  height: 160px;
+  background:
+    radial-gradient(circle at 72% 32%, var(--color-accent) 0 13%, transparent 14%),
+    radial-gradient(circle at 28% 68%, transparent 0 16%, var(--color-text-muted) 17% 19%, transparent 20%),
+    repeating-linear-gradient(135deg, var(--color-surface-2) 0 14px, var(--color-surface) 14px 28px);
+}
 .hover-demo > .row-list { width: 100%; }
 
 .motion-controls { display: flex; align-items: center; gap: var(--space-4); flex-wrap: wrap; margin-top: var(--space-6); }

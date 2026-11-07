@@ -325,6 +325,31 @@ class Carousel(BrowserCase):
         self.assertEqual(hit, {"corner": False, "base": True, "apex": True})
 
 
+class Hover(BrowserCase):
+    @per_browser
+    def test_zoom_scales_the_image_inside_its_frame_and_the_demo_has_detail_to_show_it(self, name, br):
+        pg = self.open(br, "/hover")
+        frame = pg.locator(".zoom-frame"); frame.scroll_into_view_if_needed(); self.settle(pg, 300)
+        scale = lambda: pg.evaluate("new DOMMatrix(getComputedStyle(document.querySelector('.zoom-target')).transform).a")
+        width = lambda: pg.evaluate("Math.round(document.querySelector('.zoom-frame').getBoundingClientRect().width)")
+        w0 = width()
+        self.assertAlmostEqual(scale(), 1.0, places=2)
+        frame.hover(); self.settle(pg, 1000)
+        self.assertAlmostEqual(scale(), 1.08, places=2)
+        self.assertEqual(width(), w0, "the frame stays the same size; the image is clipped by it")
+        self.assertEqual(pg.evaluate("getComputedStyle(document.querySelector('.zoom-frame')).overflow"), "hidden")
+        # Scaling a smooth gradient by 8% is nearly invisible, so the demo image needs hard edges to show it.
+        image = pg.evaluate("getComputedStyle(document.querySelector('.zoom-target')).backgroundImage")
+        self.assertIn("repeating-linear-gradient", image)
+        self.assertGreaterEqual(image.count("radial-gradient"), 2)
+
+    @per_browser
+    def test_zoom_does_not_move_under_reduced_motion(self, name, br):
+        pg = self.open(br, "/hover", reduced="reduce")
+        frame = pg.locator(".zoom-frame"); frame.scroll_into_view_if_needed(); frame.hover(); self.settle(pg, 600)
+        self.assertAlmostEqual(pg.evaluate("new DOMMatrix(getComputedStyle(document.querySelector('.zoom-target')).transform).a"), 1.0, places=2)
+
+
 class Elements(BrowserCase):
     @per_browser
     def test_buttons_work_by_mouse_and_keyboard_and_disabled_ones_do_not(self, name, br):
