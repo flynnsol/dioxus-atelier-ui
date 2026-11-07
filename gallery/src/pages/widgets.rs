@@ -44,7 +44,7 @@ pub fn Widgets() -> Element {
             h2 { class: "section-title", "Tabs" }
             p { class: "muted", "Click, or focus a tab and use Left, Right, Home and End." }
             div { class: "widget-demo",
-                Tabs { labels: vec!["Overview".to_string(), "Motion".to_string(), "Accessibility".to_string()],
+                Tabs { labels: vec!["Overview".to_string(), "Motion".to_string(), "Access".to_string()],
                     TabPanel { index: 0,
                         p { "Tokens, themes and components that share one set of design variables." }
                     }

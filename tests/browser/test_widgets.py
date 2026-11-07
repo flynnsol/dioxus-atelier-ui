@@ -514,6 +514,39 @@ class NavMenu(BrowserCase):
         self.assertEqual(pg.locator(".nav-toggle").get_attribute("aria-expanded"), "false")
 
 
+class Phone(BrowserCase):
+    PAGES = ["/", "/foundations", "/motion", "/hover", "/widgets", "/elements"]
+
+    def phone(self, br, width):
+        # The firefox driver does not support is_mobile, so ask only chromium for it.
+        kw = {"is_mobile": True} if br.browser_type.name == "chromium" else {}
+        ctx = br.new_context(viewport={"width": width, "height": 780}, has_touch=True, reduced_motion="reduce", **kw)
+        self.addCleanup(ctx.close)
+        return ctx.new_page()
+
+    @per_browser
+    def test_no_page_scrolls_sideways_at_390_or_320(self, name, br):
+        for width in (390, 320):
+            for path in self.PAGES:
+                pg = self.phone(br, width); pg.goto(URL + path); pg.wait_for_selector("main h1"); pg.wait_for_timeout(700)
+                wide = pg.evaluate("[document.documentElement.scrollWidth, innerWidth]")
+                self.assertLessEqual(wide[0], wide[1], f"{name} {path} at {width}px scrolls sideways: {wide}")
+
+    @per_browser
+    def test_the_nav_goes_inline_at_768_and_is_a_menu_at_767(self, name, br):
+        for width, inline in ((768, True), (767, False)):
+            pg = self.phone(br, width); pg.goto(URL + "/elements"); pg.wait_for_selector("main h1"); pg.wait_for_timeout(700)
+            self.assertEqual(pg.locator(".nav-toggle").is_visible(), not inline, f"{width}px menu button")
+            self.assertEqual(pg.locator(".nav-list a").first.is_visible(), inline, f"{width}px links")
+
+    @per_browser
+    def test_sections_use_less_padding_on_a_phone(self, name, br):
+        pg = self.phone(br, 390); pg.goto(URL + "/elements"); pg.wait_for_selector("main h1"); pg.wait_for_timeout(700)
+        self.assertEqual(pg.evaluate("parseFloat(getComputedStyle(document.querySelector('.section')).paddingTop)"), 56)
+        wide = self.open(br, "/elements")
+        self.assertEqual(wide.evaluate("parseFloat(getComputedStyle(document.querySelector('.section')).paddingTop)"), 96)
+
+
 class Layout(BrowserCase):
     PAGES = ["/", "/foundations", "/motion", "/hover", "/widgets", "/elements"]
     TOUCHING_JS = """() => {

@@ -205,4 +205,52 @@ mod tests {
         assert!(declarations(COMPONENTS_SRC, ".field-error").contains("color: var(--color-danger)"));
         assert!(declarations(COMPONENTS_SRC, ".field-error:empty").contains("display: none"), "an empty live region takes no space");
     }
+
+    // ---- Mobile first (the plugin's mobile.md): phone styles are the base, min-width queries enlarge them.
+
+    #[test]
+    fn media_queries_only_grow_from_the_phone_never_undo_a_desktop_layout() {
+        for (name, css) in [("tokens.css", TOKENS_SRC), ("components.css", COMPONENTS_SRC)] {
+            assert!(!css.contains("@media (max-width"), "{name} has a max-width query");
+        }
+        assert!(COMPONENTS_SRC.contains("@media (min-width: 48rem)"), "the nav goes inline from 48rem");
+    }
+
+    #[test]
+    fn the_nav_menu_button_is_the_phone_default_and_hides_from_48rem() {
+        assert!(declarations(COMPONENTS_SRC, ".nav-toggle").contains("display: inline-flex"));
+        let from_tablet = COMPONENTS_SRC.split("@media (min-width: 48rem) {\n  .nav-inner").nth(1).expect("the nav's 48rem block");
+        assert!(from_tablet.split("\n}").next().unwrap().contains(".nav-toggle { display: none; }"));
+    }
+
+    #[test]
+    fn sections_are_56px_on_a_phone_and_96px_from_tablet() {
+        assert!(declarations(TOKENS_SRC, ".section").contains("padding-block: calc(var(--space-12) + var(--space-1) * 2)"));
+        assert!(TOKENS_SRC.contains("@media (min-width: 48rem) { .section { padding-block: var(--space-24); } }"));
+    }
+
+    #[test]
+    fn the_container_clears_the_notch_in_landscape() {
+        let c = declarations(TOKENS_SRC, ".container");
+        assert!(c.contains("env(safe-area-inset-left)") && c.contains("env(safe-area-inset-right)"), "{c}");
+    }
+
+    #[test]
+    fn the_base_stops_text_inflation_long_words_and_wide_media() {
+        assert!(TOKENS_SRC.contains("text-size-adjust: 100%"));
+        assert!(declarations(TOKENS_SRC, "body").contains("overflow-wrap: break-word"));
+        assert!(declarations(TOKENS_SRC, "img, video, svg").contains("max-width: 100%"));
+    }
+
+    #[test]
+    fn full_height_layers_use_the_dynamic_viewport_with_a_fallback_before_it() {
+        let pin = declarations(COMPONENTS_SRC, ".pin-bg");
+        assert!(pin.find("height: 100vh").unwrap() < pin.find("height: 100dvh").unwrap(), "{pin}");
+    }
+
+    #[test]
+    fn the_stagger_step_is_60ms_on_a_phone_and_80ms_from_tablet() {
+        assert!(TOKENS_SRC.contains("--stagger-step: 60ms;"));
+        assert!(TOKENS_SRC.contains("@media (min-width: 48rem) { :root { --stagger-step: 80ms; } }"));
+    }
 }

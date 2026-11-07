@@ -58,6 +58,7 @@
   position: sticky;
   top: 0;
   height: 100vh;
+  height: 100dvh; /* the phone's address bar changes 100vh as you scroll */
   background: linear-gradient(var(--color-surface-2), var(--color-surface));
 }
 .pin-content { grid-area: 1 / 1; position: relative; z-index: 1; }
@@ -92,8 +93,10 @@
 .tab-list { position: relative; display: flex; border-bottom: 1px solid var(--color-border); }
 .tab {
   flex: 1;
+  min-width: 0;                 /* equal widths even when a label is longer than its share on a phone */
+  overflow-wrap: anywhere;      /* last resort at 320px: break the word rather than scroll the page */
   min-height: 44px;
-  padding: var(--space-3) var(--space-4);
+  padding: var(--space-3) var(--space-2);
   background: none;
   border: 0;
   color: var(--color-text-muted);
@@ -102,6 +105,7 @@
   transition: color var(--dur-fast) var(--ease-out);
 }
 .tab[aria-selected="true"] { color: var(--color-text); }
+@media (min-width: 48rem) { .tab { padding-inline: var(--space-4); } }
 .tab-indicator {
   position: absolute;
   bottom: -1px;
@@ -211,6 +215,8 @@ html:has(dialog.modal[open]) { overflow: hidden; scrollbar-gutter: stable; }
 }
 
 /* ---------- Nav and Footer ---------- */
+/* Phone first: a brand, the actions and a menu button, with the links in a panel below. From 48rem the
+   links sit inline and the button goes away. */
 .nav {
   position: sticky;
   top: 0;
@@ -221,9 +227,12 @@ html:has(dialog.modal[open]) { overflow: hidden; scrollbar-gutter: stable; }
 }
 .nav-inner {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-6);
+  align-content: center;
+  gap: var(--space-3);
   min-height: 64px;
+  padding-block: var(--space-2);
 }
 .brand {
   font-family: var(--font-display);
@@ -233,69 +242,69 @@ html:has(dialog.modal[open]) { overflow: hidden; scrollbar-gutter: stable; }
   text-decoration: none;
   margin: 0;
 }
-.nav-panel { margin-inline-start: auto; }
-.nav-list { display: flex; gap: var(--space-6); list-style: none; margin: 0; padding: 0; }
-.nav-list a { display: inline-block; padding-block: var(--space-3); }
-.nav-list a[aria-current="page"] { font-weight: 600; }
-.nav-actions { display: flex; align-items: center; gap: var(--space-3); }
-.nav-toggle { display: none; }
-
-@media (max-width: 720px) {
-  .nav-inner { flex-wrap: wrap; gap: var(--space-3); padding-block: var(--space-2); align-content: center; }
-  .nav-brand { margin-inline-end: auto; }
-  .nav-toggle {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-width: 44px;
-    min-height: 44px;
-    order: 2;
-    background: transparent;
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-pill);
-    color: var(--color-text);
-    cursor: pointer;
-  }
-  .nav-actions { order: 1; }
-  /* Three bars that become a cross when the menu is open. */
-  .nav-toggle-bars,
-  .nav-toggle-bars::before,
-  .nav-toggle-bars::after {
-    display: block;
-    width: 18px;
-    height: 2px;
-    background: currentColor;
-    border-radius: var(--radius-pill);
-    transition: transform var(--dur-fast) var(--ease-out), opacity var(--dur-fast) var(--ease-out);
-  }
-  .nav-toggle-bars { position: relative; }
-  .nav-toggle-bars::before,
-  .nav-toggle-bars::after { content: ""; position: absolute; left: 0; }
-  .nav-toggle-bars::before { top: -6px; }
-  .nav-toggle-bars::after { top: 6px; }
-  .nav-toggle[aria-expanded="true"] .nav-toggle-bars { background: transparent; }
-  .nav-toggle[aria-expanded="true"] .nav-toggle-bars::before { transform: translateY(6px) rotate(45deg); }
-  .nav-toggle[aria-expanded="true"] .nav-toggle-bars::after { transform: translateY(-6px) rotate(-45deg); }
-
-  /* Closed: out of sight and out of the tab order (visibility, not just height). */
-  .nav-panel {
-    order: 3;
-    flex-basis: 100%;
-    margin-inline-start: 0;
-    display: grid;
-    grid-template-rows: 0fr;
-    visibility: hidden;
-    transition: grid-template-rows var(--dur-base) var(--ease-out), visibility 0s linear var(--dur-base);
-  }
-  .nav-panel.is-open {
-    grid-template-rows: 1fr;
-    visibility: visible;
-    transition: grid-template-rows var(--dur-base) var(--ease-out), visibility 0s;
-  }
-  .nav-list { flex-direction: column; gap: 0; overflow: hidden; min-height: 0; }
-  .nav-list a { display: block; padding-block: var(--space-4); min-height: 44px; }
+.nav-brand { margin-inline-end: auto; }
+.nav-actions { order: 1; display: flex; align-items: center; gap: var(--space-3); }
+.nav-toggle {
+  order: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  background: transparent;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  color: var(--color-text);
+  cursor: pointer;
 }
-@media (max-width: 720px) and (prefers-reduced-motion: reduce) {
+/* Three bars that become a cross when the menu is open. */
+.nav-toggle-bars,
+.nav-toggle-bars::before,
+.nav-toggle-bars::after {
+  display: block;
+  width: 18px;
+  height: 2px;
+  background: currentColor;
+  border-radius: var(--radius-pill);
+  transition: transform var(--dur-fast) var(--ease-out), opacity var(--dur-fast) var(--ease-out);
+}
+.nav-toggle-bars { position: relative; }
+.nav-toggle-bars::before,
+.nav-toggle-bars::after { content: ""; position: absolute; left: 0; }
+.nav-toggle-bars::before { top: -6px; }
+.nav-toggle-bars::after { top: 6px; }
+.nav-toggle[aria-expanded="true"] .nav-toggle-bars { background: transparent; }
+.nav-toggle[aria-expanded="true"] .nav-toggle-bars::before { transform: translateY(6px) rotate(45deg); }
+.nav-toggle[aria-expanded="true"] .nav-toggle-bars::after { transform: translateY(-6px) rotate(-45deg); }
+
+/* Closed: out of sight and out of the tab order (visibility, not just height). */
+.nav-panel {
+  order: 3;
+  flex-basis: 100%;
+  display: grid;
+  grid-template-rows: 0fr;
+  visibility: hidden;
+  transition: grid-template-rows var(--dur-base) var(--ease-out), visibility 0s linear var(--dur-base);
+}
+.nav-panel.is-open {
+  grid-template-rows: 1fr;
+  visibility: visible;
+  transition: grid-template-rows var(--dur-base) var(--ease-out), visibility 0s;
+}
+.nav-list { display: flex; flex-direction: column; list-style: none; margin: 0; padding: 0; overflow: hidden; min-height: 0; }
+.nav-list a { display: block; padding-block: var(--space-4); min-height: 44px; }
+.nav-list a[aria-current="page"] { font-weight: 600; }
+
+@media (min-width: 48rem) {
+  .nav-inner { flex-wrap: nowrap; gap: var(--space-6); padding-block: 0; }
+  .nav-brand { margin-inline-end: 0; }
+  .nav-toggle { display: none; }
+  .nav-panel { order: 0; flex-basis: auto; margin-inline-start: auto; display: block; visibility: visible; transition: none; }
+  .nav-actions { order: 0; }
+  .nav-list { flex-direction: row; gap: var(--space-6); overflow: visible; }
+  .nav-list a { display: inline-block; padding-block: var(--space-3); min-height: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
   .nav-panel, .nav-toggle-bars, .nav-toggle-bars::before, .nav-toggle-bars::after { transition: none; }
 }
 
