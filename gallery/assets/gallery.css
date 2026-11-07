@@ -94,3 +94,5 @@ main:focus { outline: none; }
 
 .reveal-row { margin-block-end: var(--space-8); }
 .reveal-row-label { font-size: 1.25rem; margin-block-end: var(--space-4); }
+
+.widget-demo { max-width: 720px; }

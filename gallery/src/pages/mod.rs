@@ -3,9 +3,11 @@ mod home;
 mod hover;
 mod motion;
 mod not_found;
+mod widgets;
 
 pub use foundations::Foundations;
 pub use home::Home;
 pub use hover::HoverPage;
 pub use motion::Motion;
 pub use not_found::NotFound;
+pub use widgets::Widgets;

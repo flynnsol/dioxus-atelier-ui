@@ -6,6 +6,7 @@
 pub mod fonts;
 pub mod motion;
 pub mod styles;
+pub mod widgets;
 pub mod theme;
 
 pub mod prelude {
@@ -13,5 +14,6 @@ pub mod prelude {
     pub use crate::fonts::Fonts;
     pub use crate::motion::{prefers_reduced_motion, Arrow, CountUp, Hover, PointerVars, Reveal, RevealSpeed, RollText};
     pub use crate::styles::Styles;
+    pub use crate::widgets::{Accordion, AccordionGroup};
     pub use crate::theme::{use_theme, Resolved, Theme, ThemeContext, ThemeProvider};
 }
