@@ -312,7 +312,7 @@ mod tests {
         assert!(wide.contains(r#".dropdown-list[data-placement="top"]"#), "it can open upward: {wide}");
         let opt = declarations(COMPONENTS_SRC, ".dropdown-option");
         assert!(opt.contains("min-height: 44px"), "{opt}");
-        assert!(declarations(COMPONENTS_SRC, ".dropdown-option.is-active").contains("background: var(--color-surface-2)"));
+        assert!(declarations(COMPONENTS_SRC, ".dropdown-option.is-active").contains("background: var(--color-surface-alt)"));
         assert!(declarations(COMPONENTS_SRC, r#".dropdown-option[aria-selected="true"]"#).contains("color: var(--color-accent-text)"));
         assert!(!COMPONENTS_SRC.contains("base-select"), "no browser-specific select styling is left");
     }
@@ -417,5 +417,39 @@ mod tests {
         let (f, n, sl) = (finished(&fast), finished(&normal), finished(&slow));
         assert!(n - f >= 150.0, "fast looks done at {f:.0}ms and normal at {n:.0}ms: too close to tell apart");
         assert!(sl - n >= 400.0, "normal looks done at {n:.0}ms and slow at {sl:.0}ms: too close to tell apart");
+    }
+
+    /// OKLCH lightness (0 to 1) of an sRGB colour, the measure Atelier 1.3 uses for the hover shift.
+    fn oklch_lightness((r, g, b): (f64, f64, f64)) -> f64 {
+        let lin = |c: f64| {
+            let c = c / 255.0;
+            if c <= 0.04045 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) }
+        };
+        let (r, g, b) = (lin(r), lin(g), lin(b));
+        let l = (0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b).cbrt();
+        let m = (0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b).cbrt();
+        let sh = (0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b).cbrt();
+        0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * sh
+    }
+
+    #[test]
+    fn the_hover_fill_differs_from_the_accent_by_at_least_12_points_of_oklch_lightness() {
+        // Atelier 1.3.0: a hover that is only a few points lighter is hard to see. 0.12 on the 0 to 1 scale.
+        for block in [":root {", r#":root[data-theme="dark"] {"#] {
+            let shift = (oklch_lightness(colour(block, "--color-accent-hover")) - oklch_lightness(colour(block, "--color-accent"))).abs();
+            assert!(shift >= 0.12, "{block}: the hover moves lightness by only {shift:.3}");
+        }
+    }
+
+    #[test]
+    fn the_alternate_surface_is_called_surface_alt_everywhere() {
+        // Atelier 1.3.0 renamed --color-surface-2.
+        let gallery_css = include_str!("../../../gallery/assets/gallery.css");
+        for (name, css) in [("atelier-tokens.css", TOKENS_SRC), ("atelier-ui.css", COMPONENTS_SRC), ("gallery.css", gallery_css)] {
+            assert!(!css.contains("surface-2"), "{name} still uses the old name");
+        }
+        for block in [":root {", r#":root[data-theme="dark"] {"#] {
+            colour(block, "--color-surface-alt");
+        }
     }
 }

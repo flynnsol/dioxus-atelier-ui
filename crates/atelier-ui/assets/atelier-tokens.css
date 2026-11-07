@@ -6,12 +6,12 @@
 :root {
   --color-bg: #f3f7f5;
   --color-surface: #ffffff;
-  --color-surface-2: #e6eeea;
+  --color-surface-alt: #e6eeea;
   --color-text: #0b1512;
   --color-text-muted: #5a6b65;
   --color-border: #d5e0db;
   --color-accent: #0fb58a;
-  --color-accent-hover: #3ac29f;   /* the primary button's hover fill: more contrast with its text than the accent */
+  --color-accent-hover: #53deb1;   /* the primary button's hover fill: 12+ points of OKLCH lightness from the accent, 4.5:1 with its text */
   --color-accent-text: #087a5c;   /* accent used as text: 4.5:1 or more on --color-bg */
   --color-accent-contrast: #02130e;
   --color-danger: #b42318;   /* errors: 4.5:1 or more on --color-bg */
@@ -19,12 +19,12 @@
 :root[data-theme="dark"] {
   --color-bg: #06130f;
   --color-surface: #0d1f19;
-  --color-surface-2: #14291f;
+  --color-surface-alt: #14291f;
   --color-text: #e9f4ef;
   --color-text-muted: #8aa399;
   --color-border: #1c3329;
   --color-accent: #2fe0b0;
-  --color-accent-hover: #54e6be;
+  --color-accent-hover: #abfedf;
   --color-accent-text: #2fe0b0;
   --color-accent-contrast: #02130e;
   --color-danger: #ff8a80;
@@ -142,7 +142,7 @@ a { color: inherit; }
 /* Hover feedback only on devices that hover (a tap on a phone must not leave a button "stuck" hovered).
    Each button gets one extra hover effect from components.css: .btn--arrow, .btn--roll, .btn--shine or .btn--sweep. */
 @media (hover: hover) and (pointer: fine) {
-  .btn:hover { background: var(--color-surface-2); border-color: var(--color-accent); }
+  .btn:hover { background: var(--color-surface-alt); border-color: var(--color-accent); }
   .btn--primary:hover { background: var(--color-accent-hover); border-color: transparent; }
 }
 @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {

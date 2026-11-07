@@ -43,7 +43,7 @@ main:focus { outline: none; }
   background:
     radial-gradient(circle at 72% 32%, var(--color-accent) 0 13%, transparent 14%),
     radial-gradient(circle at 28% 68%, transparent 0 16%, var(--color-text-muted) 17% 19%, transparent 20%),
-    repeating-linear-gradient(135deg, var(--color-surface-2) 0 14px, var(--color-surface) 14px 28px);
+    repeating-linear-gradient(135deg, var(--color-surface-alt) 0 14px, var(--color-surface) 14px 28px);
 }
 .hover-demo > .row-list { width: 100%; }
 

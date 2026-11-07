@@ -59,7 +59,7 @@
   top: 0;
   height: 100vh;
   height: 100dvh; /* the phone's address bar changes 100vh as you scroll */
-  background: linear-gradient(var(--color-surface-2), var(--color-surface));
+  background: linear-gradient(var(--color-surface-alt), var(--color-surface));
 }
 .pin-content { grid-area: 1 / 1; position: relative; z-index: 1; }
 .panel {
@@ -165,7 +165,7 @@
   transition: color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out);
 }
 @media (hover: hover) and (pointer: fine) {
-  .modal-close:hover { color: var(--color-text); background: var(--color-surface-2); }
+  .modal-close:hover { color: var(--color-text); background: var(--color-surface-alt); }
 }
 /* The page behind a modal does not scroll. The gutter stays reserved so nothing shifts. */
 html:has(dialog.modal[open]) { overflow: hidden; scrollbar-gutter: stable; }
@@ -453,7 +453,7 @@ html:has(dialog.modal[open]) { overflow: hidden; scrollbar-gutter: stable; }
   position: absolute;
   inset: 0;
   z-index: -1;
-  background: var(--color-surface-2);
+  background: var(--color-surface-alt);
   transform: scaleX(0);
   transform-origin: left;
   transition: transform var(--dur-base) var(--ease-out);
@@ -495,7 +495,7 @@ html:has(dialog.modal[open]) { overflow: hidden; scrollbar-gutter: stable; }
 
 /* ----- Hover: colour and opacity feedback, fine for everyone ----- */
 @media (hover: hover) and (pointer: fine) {
-  .accordion-head:hover { background: var(--color-surface-2); }
+  .accordion-head:hover { background: var(--color-surface-alt); }
   .link-draw:hover { background-size: 100% 2px; background-position: 0 100%; transition: background-size var(--dur-base) var(--ease-out), background-position 0s; }
   .glow:hover { border-color: var(--color-accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--color-accent) 20%, transparent); }
   .row-hover:hover::before { transform: scaleX(1); }
@@ -535,7 +535,7 @@ html:has(dialog.modal[open]) { overflow: hidden; scrollbar-gutter: stable; }
 .btn:disabled,
 .btn[aria-disabled="true"] { opacity: 0.5; cursor: not-allowed; pointer-events: none; }
 @media (hover: hover) and (pointer: fine) {
-  .btn--ghost:hover { background: var(--color-surface-2); border-color: transparent; }
+  .btn--ghost:hover { background: var(--color-surface-alt); border-color: transparent; }
 }
 
 /* Badges: .pill is the neutral one. */
@@ -635,7 +635,7 @@ html:has(dialog.modal[open]) { overflow: hidden; scrollbar-gutter: stable; }
   border-radius: var(--space-2);
   cursor: pointer;
 }
-.dropdown-option.is-active { background: var(--color-surface-2); }
+.dropdown-option.is-active { background: var(--color-surface-alt); }
 .dropdown-option[aria-selected="true"] { color: var(--color-accent-text); font-weight: 600; }
 .dropdown-check { flex: none; width: 6px; height: 11px; }
 .dropdown-option[aria-selected="true"] .dropdown-check {
@@ -649,7 +649,7 @@ html:has(dialog.modal[open]) { overflow: hidden; scrollbar-gutter: stable; }
 .input::placeholder { color: var(--color-text-muted); }
 .input:focus-visible { border-color: var(--color-accent-text); }
 .input[aria-invalid="true"] { border-color: var(--color-danger); }
-.input:disabled { background: var(--color-surface-2); opacity: 0.6; cursor: not-allowed; }
+.input:disabled { background: var(--color-surface-alt); opacity: 0.6; cursor: not-allowed; }
 @media (hover: hover) and (pointer: fine) {
   .input:hover:not(:disabled):not([aria-invalid="true"]) { border-color: var(--color-accent-text); }
 }

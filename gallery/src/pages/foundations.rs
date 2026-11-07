@@ -4,7 +4,7 @@ use dioxus::prelude::*;
 pub const COLOR_TOKENS: [&str; 11] = [
     "--color-bg",
     "--color-surface",
-    "--color-surface-2",
+    "--color-surface-alt",
     "--color-text",
     "--color-text-muted",
     "--color-border",
