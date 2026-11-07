@@ -8,8 +8,8 @@ const STATS: [(i64, &str); 3] = [
 ];
 const SPEEDS: [(RevealSpeed, &str); 3] = [
     (RevealSpeed::Slow, "Slow · 1100ms"),
-    (RevealSpeed::Normal, "Normal · 300ms"),
-    (RevealSpeed::Fast, "Fast · 150ms"),
+    (RevealSpeed::Normal, "Normal · 700ms"),
+    (RevealSpeed::Fast, "Fast · 300ms"),
 ];
 const CARDS: [(&str, &str); 3] = [
     ("Reveal", "Fades and rises once when scrolled into view."),

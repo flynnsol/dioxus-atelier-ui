@@ -756,6 +756,28 @@ class Motion(BrowserCase):
         self.assertEqual(pg.evaluate("document.querySelectorAll('button').length && [...document.querySelectorAll('button')].filter(b => b.textContent.trim() === 'Replay').length"), 2)
         self.assertEqual(pg.errs, [])
 
+    @per_browser
+    def test_slow_normal_and_fast_reveals_look_finished_at_clearly_different_times(self, name, br):
+        # A tall window so all three rows are in view at once and start together.
+        ctx = br.new_context(viewport={"width": 1280, "height": 1900}, reduced_motion="no-preference"); self.addCleanup(ctx.close)
+        pg = ctx.new_page(); pg.goto(URL + "/motion"); pg.wait_for_selector("main h1"); pg.wait_for_timeout(2500)
+        pg.get_by_role("button", name="Replay the reveal").click()
+        done = pg.evaluate("""() => new Promise(resolve => {
+            const t0 = performance.now(), done = {};
+            (function tick() {
+              [...document.querySelectorAll('.reveal-row')].forEach((row, i) => {
+                const last = row.querySelectorAll('.reveal')[2];
+                if (last && !(i in done) && parseFloat(getComputedStyle(last).opacity) >= 0.9) done[i] = Math.round(performance.now() - t0);
+              });
+              if (Object.keys(done).length === 3 || performance.now() - t0 > 4000) resolve(done); else requestAnimationFrame(tick);
+            })();
+        })""")
+        slow, normal, fast = (done.get(str(i)) for i in range(3))
+        self.assertTrue(all(v is not None for v in (slow, normal, fast)), f"{name}: a row never finished: {done}")
+        self.assertGreaterEqual(normal - fast, 150, f"{name}: fast looked done at {fast}ms and normal at {normal}ms")
+        self.assertGreaterEqual(slow - normal, 400, f"{name}: normal looked done at {normal}ms and slow at {slow}ms")
+        print(f"  {name}: fast {fast}ms, normal {normal}ms, slow {slow}ms to reach 90% on the last card")
+
 
 class Layout(BrowserCase):
     PAGES = ["/", "/foundations", "/motion", "/hover", "/widgets", "/elements"]

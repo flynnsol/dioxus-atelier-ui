@@ -5,10 +5,10 @@ use dioxus::prelude::*;
 pub enum RevealSpeed {
     /// 1100ms, easing in and out, with a 160ms stagger.
     Slow,
-    /// 300ms with an 80ms stagger.
+    /// 700ms with an 80ms stagger. It looks finished after about 230ms: the easing front-loads the motion.
     #[default]
     Normal,
-    /// 150ms with a 40ms stagger.
+    /// 300ms with a 40ms stagger. It looks finished after about 100ms.
     Fast,
 }
 

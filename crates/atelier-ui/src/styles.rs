@@ -101,13 +101,13 @@ mod tests {
             let at = TOKENS_SRC.find(sel).unwrap_or_else(|| panic!("{sel} missing"));
             TOKENS_SRC[at..at + TOKENS_SRC[at..].find('}').unwrap()].to_string()
         };
-        assert!(rule(".reveal {").contains("var(--reveal-dur, var(--dur-base))"));
+        assert!(rule(".reveal {").contains("var(--reveal-dur, var(--dur-slow))"));
         assert!(rule(".reveal {").contains("var(--reveal-ease, var(--ease-out))"));
         assert!(rule(".reveal {").contains("var(--reveal-step, var(--stagger-step))"));
         assert!(rule(".reveal--slow {").contains("--reveal-dur: var(--dur-slower)"));
         assert!(rule(".reveal--slow {").contains("--reveal-ease: var(--ease-in-out)"), "slow spreads out over its time");
         assert!(TOKENS_SRC.contains("--dur-slower: 1100ms"));
-        assert!(rule(".reveal--fast {").contains("--reveal-dur: var(--dur-fast)"));
+        assert!(rule(".reveal--fast {").contains("--reveal-dur: var(--dur-base)"));
     }
 
     #[test]
@@ -350,5 +350,72 @@ mod tests {
             .collect();
         css.sort();
         assert_eq!(css, ["atelier-fonts.css", "atelier-tokens.css", "atelier-ui.css"], "fonts, then tokens, then the component styles");
+    }
+
+    /// The value of `--name: <value>;` in the tokens (the first definition).
+    fn token_value(name: &str) -> String {
+        let line = TOKENS_SRC.lines().find(|l| l.trim_start().starts_with(&format!("{name}:"))).unwrap_or_else(|| panic!("{name} missing"));
+        line.split_once(':').unwrap().1.split(';').next().unwrap().trim().to_string()
+    }
+
+    fn milliseconds(v: &str) -> f64 {
+        v.trim().trim_end_matches("ms").parse().unwrap_or_else(|_| panic!("not a duration: {v}"))
+    }
+
+    /// Progress (0 to 1) of a CSS cubic-bezier easing at normalised time `x`.
+    fn bezier_progress(curve: &str, x: f64) -> f64 {
+        let n: Vec<f64> = curve.trim_start_matches("cubic-bezier(").trim_end_matches(')').split(',').map(|v| v.trim().parse().unwrap()).collect();
+        let b = |t: f64, a: f64, c: f64| 3.0 * (1.0 - t).powi(2) * t * a + 3.0 * (1.0 - t) * t * t * c + t.powi(3);
+        let (mut lo, mut hi) = (0.0, 1.0);
+        for _ in 0..60 {
+            let mid = (lo + hi) / 2.0;
+            if b(mid, n[0], n[2]) < x { lo = mid } else { hi = mid }
+        }
+        b((lo + hi) / 2.0, n[1], n[3])
+    }
+
+    /// When a speed's last of three cards looks finished: 90% of the way there. The easings are so front-loaded
+    /// that the last tenth of a transition is invisible, so the CSS duration alone says little about how fast it feels.
+    fn looks_finished_ms(duration: &str, ease: &str, step_ms: f64) -> f64 {
+        let (mut lo, mut hi) = (0.0, 1.0);
+        for _ in 0..60 {
+            let mid = (lo + hi) / 2.0;
+            if bezier_progress(ease, mid) < 0.9 { lo = mid } else { hi = mid }
+        }
+        milliseconds(duration) * lo + 2.0 * step_ms
+    }
+
+    #[test]
+    fn the_three_reveal_speeds_look_clearly_different_not_just_have_different_durations() {
+        let rule = |sel: &str| -> String {
+            let at = TOKENS_SRC.find(sel).unwrap_or_else(|| panic!("{sel} missing"));
+            TOKENS_SRC[at..at + TOKENS_SRC[at..].find('}').unwrap()].to_string()
+        };
+        let normal = rule(".reveal {");
+        // Read each speed's duration token, easing token and stagger step straight from the rules.
+        let dur_of = |text: &str, default: &str| -> String {
+            match text.find("--reveal-dur:") {
+                Some(at) => token_value(&format!("--{}", text[at..].split("var(--").nth(1).unwrap().split(')').next().unwrap())),
+                None => token_value(&format!("--{default}")),
+            }
+        };
+        let ease_of = |text: &str| -> String {
+            match text.find("--reveal-ease:") {
+                Some(at) => token_value(&format!("--{}", text[at..].split("var(--").nth(1).unwrap().split(')').next().unwrap())),
+                None => token_value("--ease-out"),
+            }
+        };
+        let step_of = |text: &str| -> f64 {
+            match text.find("--reveal-step:") {
+                Some(at) => milliseconds(text[at..].split(':').nth(1).unwrap().split(';').next().unwrap()),
+                None => 80.0, // --stagger-step from tablet up
+            }
+        };
+        let default_dur = normal.split("opacity var(--reveal-dur, var(--").nth(1).unwrap().split(')').next().unwrap().to_string();
+        let (slow, fast) = (rule(".reveal--slow {"), rule(".reveal--fast {"));
+        let finished = |text: &str| looks_finished_ms(&dur_of(text, &default_dur), &ease_of(text), step_of(text));
+        let (f, n, sl) = (finished(&fast), finished(&normal), finished(&slow));
+        assert!(n - f >= 150.0, "fast looks done at {f:.0}ms and normal at {n:.0}ms: too close to tell apart");
+        assert!(sl - n >= 400.0, "normal looks done at {n:.0}ms and slow at {sl:.0}ms: too close to tell apart");
     }
 }
