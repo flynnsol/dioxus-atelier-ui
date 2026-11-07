@@ -26,7 +26,7 @@ impl RevealSpeed {
 /// Fades and rises once when scrolled into view. `index` staggers siblings through `--i`, and
 /// `speed` picks the timing.
 ///
-/// Starts hidden (`.reveal`) and gains `.in` on the `onvisible` event; `tokens.css` shows
+/// Starts hidden (`.reveal`) and gains `.in` on the `onvisible` event; `atelier-tokens.css` shows
 /// everything at once under reduced motion, whatever the speed.
 #[component]
 pub fn Reveal(

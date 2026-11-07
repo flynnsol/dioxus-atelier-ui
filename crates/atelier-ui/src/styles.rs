@@ -1,19 +1,24 @@
 //! Stylesheets shipped with the crate.
 //!
-//! Plain CSS: `tokens.css` defines the design variables (override them in your own
-//! stylesheet loaded after it) and `components.css` styles the components using only
+//! Plain CSS: `atelier-tokens.css` defines the design variables (override them in your own
+//! stylesheet loaded after it) and `atelier-ui.css` styles the components using only
 //! those variables.
 
 use dioxus::prelude::*;
 
 /// Design tokens, as a bundled asset.
-pub const TOKENS_CSS: Asset = asset!("/assets/tokens.css");
-/// Component styles, as a bundled asset.
-pub const COMPONENTS_CSS: Asset = asset!("/assets/components.css");
+///
+/// `with_static_head(true)` makes `dx` write a `<link rel="stylesheet">` into the page's `<head>` at build
+/// time, so the stylesheet loads before the first paint instead of being added by the app after it starts.
+/// The tags are written in source-path order, which is why the two files are named so that tokens sort
+/// before the component styles (a test guards this).
+pub const TOKENS_CSS: Asset = asset!("/assets/atelier-tokens.css", AssetOptions::css().with_static_head(true));
+/// Component styles, as a bundled asset (linked in the head like [`TOKENS_CSS`]).
+pub const COMPONENTS_CSS: Asset = asset!("/assets/atelier-ui.css", AssetOptions::css().with_static_head(true));
 
 /// Raw CSS sources, for tests and for consumers who inline styles.
-pub const TOKENS_SRC: &str = include_str!("../assets/tokens.css");
-pub const COMPONENTS_SRC: &str = include_str!("../assets/components.css");
+pub const TOKENS_SRC: &str = include_str!("../assets/atelier-tokens.css");
+pub const COMPONENTS_SRC: &str = include_str!("../assets/atelier-ui.css");
 
 /// Loads the tokens, then the component styles. Render it once near the app root.
 #[component]
@@ -50,7 +55,7 @@ mod tests {
             .lines()
             .filter(|l| !l.trim_start().starts_with("/*"))
             .any(|l| l.contains('#') && l.contains(':') && !l.contains("var("));
-        assert!(!raw, "components.css contains a raw hex colour");
+        assert!(!raw, "atelier-ui.css contains a raw hex colour");
     }
 
     /// Value of a `--name: #rrggbb;` line inside the block that starts at `block`.
@@ -210,7 +215,7 @@ mod tests {
 
     #[test]
     fn media_queries_only_grow_from_the_phone_never_undo_a_desktop_layout() {
-        for (name, css) in [("tokens.css", TOKENS_SRC), ("components.css", COMPONENTS_SRC)] {
+        for (name, css) in [("atelier-tokens.css", TOKENS_SRC), ("atelier-ui.css", COMPONENTS_SRC)] {
             assert!(!css.contains("@media (max-width"), "{name} has a max-width query");
         }
         assert!(COMPONENTS_SRC.contains("@media (min-width: 48rem)"), "the nav goes inline from 48rem");
@@ -331,5 +336,19 @@ mod tests {
         let hover = declarations(TOKENS_SRC, "  .btn--primary:hover");
         assert!(hover.contains("background: var(--color-accent-hover)"), "{hover}");
         assert!(!hover.contains("color-mix"), "{hover}");
+    }
+
+    #[test]
+    fn the_stylesheet_files_sort_in_cascade_order_because_dx_links_them_in_path_order() {
+        // `with_static_head` writes the <link> tags into the page head sorted by source path. The tokens hold
+        // the base rules that the component rules override, so they must come first.
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
+        let mut css: Vec<String> = std::fs::read_dir(&dir)
+            .unwrap()
+            .filter_map(|e| e.ok()?.file_name().into_string().ok())
+            .filter(|n| n.ends_with(".css"))
+            .collect();
+        css.sort();
+        assert_eq!(css, ["atelier-fonts.css", "atelier-tokens.css", "atelier-ui.css"], "fonts, then tokens, then the component styles");
     }
 }

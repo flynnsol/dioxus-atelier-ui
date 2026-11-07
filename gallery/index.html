@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en" class="fonts-pending">
+    <head>
+        <title>{app_title}</title>
+        <meta content="text/html;charset=utf-8" http-equiv="Content-Type">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta charset="UTF-8">
+        <!-- Start the two above-the-fold fonts now. dx links the stylesheets (including the @font-face rules)
+             after this at build time, so the first frame the app draws already has styles. -->
+        <link rel="preload" href="/assets/space-grotesk-700.woff2" as="font" type="font/woff2" crossorigin>
+        <link rel="preload" href="/assets/inter-400.woff2" as="font" type="font/woff2" crossorigin>
+        <!-- Keep the app invisible until the fonts are ready, so text is never drawn in a fallback font and then
+             reflowed (Firefox does not use a preloaded font for the first frame). The script below clears it,
+             and after 1.5 seconds it clears anyway so a font that fails to load cannot hide the page. -->
+        <style>html.fonts-pending #main { visibility: hidden; }</style>
+    </head>
+    <body>
+        <div id="main"></div>
+        <script>
+            (function () {
+                var root = document.documentElement;
+                var show = function () { root.classList.remove("fonts-pending"); };
+                setTimeout(show, 1500);
+                if (!document.fonts || !document.fonts.load) return show();
+                Promise.all([document.fonts.load('700 1em "Space Grotesk"'), document.fonts.load('400 1em "Inter"')]).then(show, show);
+            })();
+        </script>
+    </body>
+</html>

@@ -1,6 +1,6 @@
 use dioxus::prelude::*;
 
-/// Colour roles, in the order shown. Each must exist in `tokens.css` (tested).
+/// Colour roles, in the order shown. Each must exist in `atelier-tokens.css` (tested).
 pub const COLOR_TOKENS: [&str; 11] = [
     "--color-bg",
     "--color-surface",

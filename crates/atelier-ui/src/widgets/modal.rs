@@ -1,6 +1,6 @@
 //! Modal on the native `<dialog>`: the top layer, the focus trap, Escape, and returning focus to the
 //! opener come from the browser. `open` is the single source of truth, and the page does not scroll
-//! behind it (`components.css`).
+//! behind it (`atelier-ui.css`).
 
 use dioxus::core::current_scope_id;
 use dioxus::prelude::*;

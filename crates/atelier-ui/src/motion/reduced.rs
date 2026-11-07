@@ -1,7 +1,7 @@
 //! Reduced motion, decided in one place.
 //!
 //! CSS animations and transitions are switched off by the `prefers-reduced-motion` rule in
-//! `tokens.css`. Animation driven from Rust (such as the count-up) has to ask the browser itself;
+//! `atelier-tokens.css`. Animation driven from Rust (such as the count-up) has to ask the browser itself;
 //! it does so through this module so there is one answer everywhere.
 
 /// Whether the user asked the system for reduced motion. Always `false` outside the browser build,

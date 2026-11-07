@@ -1,6 +1,6 @@
 //! Light/dark theming.
 //!
-//! [`ThemeProvider`] sets a `data-theme` attribute on `<html>`, which `tokens.css` keys
+//! [`ThemeProvider`] sets a `data-theme` attribute on `<html>`, which `atelier-tokens.css` keys
 //! its dark palette on. The choice follows the system setting until the user picks one,
 //! and is remembered in `localStorage`.
 

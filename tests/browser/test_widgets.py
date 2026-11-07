@@ -774,6 +774,33 @@ class Layout(BrowserCase):
             self.assertEqual(pg.evaluate(self.TOUCHING_JS), [], f"{name} {path}")
 
     @per_browser
+    def test_the_first_frame_with_content_is_already_styled(self, name, br):
+        # The stylesheets used to be added by the app after it started, so the first frames were unstyled and
+        # the nav jumped from about 65px to 6px as the CSS arrived. Sample every frame and compare the first
+        # one that has content with the settled page.
+        sampler = """
+          window.__frames = []; const t0 = performance.now();
+          const top = e => { let y = 0; for (; e; e = e.offsetParent) y += e.offsetTop; return y };   // layout position, not the slide-in animation
+          const snap = () => { const n = document.querySelector('.nav'), h = document.querySelector('main h1');
+            if (!n || !h || getComputedStyle(h).visibility === 'hidden') return null;   // only frames the reader can see
+            const r = e => { const b = e.getBoundingClientRect(); return [Math.round(b.left), top(e), Math.round(b.width), Math.round(b.height)] };
+            return { nav: r(n), h1: r(h), font: getComputedStyle(h).fontFamily.slice(0, 14), pos: getComputedStyle(n).position, links: [...document.querySelectorAll('link[rel=stylesheet]')].map(l => l.href.split('/').pop().split('-dxh')[0]) } };
+          (function tick() { const f = snap(); if (f) window.__frames.push(f);
+            if (performance.now() - t0 < 2500) requestAnimationFrame(tick); })();"""
+        for path in ("/", "/foundations"):
+            ctx = br.new_context(viewport={"width": 1280, "height": 900}, reduced_motion="reduce"); self.addCleanup(ctx.close)
+            pg = ctx.new_page(); pg.add_init_script(sampler)
+            pg.goto(URL + path); pg.wait_for_selector("main h1"); pg.wait_for_timeout(2800)
+            frames = pg.evaluate("window.__frames")
+            self.assertTrue(frames, f"{path}: the page never showed content")
+            first, last = frames[0], frames[-1]
+            self.assertEqual(first["links"][:3], ["atelier-fonts", "atelier-tokens", "atelier-ui"], f"{path}: the stylesheets must be linked in cascade order from the first frame: {first['links']}")
+            self.assertEqual(first["pos"], "sticky", f"{path}: the first frame with content had no component styles: {first}")
+            self.assertEqual([first["nav"][2:], first["h1"][2:]], [last["nav"][2:], last["h1"][2:]], f"{path}: sizes changed after first paint: {first} -> {last}")
+            self.assertEqual(first["font"], last["font"], f"{path}: the heading font changed after first paint")
+            self.assertEqual(first["h1"][1], last["h1"][1], f"{path}: the heading moved after first paint: {first} -> {last}")
+
+    @per_browser
     def test_the_current_nav_underline_is_there_from_the_first_styled_frame(self, name, br):
         # It used to be applied as a transition on load: it drew in, and in Firefox sat along the top edge first.
         sampler = """

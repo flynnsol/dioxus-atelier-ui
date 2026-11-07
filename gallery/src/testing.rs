@@ -104,7 +104,7 @@ mod tests {
             assert!(html.contains(t), "page is missing {t}");
             assert!(
                 atelier_ui::styles::TOKENS_SRC.contains(t),
-                "{t} is not defined in tokens.css"
+                "{t} is not defined in atelier-tokens.css"
             );
         }
     }
