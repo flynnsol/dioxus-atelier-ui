@@ -779,6 +779,60 @@ class Motion(BrowserCase):
         print(f"  {name}: fast {fast}ms, normal {normal}ms, slow {slow}ms to reach 90% on the last card")
 
 
+class Palettes(BrowserCase):
+    # The first frame the browser paints. Until the app and the font gate let the content show, a reader sees only the
+    # page background, so the stored theme and palette must already be applied by then, not after the app starts.
+    SAMPLER = """
+      window.__first = null;
+      requestAnimationFrame(() => {
+        const root = document.documentElement, s = getComputedStyle(root);
+        window.__first = { palette: root.dataset.palette || null, theme: root.dataset.theme || null,
+                           accent: s.getPropertyValue('--color-accent').trim(), bg: s.getPropertyValue('--color-bg').trim() };
+      });"""
+
+    def visit(self, br, stored, scheme="light"):
+        ctx = br.new_context(viewport={"width": 1280, "height": 900}, color_scheme=scheme, reduced_motion="reduce"); self.addCleanup(ctx.close)
+        pg = ctx.new_page()
+        seed = "".join(f"localStorage.setItem({k!r}, {v!r});" for k, v in stored.items())
+        pg.add_init_script("try {" + seed + "} catch (e) {}" + self.SAMPLER)
+        pg.goto(URL + "/foundations"); pg.wait_for_selector("main h1"); pg.wait_for_timeout(1500)
+        root = pg.evaluate("(() => { const r = document.documentElement, s = getComputedStyle(r); return { palette: r.dataset.palette, theme: r.dataset.theme, accent: s.getPropertyValue('--color-accent').trim() } })()")
+        return pg.evaluate("window.__first"), root
+
+    @per_browser
+    def test_a_stored_palette_and_theme_are_applied_from_the_first_visible_frame(self, name, br):
+        first, settled = self.visit(br, {"atelier-palette": "ocean-glass", "atelier-theme": "dark"})
+        self.assertEqual(first["palette"], "ocean-glass"); self.assertEqual(first["theme"], "dark")
+        self.assertEqual((first["accent"], first["bg"]), ("#4a9bff", "#08121b"), "Ocean Glass dark")
+        self.assertEqual((settled["palette"], settled["theme"], settled["accent"]), ("ocean-glass", "dark", "#4a9bff"), "and it stays that way after the app starts")
+        first, settled = self.visit(br, {"atelier-palette": "plum-dusk", "atelier-theme": "light"})
+        self.assertEqual((first["accent"], settled["accent"]), ("#8b2fc9", "#8b2fc9"), "Plum Dusk light")
+
+    @per_browser
+    def test_the_default_is_emerald_lab_and_an_unknown_stored_palette_falls_back_to_it(self, name, br):
+        first, settled = self.visit(br, {})
+        self.assertEqual((first["accent"], settled["accent"], settled["palette"]), ("#0fb58a", "#0fb58a", "emerald-lab"))
+        first, settled = self.visit(br, {"atelier-palette": "neon"})
+        self.assertEqual((first["accent"], settled["accent"], settled["palette"]), ("#0fb58a", "#0fb58a", "emerald-lab"), "an unknown name is ignored")
+
+    @per_browser
+    def test_a_stored_system_theme_follows_the_operating_system_from_the_first_frame(self, name, br):
+        first, settled = self.visit(br, {"atelier-theme": "system"}, scheme="dark")
+        self.assertEqual((first["theme"], settled["theme"]), ("dark", "dark"))
+        first, settled = self.visit(br, {}, scheme="dark")
+        self.assertEqual(first["theme"], "dark", "no stored choice also follows the system")
+
+    @per_browser
+    def test_every_palette_applies_in_both_themes_with_its_own_colours(self, name, br):
+        expected = {"olive-mist": ("#667713", "#a6bd3a"), "ember-night": ("#f2c200", "#ffd400"), "meadow-cream": ("#1fc45a", "#3fdc7a"),
+                    "emerald-lab": ("#0fb58a", "#2fe0b0"), "ink-and-coral": ("#d63a1c", "#ff7a5e"), "ocean-glass": ("#1766d9", "#4a9bff"),
+                    "plum-dusk": ("#8b2fc9", "#c26bff")}
+        for slug, (light, dark) in expected.items():
+            for theme, accent in (("light", light), ("dark", dark)):
+                first, settled = self.visit(br, {"atelier-palette": slug, "atelier-theme": theme})
+                self.assertEqual((first["accent"], settled["accent"]), (accent, accent), f"{slug} {theme}")
+
+
 class Layout(BrowserCase):
     PAGES = ["/", "/foundations", "/motion", "/hover", "/widgets", "/elements"]
     TOUCHING_JS = """() => {
@@ -833,7 +887,7 @@ class Layout(BrowserCase):
             frames = pg.evaluate("window.__frames")
             self.assertTrue(frames, f"{path}: the page never showed content")
             first, last = frames[0], frames[-1]
-            self.assertEqual(first["links"][:3], ["atelier-fonts", "atelier-tokens", "atelier-ui"], f"{path}: the stylesheets must be linked in cascade order from the first frame: {first['links']}")
+            self.assertEqual(first["links"][:4], ["atelier-fonts", "atelier-palettes", "atelier-tokens", "atelier-ui"], f"{path}: the stylesheets must be linked in cascade order from the first frame: {first['links']}")
             self.assertEqual(first["pos"], "sticky", f"{path}: the first frame with content had no component styles: {first}")
             self.assertEqual([first["nav"][2:], first["h1"][2:]], [last["nav"][2:], last["h1"][2:]], f"{path}: sizes changed after first paint: {first} -> {last}")
             self.assertEqual(first["font"], last["font"], f"{path}: the heading font changed after first paint")

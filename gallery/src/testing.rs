@@ -274,4 +274,17 @@ mod tests {
         assert!(!html.contains("aria-invalid"), "valid until submitted");
         assert!(html.contains("Sign up"));
     }
+
+    #[test]
+    fn the_page_head_applies_the_stored_theme_and_palette_before_the_app_starts() {
+        // Reading the choice only after the app starts flashes the default colours first. The script in index.html
+        // runs in the head, so it must use the library's own storage keys and set both attributes.
+        let html = include_str!("../index.html");
+        assert!(html.contains(&format!("\"{}\"", atelier_ui::theme::STORAGE_KEY)), "the theme key");
+        assert!(html.contains(&format!("\"{}\"", atelier_ui::theme::PALETTE_STORAGE_KEY)), "the palette key");
+        assert!(html.contains("dataset.palette") && html.contains("dataset.theme"), "sets both attributes");
+        assert!(html.contains("prefers-color-scheme: dark"), "a system choice follows the operating system");
+        let head = html.split("</head>").next().unwrap();
+        assert!(head.contains("dataset.palette"), "in the head, before the first paint");
+    }
 }

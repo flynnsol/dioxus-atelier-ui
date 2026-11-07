@@ -2,7 +2,8 @@
 //!
 //! [`ThemeProvider`] sets a `data-theme` attribute on `<html>`, which `atelier-tokens.css` keys
 //! its dark palette on. The choice follows the system setting until the user picks one,
-//! and is remembered in `localStorage`.
+//! and is remembered in `localStorage`. It also sets `data-palette`, one of the seven [`Palette`]s,
+//! with its own stored choice.
 
 use dioxus::prelude::*;
 
@@ -68,6 +69,80 @@ impl Resolved {
     }
 }
 
+
+/// The Atelier palette: which of the seven colour sets is shown. Selected by `data-palette` on `<html>`;
+/// `atelier-palettes.css` has a block for each, and Emerald Lab is also the default in `atelier-tokens.css`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Palette {
+    OliveMist,
+    EmberNight,
+    MeadowCream,
+    #[default]
+    EmeraldLab,
+    InkAndCoral,
+    OceanGlass,
+    PlumDusk,
+}
+
+impl Palette {
+    /// Every palette, in the order the Atelier palettes are listed.
+    pub const ALL: [Palette; 7] = [
+        Palette::OliveMist,
+        Palette::EmberNight,
+        Palette::MeadowCream,
+        Palette::EmeraldLab,
+        Palette::InkAndCoral,
+        Palette::OceanGlass,
+        Palette::PlumDusk,
+    ];
+
+    /// The value of `data-palette`, and what is stored.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Palette::OliveMist => "olive-mist",
+            Palette::EmberNight => "ember-night",
+            Palette::MeadowCream => "meadow-cream",
+            Palette::EmeraldLab => "emerald-lab",
+            Palette::InkAndCoral => "ink-and-coral",
+            Palette::OceanGlass => "ocean-glass",
+            Palette::PlumDusk => "plum-dusk",
+        }
+    }
+
+    /// The name to show people.
+    pub fn label(self) -> &'static str {
+        match self {
+            Palette::OliveMist => "Olive Mist",
+            Palette::EmberNight => "Ember Night",
+            Palette::MeadowCream => "Meadow Cream",
+            Palette::EmeraldLab => "Emerald Lab",
+            Palette::InkAndCoral => "Ink and Coral",
+            Palette::OceanGlass => "Ocean Glass",
+            Palette::PlumDusk => "Plum Dusk",
+        }
+    }
+
+    /// Parses a stored value; anything unknown means the default palette.
+    pub fn parse(s: &str) -> Palette {
+        let s = s.trim();
+        Palette::ALL.into_iter().find(|p| p.as_str() == s).unwrap_or_default()
+    }
+}
+
+/// `localStorage` key holding the palette.
+pub const PALETTE_STORAGE_KEY: &str = "atelier-palette";
+
+/// JS that applies `palette` to `<html data-palette>` and remembers it. Storage can throw (private windows,
+/// blocked site data), so it is wrapped.
+fn apply_palette_script(palette: Palette) -> String {
+    format!(
+        r#"document.documentElement.dataset.palette = "{palette}";
+try {{ localStorage.setItem("{key}", "{palette}"); }} catch (e) {{}}"#,
+        palette = palette.as_str(),
+        key = PALETTE_STORAGE_KEY,
+    )
+}
+
 /// `localStorage` key holding the preference.
 pub const STORAGE_KEY: &str = "atelier-theme";
 
@@ -98,6 +173,7 @@ apply();"#,
 pub struct ThemeContext {
     theme: Signal<Theme>,
     resolved: Signal<Resolved>,
+    palette: Signal<Palette>,
 }
 
 impl ThemeContext {
@@ -108,6 +184,14 @@ impl ThemeContext {
     /// What is currently shown.
     pub fn resolved(&self) -> Resolved {
         (self.resolved)()
+    }
+    /// The chosen palette.
+    pub fn palette(&self) -> Palette {
+        (self.palette)()
+    }
+    /// Choose a palette. It is applied to `<html>` and remembered.
+    pub fn set_palette(mut self, palette: Palette) {
+        self.palette.set(palette);
     }
     pub fn set(mut self, theme: Theme) {
         self.theme.set(theme);
@@ -130,17 +214,22 @@ pub fn ThemeProvider(children: Element) -> Element {
     let mut theme = use_signal(|| Theme::System);
     let resolved = use_signal(|| Resolved::Light);
     let mut loaded = use_signal(|| false);
-    use_context_provider(|| ThemeContext { theme, resolved });
+    let mut palette = use_signal(Palette::default);
+    use_context_provider(|| ThemeContext { theme, resolved, palette });
 
     // Runs once in the browser: read the stored preference. Nothing is applied or stored
     // until this finishes, so the stored choice is never overwritten with the default.
     use_effect(move || {
         spawn(async move {
             let mut e = document::eval(&format!(
-                r#"let v = null; try {{ v = localStorage.getItem("{STORAGE_KEY}"); }} catch (e) {{}} dioxus.send(v || "system");"#
+                r#"let t = null, p = null; try {{ t = localStorage.getItem("{STORAGE_KEY}"); p = localStorage.getItem("{PALETTE_STORAGE_KEY}"); }} catch (e) {{}}
+dioxus.send(t || "system"); dioxus.send(p || "");"#
             ));
             if let Ok(v) = e.recv::<String>().await {
                 theme.set(Theme::parse(&v));
+            }
+            if let Ok(v) = e.recv::<String>().await {
+                palette.set(Palette::parse(&v));
             }
             loaded.set(true);
         });
@@ -158,6 +247,14 @@ pub fn ThemeProvider(children: Element) -> Element {
                 resolved.set(if r == "dark" { Resolved::Dark } else { Resolved::Light });
             }
         }
+    });
+
+    // Applies the palette whenever it changes, once the stored choice has been read.
+    let _apply_palette = use_resource(move || async move {
+        if !loaded() {
+            return;
+        }
+        let _ = document::eval(&apply_palette_script(palette())).await;
     });
 
     rsx! { {children} }
@@ -200,5 +297,60 @@ mod tests {
     fn toggle_flips_what_is_shown() {
         assert_eq!(Theme::toggled(Resolved::Light), Theme::Dark);
         assert_eq!(Theme::toggled(Resolved::Dark), Theme::Light);
+    }
+
+    #[test]
+    fn there_are_seven_palettes_with_unique_slugs_and_emerald_lab_is_the_default() {
+        assert_eq!(Palette::ALL.len(), 7);
+        let mut slugs: Vec<&str> = Palette::ALL.iter().map(|p| p.as_str()).collect();
+        slugs.sort();
+        slugs.dedup();
+        assert_eq!(slugs.len(), 7);
+        assert_eq!(Palette::default(), Palette::EmeraldLab);
+        assert_eq!(Palette::default().as_str(), "emerald-lab");
+    }
+
+    #[test]
+    fn palettes_parse_back_and_unknown_values_mean_the_default() {
+        for p in Palette::ALL {
+            assert_eq!(Palette::parse(p.as_str()), p);
+        }
+        assert_eq!(Palette::parse(" ocean-glass "), Palette::OceanGlass);
+        assert_eq!(Palette::parse("neon"), Palette::default());
+        assert_eq!(Palette::parse(""), Palette::default());
+    }
+
+    #[test]
+    fn every_palette_has_a_label_and_its_css_block() {
+        for p in Palette::ALL {
+            assert!(!p.label().is_empty());
+            let selector = format!(r#"data-palette="{}""#, p.as_str());
+            assert!(crate::styles::PALETTES_SRC.contains(&selector), "{} has no CSS", p.label());
+        }
+        assert_eq!(Palette::InkAndCoral.label(), "Ink and Coral");
+    }
+
+    #[test]
+    fn the_palette_script_applies_remembers_and_survives_storage_being_blocked() {
+        let js = apply_palette_script(Palette::PlumDusk);
+        assert!(js.contains("dataset.palette = \"plum-dusk\""), "{js}");
+        assert!(js.contains(PALETTE_STORAGE_KEY) && js.contains("localStorage.setItem"), "{js}");
+        assert!(js.contains("try") && js.contains("catch"), "storage can throw in private windows: {js}");
+        assert_ne!(PALETTE_STORAGE_KEY, STORAGE_KEY);
+    }
+
+    #[test]
+    fn the_theme_context_starts_on_the_default_palette() {
+        fn app() -> Element {
+            rsx! { ThemeProvider { Probe {} } }
+        }
+        #[component]
+        fn Probe() -> Element {
+            let theme = use_theme();
+            rsx! { span { "{theme.palette().as_str()}" } }
+        }
+        let mut vdom = VirtualDom::new(app);
+        vdom.rebuild_in_place();
+        assert!(dioxus_ssr::render(&vdom).contains("emerald-lab"));
     }
 }

@@ -16,9 +16,14 @@ pub const TOKENS_CSS: Asset = asset!("/assets/atelier-tokens.css", AssetOptions:
 /// Component styles, as a bundled asset (linked in the head like [`TOKENS_CSS`]).
 pub const COMPONENTS_CSS: Asset = asset!("/assets/atelier-ui.css", AssetOptions::css().with_static_head(true));
 
+/// The seven Atelier palettes, selected with `data-palette` on `<html>` (see [`crate::theme::Palette`]). Linked in
+/// the head like the other stylesheets; it sorts between the fonts and the tokens.
+pub const PALETTES_CSS: Asset = asset!("/assets/atelier-palettes.css", AssetOptions::css().with_static_head(true));
+
 /// Raw CSS sources, for tests and for consumers who inline styles.
 pub const TOKENS_SRC: &str = include_str!("../assets/atelier-tokens.css");
 pub const COMPONENTS_SRC: &str = include_str!("../assets/atelier-ui.css");
+pub const PALETTES_SRC: &str = include_str!("../assets/atelier-palettes.css");
 
 /// Loads the tokens, then the component styles. Render it once near the app root.
 #[component]
@@ -349,7 +354,7 @@ mod tests {
             .filter(|n| n.ends_with(".css"))
             .collect();
         css.sort();
-        assert_eq!(css, ["atelier-fonts.css", "atelier-tokens.css", "atelier-ui.css"], "fonts, then tokens, then the component styles");
+        assert_eq!(css, ["atelier-fonts.css", "atelier-palettes.css", "atelier-tokens.css", "atelier-ui.css"], "fonts, palettes, tokens, then the component styles");
     }
 
     /// The value of `--name: <value>;` in the tokens (the first definition).
@@ -450,6 +455,105 @@ mod tests {
         }
         for block in [":root {", r#":root[data-theme="dark"] {"#] {
             colour(block, "--color-surface-alt");
+        }
+    }
+
+    // ---- The seven palettes
+
+    const PALETTES: [(&str, &str); 7] = [
+        ("olive-mist", "Olive Mist"),
+        ("ember-night", "Ember Night"),
+        ("meadow-cream", "Meadow Cream"),
+        ("emerald-lab", "Emerald Lab"),
+        ("ink-and-coral", "Ink and Coral"),
+        ("ocean-glass", "Ocean Glass"),
+        ("plum-dusk", "Plum Dusk"),
+    ];
+
+    /// The selector for a palette's light or dark block. The light one excludes dark so that neither block depends on
+    /// the order the stylesheets are linked in: both are more specific than the tokens' own blocks.
+    fn palette_selector(slug: &str, dark: bool) -> String {
+        if dark {
+            format!(r#":root[data-palette="{slug}"][data-theme="dark"]"#)
+        } else {
+            format!(r#":root[data-palette="{slug}"]:not([data-theme="dark"])"#)
+        }
+    }
+
+    /// The `--name: value` pairs of the block that starts with `selector {` in `css`.
+    fn block_vars(css: &str, selector: &str) -> std::collections::HashMap<String, String> {
+        let at = css.find(&format!("{selector} {{")).unwrap_or_else(|| panic!("{selector} missing"));
+        let body = &css[at..at + css[at..].find('}').unwrap()];
+        body.lines()
+            .filter_map(|l| l.trim().strip_prefix("--"))
+            .filter_map(|l| l.split_once(':'))
+            .map(|(k, v)| (format!("--{k}"), v.split(';').next().unwrap().trim().to_string()))
+            .collect()
+    }
+
+    fn hex((_, v): (&String, &String)) -> (f64, f64, f64) {
+        let h = v.trim_start_matches('#');
+        let n = |i: usize| u8::from_str_radix(&h[i..i + 2], 16).unwrap() as f64;
+        (n(0), n(2), n(4))
+    }
+
+    fn get(vars: &std::collections::HashMap<String, String>, name: &str) -> (f64, f64, f64) {
+        let v = vars.get(name).unwrap_or_else(|| panic!("{name} is not defined"));
+        hex((&name.to_string(), v))
+    }
+
+    #[test]
+    fn there_are_seven_palettes_each_with_a_light_and_a_dark_block_of_every_role() {
+        let roles = ["--color-bg", "--color-surface", "--color-surface-alt", "--color-text", "--color-text-muted", "--color-border",
+            "--color-accent", "--color-accent-hover", "--color-accent-text", "--color-accent-contrast"];
+        for (slug, label) in PALETTES {
+            for dark in [false, true] {
+                let vars = block_vars(PALETTES_SRC, &palette_selector(slug, dark));
+                for role in roles {
+                    assert!(vars.contains_key(role), "{label} {} is missing {role}", if dark { "dark" } else { "light" });
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn every_palette_meets_contrast_in_light_and_dark() {
+        for (slug, label) in PALETTES {
+            for dark in [false, true] {
+                let mode = if dark { "dark" } else { "light" };
+                let v = block_vars(PALETTES_SRC, &palette_selector(slug, dark));
+                let (bg, surface, alt) = (get(&v, "--color-bg"), get(&v, "--color-surface"), get(&v, "--color-surface-alt"));
+                let check = |what: &str, fg: (f64, f64, f64), on: (f64, f64, f64), min: f64| {
+                    let c = contrast(fg, on);
+                    assert!(c >= min, "{label} {mode}: {what} is {c:.2}:1, needs {min}");
+                };
+                check("text on the page", get(&v, "--color-text"), bg, 4.5);
+                check("text on a surface", get(&v, "--color-text"), surface, 4.5);
+                check("muted text on the page", get(&v, "--color-text-muted"), bg, 4.5);
+                check("button text on the accent", get(&v, "--color-accent-contrast"), get(&v, "--color-accent"), 4.5);
+                // The text-safe accent (large accent text, badges, the focus ring, the chosen option in a list).
+                for (on_name, on) in [("the page", bg), ("a surface", surface), ("the alternate surface", alt)] {
+                    check(&format!("accent text on {on_name}"), get(&v, "--color-accent-text"), on, 4.5);
+                }
+                // Errors use the tokens' danger colours for this mode.
+                let tokens = if dark { block_vars(TOKENS_SRC, r#":root[data-theme="dark"]"#) } else { block_vars(TOKENS_SRC, ":root") };
+                check("error text on the page", get(&tokens, "--color-danger"), bg, 4.5);
+                // The hover fill (Atelier 1.3.0): clearly lighter or darker than the accent, and still readable.
+                let shift = (oklch_lightness(get(&v, "--color-accent-hover")) - oklch_lightness(get(&v, "--color-accent"))).abs();
+                assert!(shift >= 0.12, "{label} {mode}: hover moves lightness by only {shift:.3}");
+                check("button text on the hover fill", get(&v, "--color-accent-contrast"), get(&v, "--color-accent-hover"), 4.5);
+            }
+        }
+    }
+
+    #[test]
+    fn emerald_lab_in_the_palettes_matches_the_defaults_in_the_tokens() {
+        for dark in [false, true] {
+            let palette = block_vars(PALETTES_SRC, &palette_selector("emerald-lab", dark));
+            let tokens = block_vars(TOKENS_SRC, if dark { r#":root[data-theme="dark"]"# } else { ":root" });
+            for (name, value) in &palette {
+                assert_eq!(tokens.get(name), Some(value), "{name} ({})", if dark { "dark" } else { "light" });
+            }
         }
     }
 }

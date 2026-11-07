@@ -17,5 +17,5 @@ pub mod prelude {
     pub use crate::motion::{prefers_reduced_motion, Arrow, CountUp, Hover, PointerVars, Reveal, RevealSpeed, RollText};
     pub use crate::styles::Styles;
     pub use crate::widgets::{Accordion, AccordionGroup, Carousel, Modal, TabPanel, Tabs};
-    pub use crate::theme::{use_theme, Resolved, Theme, ThemeContext, ThemeProvider};
+    pub use crate::theme::{use_theme, Palette, Resolved, Theme, ThemeContext, ThemeProvider};
 }
