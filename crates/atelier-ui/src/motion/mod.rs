@@ -1,9 +1,11 @@
 //! Motion primitives. CSS does the motion; Rust decides when.
 
 mod count_up;
+mod pointer_vars;
 mod reveal;
 
 pub use count_up::{format_thousands, CountUp};
+pub use pointer_vars::{pointer_vars, PointerVars, Rect, Vars};
 pub use reveal::Reveal;
 
 #[cfg(test)]

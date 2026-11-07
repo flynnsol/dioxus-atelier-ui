@@ -74,3 +74,7 @@ main:focus { outline: none; }
 .type-specimen p { margin: 0; }
 .type-display { font-family: var(--font-display); font-size: var(--text-display); line-height: 1.05; letter-spacing: -0.02em; }
 .type-h2 { font-family: var(--font-display); font-size: var(--text-h2); line-height: 1.1; }
+
+/* ---------- Pointer demos ---------- */
+.demo-zone { display: grid; align-items: center; justify-items: start; }
+.demo-zone .pointer-zone { display: block; width: 100%; }

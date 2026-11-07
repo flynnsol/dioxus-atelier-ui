@@ -97,4 +97,13 @@ mod tests {
         }
         assert_eq!(count(&html, "<h1"), 1);
     }
+
+    #[test]
+    fn motion_page_demos_the_pointer_effects() {
+        let html = render_at("/motion");
+        for class in ["spotlight", "pointer-zone", "tilt", "magnet"] {
+            assert!(html.contains(class), "missing {class}");
+        }
+        assert_eq!(count(&html, "tilt"), 1, "one tilt per page");
+    }
 }

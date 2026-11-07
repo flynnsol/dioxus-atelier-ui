@@ -44,5 +44,28 @@ pub fn Motion() -> Element {
                 }
             }
         }
+        section { class: "container section-tight",
+            h2 { class: "section-title", "Pointer effects" }
+            p { class: "muted", "Move the cursor over each one. They need a mouse or trackpad and stay still under reduced motion." }
+            div { class: "grid-3",
+                PointerVars { class: "spotlight card",
+                    h3 { "Spotlight" }
+                    p { class: "muted", "A soft glow follows the cursor inside the card." }
+                }
+                div { class: "demo-zone",
+                    PointerVars { class: "pointer-zone",
+                        div { class: "tilt card",
+                            h3 { "Tilt" }
+                            p { class: "muted", "Leans toward the pointer. One per page." }
+                        }
+                    }
+                }
+                div { class: "demo-zone",
+                    PointerVars { class: "pointer-zone",
+                        button { class: "btn btn--primary magnet", r#type: "button", "Magnetic button" }
+                    }
+                }
+            }
+        }
     }
 }

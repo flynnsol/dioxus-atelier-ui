@@ -94,6 +94,7 @@ dependencies = [
  "dioxus",
  "dioxus-motion",
  "dioxus-ssr",
+ "wasm-bindgen",
  "web-sys",
 ]
 
