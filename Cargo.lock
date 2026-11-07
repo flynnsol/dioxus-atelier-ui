@@ -1444,6 +1444,7 @@ version = "0.1.0"
 dependencies = [
  "atelier-ui",
  "dioxus",
+ "dioxus-ssr",
 ]
 
 [[package]]

@@ -8,3 +8,6 @@ publish.workspace = true
 [dependencies]
 dioxus = { workspace = true, features = ["web", "router"] }
 atelier-ui = { path = "../crates/atelier-ui", features = ["web"] }
+
+[dev-dependencies]
+dioxus-ssr = "0.7.10"

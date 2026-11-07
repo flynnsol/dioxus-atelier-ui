@@ -1,0 +1,47 @@
+use dioxus::prelude::*;
+
+/// Colour roles, in the order shown. Each must exist in `tokens.css` (tested).
+pub const COLOR_TOKENS: [&str; 8] = [
+    "--color-bg",
+    "--color-surface",
+    "--color-surface-2",
+    "--color-text",
+    "--color-text-muted",
+    "--color-border",
+    "--color-accent",
+    "--color-accent-contrast",
+];
+
+/// The design tokens, shown live: they follow the theme toggle.
+#[component]
+pub fn Foundations() -> Element {
+    rsx! {
+        section { class: "section container",
+            span { class: "pill", "Foundations" }
+            h1 { class: "page-title", "Design tokens" }
+            p { class: "hero-lede",
+                "Every component uses these variables and nothing else. Override them in a stylesheet loaded after the tokens."
+            }
+        }
+        section { class: "container section-tight",
+            h2 { class: "section-title", "Colour" }
+            div { class: "grid-4",
+                for token in COLOR_TOKENS {
+                    div { class: "swatch", key: "{token}",
+                        div { class: "swatch-chip", style: "background: var({token})" }
+                        div { class: "swatch-meta", code { "{token}" } }
+                    }
+                }
+            }
+        }
+        section { class: "container section-tight",
+            h2 { class: "section-title", "Type" }
+            div { class: "card type-specimen",
+                p { class: "type-display", "Space Grotesk display" }
+                p { class: "type-h2", "Heading two" }
+                p { "Body text in Inter, set at the body size with a comfortable line height." }
+                p { class: "muted", "Muted text for captions and supporting lines." }
+            }
+        }
+    }
+}

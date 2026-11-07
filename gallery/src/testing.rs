@@ -1,0 +1,89 @@
+//! Test harness: render a route to HTML on the host, no browser needed.
+
+use crate::routes::Route;
+use atelier_ui::prelude::*;
+use dioxus::history::{History, MemoryHistory};
+use dioxus::prelude::*;
+use std::rc::Rc;
+
+#[component]
+fn Harness() -> Element {
+    rsx! {
+        ThemeProvider {
+            Router::<Route> {}
+        }
+    }
+}
+
+/// Renders the whole app at `path` and returns the HTML.
+pub fn render_at(path: &str) -> String {
+    let mut vdom = VirtualDom::new(Harness);
+    vdom.provide_root_context(Rc::new(MemoryHistory::with_initial_path(path)) as Rc<dyn History>);
+    vdom.rebuild_in_place();
+    dioxus_ssr::render(&vdom)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::pages::foundations::COLOR_TOKENS;
+
+    fn count(html: &str, needle: &str) -> usize {
+        html.matches(needle).count()
+    }
+
+    #[test]
+    fn home_has_one_h1_one_main_and_a_skip_link() {
+        let html = render_at("/");
+        assert_eq!(count(&html, "<h1"), 1, "one h1");
+        assert_eq!(count(&html, "<main"), 1, "one main landmark");
+        assert!(html.contains(r##"href="#main""##) && html.contains(r#"id="main""#), "skip link target");
+        assert!(html.contains(r#"aria-label="Primary""#), "labelled nav");
+    }
+
+    #[test]
+    fn home_call_to_action_goes_to_foundations() {
+        let html = render_at("/");
+        assert!(html.contains("btn--primary") && html.contains(r#"href="/foundations""#));
+    }
+
+    #[test]
+    fn home_uses_at_least_three_different_hover_effects() {
+        let html = render_at("/");
+        let effects = ["btn--arrow", "link-draw", "card", "icon-pop"];
+        let used = effects.iter().filter(|e| html.contains(*e)).count();
+        assert!(used >= 3, "only {used} hover effects on the page");
+    }
+
+    #[test]
+    fn nav_marks_only_the_current_page() {
+        let html = render_at("/foundations");
+        assert_eq!(count(&html, r#"aria-current="page""#), 1);
+        assert!(html.contains(r#"aria-current="page""#) && html.contains("Foundations"));
+    }
+
+    #[test]
+    fn foundations_shows_every_colour_token_and_each_exists() {
+        let html = render_at("/foundations");
+        for t in COLOR_TOKENS {
+            assert!(html.contains(t), "page is missing {t}");
+            assert!(atelier_ui::styles::TOKENS_SRC.contains(t), "{t} is not defined in tokens.css");
+        }
+    }
+
+    #[test]
+    fn unknown_paths_get_a_not_found_page() {
+        let html = render_at("/nope/nothing");
+        assert!(html.contains("Page not found"));
+    }
+
+    #[test]
+    fn gallery_css_uses_tokens_not_raw_colours() {
+        let css = include_str!("../assets/gallery.css");
+        let raw = css
+            .lines()
+            .filter(|l| !l.trim_start().starts_with("/*"))
+            .any(|l| l.contains('#') && l.contains(':') && !l.contains("var("));
+        assert!(!raw, "gallery.css contains a raw hex colour");
+    }
+}

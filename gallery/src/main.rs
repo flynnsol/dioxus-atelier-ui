@@ -1,5 +1,14 @@
+mod layout;
+mod pages;
+mod routes;
+#[cfg(test)]
+mod testing;
+
 use atelier_ui::prelude::*;
 use dioxus::prelude::*;
+use routes::Route;
+
+const GALLERY_CSS: Asset = asset!("/assets/gallery.css");
 
 fn main() {
     dioxus::launch(App);
@@ -10,23 +19,9 @@ fn App() -> Element {
     rsx! {
         Styles {}
         Fonts {}
+        document::Stylesheet { href: GALLERY_CSS }
         ThemeProvider {
-            main {
-                h1 { style: "font-family: var(--font-display)", "Atelier UI gallery" }
-                p { "Body text in Inter, with a ", strong { "semibold" }, " word." }
-                ThemeToggle {}
-            }
-        }
-    }
-}
-
-// Temporary: the real gallery shell comes in T5.
-#[component]
-fn ThemeToggle() -> Element {
-    let theme = use_theme();
-    rsx! {
-        button { onclick: move |_| theme.toggle(),
-            "Theme: {theme.theme().as_str()} (showing {theme.resolved().as_str()})"
+            Router::<Route> {}
         }
     }
 }
