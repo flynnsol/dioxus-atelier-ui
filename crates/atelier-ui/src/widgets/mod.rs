@@ -1,8 +1,10 @@
 //! Interactive widgets: accessible by default (keyboard, ARIA, reduced motion).
 
 mod accordion;
+mod tabs;
 
 pub use accordion::{Accordion, AccordionGroup};
+pub use tabs::{TabPanel, Tabs};
 
 #[cfg(test)]
 pub(crate) fn render(app: fn() -> dioxus::prelude::Element) -> String {

@@ -154,4 +154,12 @@ mod tests {
         assert_eq!(count(&html, r#"aria-expanded="false""#), 2);
         assert_eq!(count(&html, "accordion-group"), 1, "the demo is one exclusive group");
     }
+
+    #[test]
+    fn widgets_page_shows_a_tab_set() {
+        let html = render_at("/widgets");
+        assert_eq!(count(&html, r#"role="tablist""#), 1);
+        assert_eq!(count(&html, r#"role="tab""#), 3);
+        assert_eq!(count(&html, r#"role="tabpanel""#), 3);
+    }
 }

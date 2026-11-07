@@ -31,5 +31,22 @@ pub fn Widgets() -> Element {
                 }
             }
         }
+        section { class: "container section-tight",
+            h2 { class: "section-title", "Tabs" }
+            p { class: "muted", "Click, or focus a tab and use Left, Right, Home and End." }
+            div { class: "widget-demo",
+                Tabs { labels: vec!["Overview".to_string(), "Motion".to_string(), "Accessibility".to_string()],
+                    TabPanel { index: 0,
+                        p { "Tokens, themes and components that share one set of design variables." }
+                    }
+                    TabPanel { index: 1,
+                        p { "Reveal, count-up, pointer effects and hover effects, quiet under reduced motion." }
+                    }
+                    TabPanel { index: 2,
+                        p { "Real buttons, labelled regions, and a keyboard path through every widget." }
+                    }
+                }
+            }
+        }
     }
 }
