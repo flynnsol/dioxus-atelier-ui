@@ -106,4 +106,17 @@ mod tests {
         }
         assert_eq!(count(&html, "tilt"), 1, "one tilt per page");
     }
+
+    #[test]
+    fn hover_page_demos_every_effect_with_its_role() {
+        use atelier_ui::prelude::Hover;
+        let html = render_at("/hover");
+        for h in Hover::ALL {
+            for class in h.class().split_whitespace() {
+                assert!(html.contains(class), "{h:?} demo is missing class {class}");
+            }
+            assert!(html.contains(h.role()), "{h:?} role not shown");
+        }
+        assert_eq!(count(&html, "<h1"), 1);
+    }
 }

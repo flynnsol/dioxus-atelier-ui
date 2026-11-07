@@ -1,10 +1,12 @@
 //! Motion primitives. CSS does the motion; Rust decides when.
 
 mod count_up;
+mod hover;
 mod pointer_vars;
 mod reveal;
 
 pub use count_up::{format_thousands, CountUp};
+pub use hover::{Arrow, Hover, RollText};
 pub use pointer_vars::{pointer_vars, PointerVars, Rect, Vars};
 pub use reveal::Reveal;
 

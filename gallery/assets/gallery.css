@@ -78,3 +78,14 @@ main:focus { outline: none; }
 /* ---------- Pointer demos ---------- */
 .demo-zone { display: grid; align-items: center; justify-items: start; }
 .demo-zone .pointer-zone { display: block; width: 100%; }
+
+/* ---------- Hover gallery ---------- */
+.hover-grid { display: grid; gap: var(--space-6); grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
+.hover-cell { display: grid; align-content: start; gap: var(--space-3); padding: var(--space-6); border: 1px solid var(--color-border); border-radius: var(--radius-card); }
+.hover-cell p { margin: 0; }
+.hover-cell-head { display: flex; align-items: center; gap: var(--space-3); }
+.hover-cell-head h3 { font-size: 1.25rem; }
+.hover-demo { display: grid; align-items: center; justify-items: start; min-height: 140px; padding-top: var(--space-3); }
+.hover-demo > .pointer-zone, .hover-demo > .spotlight, .hover-demo > .zoom-frame { width: 100%; }
+.demo-image { height: 120px; background: linear-gradient(135deg, var(--color-accent), var(--color-surface-2)); }
+.demo-rows { list-style: none; margin: 0; padding: 0; width: 100%; }
