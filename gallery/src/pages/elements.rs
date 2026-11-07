@@ -1,3 +1,5 @@
+use crate::code::Code;
+use crate::snippets;
 use atelier_ui::prelude::*;
 use dioxus::prelude::*;
 
@@ -50,6 +52,7 @@ pub fn Elements() -> Element {
                 Button { id: "disabled-link", href: "#main", disabled: true, "A disabled link" }
                 Button { variant: ButtonVariant::Primary, class: "btn--arrow", "With an arrow" Arrow {} }
             }
+            Code { snippet: snippets::BUTTON }
         }
         section { class: "container section-tight",
             h2 { class: "section-title", "Badges" }
@@ -57,6 +60,7 @@ pub fn Elements() -> Element {
                 Badge { "Draft" }
                 Badge { tone: BadgeTone::Accent, "New" }
             }
+            Code { snippet: snippets::BADGE }
         }
         section { class: "container section-tight",
             h2 { class: "section-title", "Form fields" }
@@ -124,6 +128,14 @@ pub fn Elements() -> Element {
                     }
                 }
             }
+            h3 { class: "element-subtitle", "Field" }
+            Code { snippet: snippets::FIELD }
+            h3 { class: "element-subtitle", "Input on its own" }
+            Code { snippet: snippets::INPUT }
+            h3 { class: "element-subtitle", "Textarea" }
+            Code { snippet: snippets::TEXTAREA }
+            h3 { class: "element-subtitle", "Select" }
+            Code { snippet: snippets::SELECT }
         }
         section { class: "container section-tight",
             h2 { class: "section-title", "Hero" }
@@ -142,6 +154,9 @@ pub fn Elements() -> Element {
             media: rsx! { div { class: "demo-image", role: "img", aria_label: "A placeholder for product media" } },
         }
         section { class: "container section-tight",
+            Code { snippet: snippets::HERO }
+        }
+        section { class: "container section-tight",
             h2 { class: "section-title", "Cards" }
             p { class: "muted", "Use one highlighted card per page." }
             div { class: "grid-3",
@@ -158,6 +173,54 @@ pub fn Elements() -> Element {
                     p { class: "muted", "Extra classes add a hover effect." }
                 }
             }
+            Code { snippet: snippets::CARD }
+        }
+        section { class: "container section-tight",
+            h2 { class: "section-title", "Sections" }
+            p { class: "muted", "One job and one headline each. Alternate the tones down a page, with at most one accent section." }
+            div { class: "demo-frame",
+                Section { title: "Base", lede: "The page background.",
+                    p { class: "muted", "The content goes here." }
+                }
+                Section { tone: SectionTone::Surface, tag: "Surface", title: "Surface", lede: "A little different, with a border above and below.",
+                    p { class: "muted", "The content goes here." }
+                }
+                Section { tone: SectionTone::Accent, title: "Accent", lede: "Filled with the accent. One per page.",
+                    p { "The content goes here." }
+                }
+            }
+            Code { snippet: snippets::SECTION }
+        }
+        section { class: "container section-tight",
+            h2 { class: "section-title", "Navigation" }
+            p { class: "muted", "The header above is a Nav. Narrow the window to see the menu button; the actions stay beside it." }
+            div { class: "demo-frame",
+                Nav {
+                    label: "Example navigation",
+                    brand: rsx! { span { class: "brand", "Brand" } },
+                    actions: rsx! { Button { size: ButtonSize::Small, variant: ButtonVariant::Primary, "Sign up" } },
+                    li { a { class: "link-draw", href: "#main", "Docs" } }
+                    li { a { class: "link-draw", href: "#main", "Pricing" } }
+                    li { a { class: "link-draw", href: "#main", "About" } }
+                }
+            }
+            Code { snippet: snippets::NAV }
+        }
+        section { class: "container section-tight",
+            h2 { class: "section-title", "Footer" }
+            p { class: "muted", "The page footer below is a Footer: a brand, links and an optional legal line." }
+            div { class: "demo-frame",
+                Footer {
+                    brand: rsx! {
+                        p { class: "brand", "Brand" }
+                        p { class: "muted", "A short line about the brand." }
+                    },
+                    legal: "© 2026 Brand",
+                    a { class: "link-draw", href: "#main", "Privacy" }
+                    a { class: "link-draw", href: "#main", "Terms" }
+                }
+            }
+            Code { snippet: snippets::FOOTER }
         }
     }
 }

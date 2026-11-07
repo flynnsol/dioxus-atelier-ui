@@ -1,6 +1,8 @@
+mod code;
 mod layout;
 mod pages;
 mod routes;
+mod snippets;
 #[cfg(test)]
 mod testing;
 

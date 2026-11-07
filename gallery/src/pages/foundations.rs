@@ -1,3 +1,5 @@
+use crate::code::Code;
+use crate::snippets;
 use dioxus::prelude::*;
 
 /// Colour roles, in the order shown. Each must exist in `atelier-tokens.css` (tested).
@@ -25,6 +27,13 @@ pub fn Foundations() -> Element {
             p { class: "hero-lede",
                 "Every component uses these variables and nothing else. Override them in a stylesheet loaded after the tokens."
             }
+        }
+        section { class: "container section-tight",
+            h2 { class: "section-title", "Setup" }
+            p { class: "muted",
+                "Wrap the app in ThemeProvider. In a web build the stylesheets and fonts are linked in the page head at build time; a fullstack app adds them with Styles and Fonts."
+            }
+            Code { snippet: snippets::SETUP }
         }
         section { class: "container section-tight",
             h2 { class: "section-title", "Colour" }

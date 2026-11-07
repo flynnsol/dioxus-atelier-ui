@@ -1,3 +1,5 @@
+use crate::code::Code;
+use crate::snippets;
 use atelier_ui::prelude::*;
 use dioxus::prelude::*;
 
@@ -39,6 +41,7 @@ pub fn Widgets() -> Element {
                     }
                 }
             }
+            Code { snippet: snippets::ACCORDION }
         }
         section { class: "container section-tight",
             h2 { class: "section-title", "Tabs" }
@@ -56,6 +59,7 @@ pub fn Widgets() -> Element {
                     }
                 }
             }
+            Code { snippet: snippets::TABS }
         }
         section { class: "container section-tight",
             h2 { class: "section-title", "Modal" }
@@ -64,6 +68,7 @@ pub fn Widgets() -> Element {
                 "Open modal"
                 Arrow {}
             }
+            Code { snippet: snippets::MODAL }
             Modal { open: modal_open, title: "Unlock higher limits",
                 p { class: "muted", "One clear action per modal keeps the choice simple." }
                 div { class: "modal-actions",
@@ -85,6 +90,7 @@ pub fn Widgets() -> Element {
                     }
                 }).collect::<Vec<_>>(),
             }
+            Code { snippet: snippets::CAROUSEL }
         }
     }
 }

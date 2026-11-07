@@ -96,6 +96,11 @@ def per_browser(test):
     return run
 
 
+def HEADER(pg):
+    """The page's own header. The Elements page also shows a demo Nav, so a bare .nav-toggle would match two."""
+    return pg.locator("header.nav").first
+
+
 class BrowserCase(unittest.TestCase):
     def open(self, browser, path, reduced="no-preference"):
         ctx = browser.new_context(viewport={"width": 1280, "height": 900}, reduced_motion=reduced)
@@ -601,18 +606,18 @@ class NavMenu(BrowserCase):
     @per_browser
     def test_wide_screens_show_the_links_in_a_row_and_no_menu_button(self, name, br):
         pg = self.open(br, "/elements")
-        self.assertFalse(pg.locator(".nav-toggle").is_visible())
-        tops = pg.evaluate("[...document.querySelectorAll('.nav-list a')].map(a => Math.round(a.getBoundingClientRect().top))")
+        self.assertFalse(HEADER(pg).locator(".nav-toggle").is_visible())
+        tops = pg.evaluate("[...document.querySelector('header.nav').querySelectorAll('.nav-list a')].map(a => Math.round(a.getBoundingClientRect().top))")
         self.assertEqual(len(set(tops)), 1, f"links in one row: {tops}")
-        self.assertTrue(all(pg.locator(".nav-list a").nth(i).is_visible() for i in range(5)))
+        self.assertTrue(all(HEADER(pg).locator(".nav-list a").nth(i).is_visible() for i in range(5)))
 
     @per_browser
     def test_narrow_screens_hide_the_links_until_the_menu_is_opened(self, name, br):
         pg = self.narrow(br)
-        toggle = pg.locator(".nav-toggle")
+        toggle = HEADER(pg).locator(".nav-toggle")
         self.assertTrue(toggle.is_visible())
         self.assertEqual(toggle.get_attribute("aria-expanded"), "false")
-        self.assertFalse(pg.locator(".nav-list a").first.is_visible())
+        self.assertFalse(HEADER(pg).locator(".nav-list a").first.is_visible())
         # Closed links must also be out of the tab order, not just out of sight.
         pg.locator(".skip-link").focus()
         seen = []
@@ -621,8 +626,8 @@ class NavMenu(BrowserCase):
         self.assertFalse(any("link-draw" in c for c in seen), f"tabbed into a hidden link: {seen}")
         toggle.click(); self.settle(pg, 400)
         self.assertEqual(toggle.get_attribute("aria-expanded"), "true")
-        self.assertTrue(pg.locator(".nav-list a").first.is_visible())
-        box = pg.evaluate("[...document.querySelectorAll('.nav-list a')].map(a => a.getBoundingClientRect().height)")
+        self.assertTrue(HEADER(pg).locator(".nav-list a").first.is_visible())
+        box = pg.evaluate("[...document.querySelector('header.nav').querySelectorAll('.nav-list a')].map(a => a.getBoundingClientRect().height)")
         self.assertTrue(all(h >= 44 for h in box), f"touch targets: {box}")
         self.assertEqual(pg.evaluate("document.documentElement.scrollWidth <= innerWidth"), True, "no sideways scroll")
         self.assertEqual(pg.errs, [])
@@ -641,8 +646,8 @@ class NavMenu(BrowserCase):
     @per_browser
     def test_escape_closes_the_menu_and_returns_focus_to_the_button(self, name, br):
         pg = self.narrow(br)
-        toggle = pg.locator(".nav-toggle")
-        toggle.click(); pg.locator(".nav-list a").nth(1).focus()
+        toggle = HEADER(pg).locator(".nav-toggle")
+        toggle.click(); HEADER(pg).locator(".nav-list a").nth(1).focus()
         pg.keyboard.press("Escape"); self.settle(pg, 300)
         self.assertEqual(toggle.get_attribute("aria-expanded"), "false")
         self.assertEqual(pg.evaluate("document.activeElement.classList.contains('nav-toggle')"), True)
@@ -650,10 +655,10 @@ class NavMenu(BrowserCase):
     @per_browser
     def test_choosing_a_link_closes_the_menu_and_goes_there(self, name, br):
         pg = self.narrow(br)
-        pg.locator(".nav-toggle").click(); self.settle(pg, 300)
-        pg.locator(".nav-list a", has_text="Widgets").click(); pg.wait_for_selector("main h1"); self.settle(pg, 400)
+        HEADER(pg).locator(".nav-toggle").click(); self.settle(pg, 300)
+        HEADER(pg).locator(".nav-list a", has_text="Widgets").click(); pg.wait_for_selector("main h1"); self.settle(pg, 400)
         self.assertTrue(pg.url.endswith("/widgets"), pg.url)
-        self.assertEqual(pg.locator(".nav-toggle").get_attribute("aria-expanded"), "false")
+        self.assertEqual(HEADER(pg).locator(".nav-toggle").get_attribute("aria-expanded"), "false")
 
 
 class Sections(BrowserCase):
@@ -729,8 +734,8 @@ class Phone(BrowserCase):
     def test_the_nav_goes_inline_at_768_and_is_a_menu_at_767(self, name, br):
         for width, inline in ((768, True), (767, False)):
             pg = self.phone(br, width); pg.goto(URL + "/elements"); pg.wait_for_selector("main h1"); pg.wait_for_timeout(700)
-            self.assertEqual(pg.locator(".nav-toggle").is_visible(), not inline, f"{width}px menu button")
-            self.assertEqual(pg.locator(".nav-list a").first.is_visible(), inline, f"{width}px links")
+            self.assertEqual(HEADER(pg).locator(".nav-toggle").is_visible(), not inline, f"{width}px menu button")
+            self.assertEqual(HEADER(pg).locator(".nav-list a").first.is_visible(), inline, f"{width}px links")
 
     @per_browser
     def test_sections_use_less_padding_on_a_phone(self, name, br):

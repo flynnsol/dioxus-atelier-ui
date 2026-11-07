@@ -1,3 +1,5 @@
+use crate::code::Code;
+use crate::snippets;
 use atelier_ui::prelude::*;
 use dioxus::prelude::*;
 
@@ -61,6 +63,7 @@ pub fn Motion() -> Element {
                     }
                 }
             }
+            Code { snippet: snippets::COUNT_UP }
         }
         section { class: "container section-tight",
             div { class: "demo-head",
@@ -87,6 +90,7 @@ pub fn Motion() -> Element {
                     }
                 }
             }
+            Code { snippet: snippets::REVEAL }
         }
         section { class: "container section-tight",
             h2 { class: "section-title", "Pointer effects" }
@@ -110,6 +114,7 @@ pub fn Motion() -> Element {
                     }
                 }
             }
+            Code { snippet: snippets::POINTER_VARS }
         }
     }
 }

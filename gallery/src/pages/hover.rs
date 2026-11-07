@@ -1,3 +1,5 @@
+use crate::code::Code;
+use crate::snippets;
 use atelier_ui::prelude::*;
 use dioxus::prelude::*;
 
@@ -25,6 +27,7 @@ pub fn HoverPage() -> Element {
                     }
                 }
             }
+            Code { snippet: snippets::HOVER }
         }
     }
 }

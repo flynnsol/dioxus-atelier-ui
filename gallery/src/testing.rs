@@ -142,7 +142,8 @@ mod tests {
         for class in ["spotlight", "pointer-zone", "tilt", "magnet"] {
             assert!(html.contains(class), "missing {class}");
         }
-        assert_eq!(count(&html, "tilt"), 1, "one tilt per page");
+        // Count live elements, not the word: the code example under them mentions it too.
+        assert_eq!(count(&html, r#"class="tilt card""#), 1, "one tilt per page");
     }
 
     #[test]
@@ -319,5 +320,63 @@ mod tests {
         // From tablet up the open list is wider than the compact button.
         let tablet = css.split("@media (min-width: 48rem) {").nth(1).expect("a 48rem block").split("\n}").next().unwrap();
         assert!(tablet.contains(".palette-picker .dropdown-list") && tablet.contains("min-width"), "{tablet}");
+    }
+
+    /// Every `#[component] pub fn Name` in the library, read from its source so a new component cannot be forgotten.
+    fn public_components() -> Vec<String> {
+        fn walk(dir: &std::path::Path, names: &mut Vec<String>) {
+            for entry in std::fs::read_dir(dir).unwrap().flatten() {
+                let path = entry.path();
+                if path.is_dir() {
+                    walk(&path, names);
+                } else if path.extension().is_some_and(|e| e == "rs") {
+                    let text = std::fs::read_to_string(&path).unwrap();
+                    for chunk in text.split("#[component]\n").skip(1) {
+                        if let Some(rest) = chunk.strip_prefix("pub fn ") {
+                            names.push(rest.split(|c: char| c == '(' || c == '<').next().unwrap().to_string());
+                        }
+                    }
+                }
+            }
+        }
+        let mut names = Vec::new();
+        walk(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../crates/atelier-ui/src"), &mut names);
+        names.sort();
+        names.dedup();
+        names
+    }
+
+    #[test]
+    fn every_public_component_has_a_code_example_in_the_gallery() {
+        let components = public_components();
+        assert!(components.len() >= 24, "the scan found only {components:?}");
+        let examples = crate::snippets::ALL.join("\n");
+        let missing: Vec<&String> = components.iter().filter(|name| !examples.contains(&format!("{name} {{"))).collect();
+        assert!(missing.is_empty(), "no code example for {missing:?}");
+    }
+
+    #[test]
+    fn code_examples_are_keyboard_scrollable_regions_on_every_demo_page() {
+        for (path, at_least) in [("/foundations", 1), ("/motion", 3), ("/hover", 1), ("/widgets", 4), ("/elements", 11)] {
+            let html = render_at(path);
+            let found = count(&html, r#"<pre class="code" tabindex="0" aria-label="Code example">"#);
+            assert!(found >= at_least, "{path} has {found} code examples, expected at least {at_least}");
+        }
+    }
+
+    #[test]
+    fn the_elements_page_demonstrates_section_tones_a_nav_and_a_footer() {
+        let html = render_at("/elements");
+        for tone in ["section--base", "section--surface", "section--accent"] {
+            assert_eq!(count(&html, tone), 1, "one {tone} demo");
+        }
+        assert_eq!(count(&html, r#"aria-label="Example navigation""#), 1, "a demo nav");
+        assert_eq!(count(&html, r#"<footer class="footer">"#), 2, "the page footer and a demo footer");
+    }
+
+    #[test]
+    fn the_foundations_page_says_how_to_set_the_library_up() {
+        let html = render_at("/foundations");
+        assert!(html.contains("Setup") && html.contains("ThemeProvider"), "{html}");
     }
 }
