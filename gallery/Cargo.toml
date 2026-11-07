@@ -1,0 +1,10 @@
+[package]
+name = "gallery"
+description = "Component gallery for atelier-ui"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+dioxus = { workspace = true, features = ["web", "router"] }
+atelier-ui = { path = "../crates/atelier-ui", features = ["web"] }

@@ -1,0 +1,16 @@
+[workspace]
+resolver = "2"
+members = ["crates/atelier-ui", "gallery"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[workspace.dependencies]
+dioxus = { version = "0.7.10" }
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
