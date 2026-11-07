@@ -23,10 +23,11 @@ const CARDS: [(&str, &str); 3] = [
     ),
 ];
 
-/// Motion primitives, live. "Replay" starts the count-ups and reveals again.
+/// Motion primitives, live. Each animated section has its own "Replay" button that restarts only that section.
 #[component]
 pub fn Motion() -> Element {
-    let mut run = use_signal(|| 0u32);
+    let mut count_run = use_signal(|| 0u32);
+    let mut reveal_run = use_signal(|| 0u32);
     let mut reduced = use_signal(|| false);
     // Asked after mount, in the browser only.
     use_effect(move || reduced.set(prefers_reduced_motion()));
@@ -38,47 +39,54 @@ pub fn Motion() -> Element {
                 "CSS does the motion and Rust decides when. Under reduced motion everything shows at once."
             }
             div { class: "motion-controls",
-                button { class: "btn", r#type: "button", onclick: move |_| run += 1, "Replay" }
                 span { class: "pill", "data-testid": "motion-status",
                     if reduced() { "Reduced motion: on (nothing will animate)" } else { "Reduced motion: off" }
                 }
             }
         }
-        // One iteration: a new key remounts the demos, so Replay starts them from scratch.
-        for round in [run()] {
-        div { key: "{round}",
         section { class: "container section-tight",
-            h2 { class: "section-title", "Count-up" }
+            div { class: "demo-head",
+                h2 { class: "section-title", "Count-up" }
+                button { class: "btn", r#type: "button", aria_label: "Replay the count-up", onclick: move |_| count_run += 1, "Replay" }
+            }
             p { class: "muted", "Demo numbers, counted up from zero once they scroll into view." }
-            div { class: "grid-3",
-                for (target, label) in STATS {
-                    div { key: "{label}",
-                        CountUp { target }
-                        p { class: "muted", "{label}" }
+            // A new key remounts the numbers, so Replay starts them from zero without touching the other sections.
+            for round in [count_run()] {
+                div { key: "{round}", class: "grid-3",
+                    for (target, label) in STATS {
+                        div { key: "{label}",
+                            CountUp { target }
+                            p { class: "muted", "{label}" }
+                        }
                     }
                 }
             }
         }
         section { class: "container section-tight",
-            h2 { class: "section-title", "Reveal" }
+            div { class: "demo-head",
+                h2 { class: "section-title", "Reveal" }
+                button { class: "btn", r#type: "button", aria_label: "Replay the reveal", onclick: move |_| reveal_run += 1, "Replay" }
+            }
             p { class: "muted", "Three speeds. Slow and Fast change the fade and the gap between cards." }
-            for (speed, label) in SPEEDS {
-                div { key: "{label}", class: "reveal-row",
-                    h3 { class: "reveal-row-label", "{label}" }
-                    div { class: "grid-3",
-                        for (i, (title, text)) in CARDS.into_iter().enumerate() {
-                            Reveal { key: "{title}", index: i as u32, speed,
-                                article { class: "card",
-                                    h3 { "{title}" }
-                                    p { class: "muted", "{text}" }
+            for round in [reveal_run()] {
+                div { key: "{round}",
+                    for (speed, label) in SPEEDS {
+                        div { key: "{label}", class: "reveal-row",
+                            h3 { class: "reveal-row-label", "{label}" }
+                            div { class: "grid-3",
+                                for (i, (title, text)) in CARDS.into_iter().enumerate() {
+                                    Reveal { key: "{title}", index: i as u32, speed,
+                                        article { class: "card",
+                                            h3 { "{title}" }
+                                            p { class: "muted", "{text}" }
+                                        }
+                                    }
                                 }
                             }
                         }
                     }
                 }
             }
-        }
-        }
         }
         section { class: "container section-tight",
             h2 { class: "section-title", "Pointer effects" }

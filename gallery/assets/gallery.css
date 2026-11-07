@@ -47,6 +47,8 @@ main:focus { outline: none; }
 }
 .hover-demo > .row-list { width: 100%; }
 
+.demo-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-4); margin-block-end: var(--space-4); }
+.demo-head .section-title { margin: 0; }
 .motion-controls { display: flex; align-items: center; gap: var(--space-4); flex-wrap: wrap; margin-top: var(--space-6); }
 
 .reveal-row { margin-block-end: var(--space-8); }

@@ -740,6 +740,23 @@ class Phone(BrowserCase):
         self.assertEqual(wide.evaluate("parseFloat(getComputedStyle(document.querySelector('.section')).paddingTop)"), 96)
 
 
+class Motion(BrowserCase):
+    @per_browser
+    def test_each_replay_button_remounts_only_its_own_section(self, name, br):
+        pg = self.open(br, "/motion")
+        # Keep a reference to one element in each section; a remount replaces the element, so it disconnects.
+        pg.evaluate("""() => { window.__stat = document.querySelector('.stat-number'); window.__card = document.querySelector('.reveal-row .card'); }""")
+        alive = lambda: pg.evaluate("[window.__stat.isConnected, window.__card.isConnected]")
+        self.assertEqual(alive(), [True, True])
+        pg.get_by_role("button", name="Replay the count-up").click(); self.settle(pg, 300)
+        self.assertEqual(alive(), [False, True], "the count-up replay must leave the reveal section alone")
+        pg.evaluate("window.__stat = document.querySelector('.stat-number')")
+        pg.get_by_role("button", name="Replay the reveal").click(); self.settle(pg, 300)
+        self.assertEqual(alive(), [True, False], "the reveal replay must leave the count-up section alone")
+        self.assertEqual(pg.evaluate("document.querySelectorAll('button').length && [...document.querySelectorAll('button')].filter(b => b.textContent.trim() === 'Replay').length"), 2)
+        self.assertEqual(pg.errs, [])
+
+
 class Layout(BrowserCase):
     PAGES = ["/", "/foundations", "/motion", "/hover", "/widgets", "/elements"]
     TOUCHING_JS = """() => {

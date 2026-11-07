@@ -160,9 +160,18 @@ mod tests {
     }
 
     #[test]
-    fn motion_page_can_replay_and_says_whether_reduced_motion_is_on() {
+    fn motion_page_has_a_replay_button_in_each_animated_section_and_says_whether_reduced_motion_is_on() {
         let html = render_at("/motion");
-        assert!(html.contains("Replay"), "replay button");
+        // One per animated section, named for what it replays; none in the page intro.
+        assert_eq!(count(&html, r#"aria-label="Replay the count-up""#), 1, "{html}");
+        assert_eq!(count(&html, r#"aria-label="Replay the reveal""#), 1, "{html}");
+        assert_eq!(count(&html, ">Replay<"), 2, "two buttons in all");
+        let count_up = html.find("Count-up").unwrap();
+        let reveal = html.find(r#"class="section-title">Reveal"#).unwrap();
+        let first = html.find(r#"aria-label="Replay the count-up""#).unwrap();
+        let second = html.find(r#"aria-label="Replay the reveal""#).unwrap();
+        assert!(count_up < first && first < reveal, "the count-up button sits in the count-up section");
+        assert!(reveal < second, "the reveal button sits in the reveal section");
         assert!(html.contains("Reduced motion: off"), "status line");
         assert_eq!(count(&html, r#"data-testid="motion-status""#), 1);
     }
@@ -216,11 +225,19 @@ mod tests {
 
     #[test]
     fn motion_controls_have_space_above_them() {
-        // The Replay button used to sit directly under the intro paragraph (0px).
+        // The status pill used to sit directly under the intro paragraph (0px).
         let css = include_str!("../assets/gallery.css");
         let at = css.find(".motion-controls {").expect("rule");
         let rule = &css[at..at + css[at..].find('}').unwrap()];
         assert!(rule.contains("margin-top: var(--space-6)"), "{rule}");
+    }
+
+    #[test]
+    fn a_section_heading_and_its_replay_button_sit_in_a_wrapping_row_with_a_gap() {
+        let css = include_str!("../assets/gallery.css");
+        let at = css.find(".demo-head {").expect("rule");
+        let rule = &css[at..at + css[at..].find('}').unwrap()];
+        assert!(rule.contains("justify-content: space-between") && rule.contains("flex-wrap: wrap") && rule.contains("gap: var(--space-4)"), "{rule}");
     }
 
     #[test]
