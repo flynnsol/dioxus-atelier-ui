@@ -7,6 +7,14 @@ const FAQ: [(&str, &str); 3] = [
     ("What about reduced motion?", "Anything that animates is switched off when the system asks for reduced motion."),
 ];
 
+const STORIES: [(&str, &str); 5] = [
+    ("Northwind", "Cut page weight in half."),
+    ("Lumen", "Shipped a redesign in a week."),
+    ("Fathom", "Zero layout shift on load."),
+    ("Parcel", "One theme, light and dark."),
+    ("Quill", "Keyboard-first from day one."),
+];
+
 /// Interactive widgets. Tabs, modal and carousel are added here as they are built.
 #[component]
 pub fn Widgets() -> Element {
@@ -62,6 +70,20 @@ pub fn Widgets() -> Element {
                     button { class: "btn btn--primary", r#type: "button", onclick: move |_| modal_open.set(false), "Confirm" }
                     button { class: "btn", r#type: "button", onclick: move |_| modal_open.set(false), "Not now" }
                 }
+            }
+        }
+        section { class: "container section-tight",
+            h2 { class: "section-title", "Carousel" }
+            p { class: "muted", "Use the buttons, the arrow keys, Home and End when a button has focus, or drag the cards." }
+            Carousel {
+                label: "Customer stories",
+                items: STORIES.iter().map(|(name, line)| rsx! {
+                    div { class: "story",
+                        h3 { "{name}" }
+                        p { "{line}" }
+                        a { class: "link-draw story-link", href: "#main", "Read the story" }
+                    }
+                }).collect::<Vec<_>>(),
             }
         }
     }

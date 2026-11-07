@@ -1,10 +1,12 @@
 //! Interactive widgets: accessible by default (keyboard, ARIA, reduced motion).
 
 mod accordion;
+mod carousel;
 mod modal;
 mod tabs;
 
 pub use accordion::{Accordion, AccordionGroup};
+pub use carousel::Carousel;
 pub use modal::Modal;
 pub use tabs::{TabPanel, Tabs};
 

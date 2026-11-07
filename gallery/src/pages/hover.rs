@@ -54,7 +54,7 @@ fn Demo(hover: Hover) -> Element {
             button { class: hover.class(), r#type: "button", "Shine" }
         },
         Hover::Row => rsx! {
-            ul { class: "demo-rows",
+            ul { class: "row-list",
                 for name in ["Tokens", "Motion", "Widgets"] {
                     li { key: "{name}", class: hover.class(),
                         span { "{name}" }

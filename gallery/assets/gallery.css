@@ -88,9 +88,9 @@ main:focus { outline: none; }
 .hover-demo { display: grid; align-items: center; justify-items: start; min-height: 140px; padding-top: var(--space-3); }
 .hover-demo > .pointer-zone, .hover-demo > .spotlight, .hover-demo > .zoom-frame { width: 100%; }
 .demo-image { height: 120px; background: linear-gradient(135deg, var(--color-accent), var(--color-surface-2)); }
-.demo-rows { list-style: none; margin: 0; padding: 0; width: 100%; }
+.hover-demo > .row-list { width: 100%; }
 
-.motion-controls { display: flex; align-items: center; gap: var(--space-4); flex-wrap: wrap; }
+.motion-controls { display: flex; align-items: center; gap: var(--space-4); flex-wrap: wrap; margin-top: var(--space-6); }
 
 .reveal-row { margin-block-end: var(--space-8); }
 .reveal-row-label { font-size: 1.25rem; margin-block-end: var(--space-4); }
@@ -98,3 +98,8 @@ main:focus { outline: none; }
 .widget-demo { max-width: 720px; }
 
 .modal-actions { display: flex; gap: var(--space-3); flex-wrap: wrap; margin-top: var(--space-6); }
+
+.story { display: grid; gap: var(--space-2); align-content: end; }
+.story h3 { font-size: 1.5rem; }
+.story p { margin: 0; }
+.story-link { justify-self: start; color: inherit; }

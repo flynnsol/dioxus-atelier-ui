@@ -115,4 +115,36 @@ mod tests {
         assert!(rule.contains("background-position: 0 100%"), "{rule}");
         assert!(rule.contains("transition: none"), "{rule}");
     }
+
+    /// The CSS declarations of the first rule whose selector is exactly `selector`.
+    fn declarations(css: &str, selector: &str) -> String {
+        let at = css.find(&format!("{selector} {{")).unwrap_or_else(|| panic!("{selector} rule missing"));
+        let body = &css[at..];
+        body[body.find('{').unwrap() + 1..body.find('}').unwrap()].to_string()
+    }
+
+    #[test]
+    fn carousel_controls_have_space_above_them() {
+        // They used to sit flush against the bottom of the cards (0px).
+        let d = declarations(COMPONENTS_SRC, ".carousel-controls");
+        assert!(d.contains("margin-top: var(--space-6)"), "{d}");
+    }
+
+    #[test]
+    fn lists_of_rows_are_spaced_apart() {
+        // Rows used to stack with no gap, reading as one block of text.
+        let d = declarations(COMPONENTS_SRC, ".row-list");
+        assert!(d.contains("list-style: none") && d.contains("display: grid"), "{d}");
+        assert!(d.contains("gap: var(--space-2)"), "{d}");
+    }
+
+    #[test]
+    fn carousel_arch_radii_fit_the_card_so_the_base_keeps_its_corners() {
+        // `999px 999px 24px 24px` does not fit a 240px-wide card, so the browser scales ALL four radii
+        // by the same factor (about 0.12): the 24px base corners become about 3px and look square.
+        let d = declarations(COMPONENTS_SRC, ".carousel-card");
+        let radius = d.lines().find(|l| l.contains("border-radius")).expect("border-radius");
+        assert!(!radius.contains("999px"), "{radius}");
+        assert!(radius.contains("calc(var(--card-w) / 2)") && radius.contains("var(--radius-card)"), "{radius}");
+    }
 }

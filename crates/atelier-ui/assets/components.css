@@ -174,7 +174,7 @@ html:has(dialog.modal[open]) { overflow: hidden; scrollbar-gutter: stable; }
 @starting-style { .modal[open]::backdrop { opacity: 0; } }
 
 /* Carousel (recipe 17). Rust sets --active on .carousel; the track slides by card step. */
-.carousel { --card-w: 240px; --card-gap: 16px; overflow: hidden; padding-block: var(--space-6); }
+.carousel { --card-w: 240px; --card-gap: 16px; overflow: hidden; padding-block: var(--space-6); touch-action: pan-y; }
 .carousel-track {
   display: flex;
   gap: var(--card-gap);
@@ -188,7 +188,9 @@ html:has(dialog.modal[open]) { overflow: hidden; scrollbar-gutter: stable; }
   display: grid;
   place-items: end start;
   padding: var(--space-4);
-  border-radius: 999px 999px var(--radius-card) var(--radius-card);
+  /* The dome is half the card width. A radius that does not fit makes the browser scale all four
+     corners down together (999px would shrink the 24px base to about 3px). */
+  border-radius: calc(var(--card-w) / 2) calc(var(--card-w) / 2) var(--radius-card) var(--radius-card);
   background: var(--color-accent);
   color: var(--color-accent-contrast);
   transform: scale(0.9);
@@ -197,8 +199,9 @@ html:has(dialog.modal[open]) { overflow: hidden; scrollbar-gutter: stable; }
   transition: transform var(--dur-base) var(--ease-out), filter var(--dur-base) var(--ease-out), opacity var(--dur-base) var(--ease-out);
 }
 .carousel-card.active { transform: none; filter: none; opacity: 1; }
-.carousel-controls { display: flex; justify-content: center; gap: var(--space-3); }
-.carousel-controls .btn:disabled { opacity: 0.4; cursor: default; }
+.carousel-controls { display: flex; justify-content: center; gap: var(--space-3); margin-top: var(--space-6); }
+.carousel-controls .btn:disabled,
+.carousel-controls .btn[aria-disabled="true"] { opacity: 0.4; cursor: default; }
 
 @media (prefers-reduced-motion: reduce) {
   .tab-indicator, .tab-panel, .modal, .modal::backdrop, .carousel-track, .carousel-card { transition: none; }
@@ -280,6 +283,9 @@ html:has(dialog.modal[open]) { overflow: hidden; scrollbar-gutter: stable; }
   transform: translateX(-120%);
   transition: transform 700ms var(--ease-out);
 }
+
+/* A list of rows: no bullets, and a gap so the rows (and their highlights) do not run together. */
+.row-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
 
 /* 31 Row slide: a list row gets a highlight sliding in from the left and a chevron. */
 .row-hover {

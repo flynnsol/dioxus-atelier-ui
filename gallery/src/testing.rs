@@ -123,6 +123,7 @@ mod tests {
             }
             assert!(html.contains(h.role()), "{h:?} role not shown");
         }
+        assert!(html.contains("row-list"), "the Row demo is a spaced list");
         assert_eq!(count(&html, "<h1"), 1);
     }
 
@@ -169,5 +170,22 @@ mod tests {
         assert_eq!(count(&html, "<dialog"), 1);
         assert!(html.contains("Open modal"));
         assert!(!html.contains("<dialog open"), "closed on first render");
+    }
+
+    #[test]
+    fn widgets_page_has_a_carousel_of_five_slides() {
+        let html = render_at("/widgets");
+        assert_eq!(count(&html, r#"aria-roledescription="carousel""#), 1);
+        assert_eq!(count(&html, r#"aria-roledescription="slide""#), 5);
+        assert!(html.contains("Slide 1 of 5"));
+    }
+
+    #[test]
+    fn motion_controls_have_space_above_them() {
+        // The Replay button used to sit directly under the intro paragraph (0px).
+        let css = include_str!("../assets/gallery.css");
+        let at = css.find(".motion-controls {").expect("rule");
+        let rule = &css[at..at + css[at..].find('}').unwrap()];
+        assert!(rule.contains("margin-top: var(--space-6)"), "{rule}");
     }
 }
