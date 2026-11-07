@@ -1,7 +1,7 @@
 use dioxus::prelude::*;
 
 /// Colour roles, in the order shown. Each must exist in `tokens.css` (tested).
-pub const COLOR_TOKENS: [&str; 8] = [
+pub const COLOR_TOKENS: [&str; 11] = [
     "--color-bg",
     "--color-surface",
     "--color-surface-2",
@@ -9,7 +9,10 @@ pub const COLOR_TOKENS: [&str; 8] = [
     "--color-text-muted",
     "--color-border",
     "--color-accent",
+    "--color-accent-hover",
+    "--color-accent-text",
     "--color-accent-contrast",
+    "--color-danger",
 ];
 
 /// The design tokens, shown live: they follow the theme toggle.

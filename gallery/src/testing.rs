@@ -86,6 +86,18 @@ mod tests {
     }
 
     #[test]
+    fn foundations_shows_every_colour_token_that_tokens_css_defines() {
+        // Defined in the light block (the dark block repeats the same names).
+        let light = atelier_ui::styles::TOKENS_SRC.split(":root[data-theme=\"dark\"]").next().unwrap();
+        let defined: Vec<&str> = light.lines().filter_map(|l| l.trim_start().strip_prefix("--color-")).filter_map(|l| l.split(':').next()).collect();
+        assert!(defined.len() >= 10, "{defined:?}");
+        let html = render_at("/foundations");
+        for name in defined {
+            assert!(html.contains(&format!("--color-{name}")), "the Foundations page is missing --color-{name}");
+        }
+    }
+
+    #[test]
     fn foundations_shows_every_colour_token_and_each_exists() {
         let html = render_at("/foundations");
         for t in COLOR_TOKENS {
