@@ -539,6 +539,22 @@ class Elements(BrowserCase):
             self.assertGreater(ratio(parse(hov), parse(rest[1])), ratio(parse(rest[0]), parse(rest[1])), f"{scheme}: hover must not lower the text contrast")
 
     @per_browser
+    def test_the_examples_in_the_narrow_hover_cells_wrap_instead_of_scrolling(self, name, br):
+        pg = self.open(br, "/hover")
+        wide = pg.evaluate("[...document.querySelectorAll('.hover-cell pre.code')].filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.textContent.slice(0, 30))")
+        self.assertEqual(wide, [], f"{name}: these examples need sideways scrolling in their cell")
+
+    @per_browser
+    def test_the_footer_link_underline_sits_under_the_words(self, name, br):
+        # The links stretched to the height of the brand beside them, so the underline (at the bottom of the link) hung
+        # far below the text. A link should be about one line tall.
+        pg = self.open(br, "/elements")
+        heights = pg.evaluate("[...document.querySelectorAll('.demo-frame .footer-links a')].map(a => [Math.round(a.getBoundingClientRect().height), parseFloat(getComputedStyle(a).fontSize)])")
+        self.assertEqual(len(heights), 2, heights)
+        for h, size in heights:
+            self.assertLessEqual(h, size * 1.8 + 6, f"a footer link is {h}px tall at {size}px type")
+
+    @per_browser
     def test_the_focus_ring_uses_the_text_safe_accent(self, name, br):
         # The plain accent is only about 2.4:1 on the light page; focus indicators need 3:1.
         pg = self.open(br, "/elements")

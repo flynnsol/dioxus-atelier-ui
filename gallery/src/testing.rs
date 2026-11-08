@@ -350,14 +350,14 @@ mod tests {
     fn every_public_component_has_a_code_example_in_the_gallery() {
         let components = public_components();
         assert!(components.len() >= 24, "the scan found only {components:?}");
-        let examples = crate::snippets::ALL.join("\n");
+        let examples = crate::snippets::all().join("\n");
         let missing: Vec<&String> = components.iter().filter(|name| !examples.contains(&format!("{name} {{"))).collect();
         assert!(missing.is_empty(), "no code example for {missing:?}");
     }
 
     #[test]
     fn code_examples_are_keyboard_scrollable_regions_on_every_demo_page() {
-        for (path, at_least) in [("/foundations", 1), ("/motion", 3), ("/hover", 1), ("/widgets", 4), ("/elements", 11)] {
+        for (path, at_least) in [("/foundations", 3), ("/motion", 5), ("/hover", 11), ("/widgets", 4), ("/elements", 13)] {
             let html = render_at(path);
             let found = count(&html, r#"<pre class="code" tabindex="0" aria-label="Code example">"#);
             assert!(found >= at_least, "{path} has {found} code examples, expected at least {at_least}");
@@ -378,5 +378,76 @@ mod tests {
     fn the_foundations_page_says_how_to_set_the_library_up() {
         let html = render_at("/foundations");
         assert!(html.contains("Setup") && html.contains("ThemeProvider"), "{html}");
+    }
+
+    fn code_blocks(html: &str) -> usize {
+        count(html, r#"<pre class="code" tabindex="0""#)
+    }
+
+    #[test]
+    fn every_hover_effect_has_its_own_code_example_in_its_cell() {
+        let html = render_at("/hover");
+        let cells = count(&html, r#"class="hover-cell""#);
+        assert_eq!(cells, 11);
+        // Each cell holds exactly one example: split the page at the cells and look inside every one.
+        for (i, cell) in html.split(r#"class="hover-cell""#).skip(1).enumerate() {
+            let cell = cell.split(r#"class="hover-cell""#).next().unwrap();
+            assert!(code_blocks(cell) >= 1, "hover cell {i} has no code example");
+        }
+        use atelier_ui::prelude::Hover;
+        for hover in Hover::ALL {
+            let code = crate::snippets::hover(hover);
+            assert!(code.contains(hover.class()), "the {hover:?} example must show its class {}: {code}", hover.class());
+        }
+    }
+
+    #[test]
+    fn every_pointer_effect_on_the_motion_page_has_its_own_example() {
+        let (spotlight, tilt, magnet) = (crate::snippets::SPOTLIGHT, crate::snippets::TILT, crate::snippets::MAGNET);
+        assert!(spotlight.contains("spotlight") && tilt.contains("tilt") && magnet.contains("magnet"));
+        let html = render_at("/motion");
+        // Count-up, reveal and one for each of the three pointer effects.
+        assert!(code_blocks(&html) >= 5, "{} code examples", code_blocks(&html));
+    }
+
+    #[test]
+    fn the_section_demo_and_its_code_are_built_from_the_same_data() {
+        let html = render_at("/elements");
+        let code = crate::snippets::section();
+        for (tone, tag, title, _) in crate::snippets::SECTION_DEMOS {
+            assert!(html.contains(&format!(">{title}<")), "the demo shows the title {title}");
+            assert!(code.contains(&format!(r#"title: "{title}""#)), "{code}");
+            if !tag.is_empty() {
+                assert!(html.contains(&format!(">{tag}<")), "the demo shows the tag {tag}");
+                assert!(code.contains(&format!(r#"tag: "{tag}""#)), "{code}");
+            }
+            assert!(code.contains(tone) || tone == "SectionTone::Base", "{tone}");
+        }
+        assert!(!code.contains("Why"), "the old example named a tag the demo does not show");
+    }
+
+    /// What each demo shows (visible text and ids) must be in its code, or the example leaves things out.
+    #[test]
+    fn each_example_shows_everything_its_demo_shows() {
+        use crate::snippets as s;
+        let html = render_at("/elements");
+        for (name, code, shown) in [
+            ("nav", s::NAV, vec!["Docs", "Pricing", "About", "Sign up", "Brand"]),
+            ("footer", s::FOOTER, vec!["Brand", "A short line about the brand.", "© 2026 Brand", "Privacy", "Terms"]),
+            ("hero", s::HERO, vec!["Split hero", "Text on one side, the product on the other", "The media can be a screenshot, a device or any block.", "Get started", "Learn more"]),
+            ("buttons in use", s::BUTTON_IN_USE, vec!["Disabled", "A link that looks like a button", "A disabled link", "With an arrow"]),
+            ("sign-up form", s::FORM, vec!["Email", "Nickname", "Topic", "Message", "Plan", "Sign up", "We never share it.", "Choose a topic", "A question", "A bug", "An idea"]),
+        ] {
+            for text in shown {
+                assert!(html.contains(text), "{name}: the demo no longer shows {text:?}");
+                assert!(code.contains(text), "{name}: the code leaves out {text:?}");
+            }
+        }
+        // Every field in the demo form, by id.
+        let form = html.split(r#"<form id="signup""#).nth(1).unwrap().split("</form>").next().unwrap();
+        for part in form.split(r#"<label class="field-label" for=""#).skip(1) {
+            let id = part.split('"').next().unwrap();
+            assert!(s::FORM.contains(&format!(r#"id: "{id}""#)), "the form example has no field with id {id}");
+        }
     }
 }

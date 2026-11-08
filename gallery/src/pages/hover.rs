@@ -24,10 +24,10 @@ pub fn HoverPage() -> Element {
                         }
                         p { class: "muted", "{hover.role()}" }
                         div { class: "hover-demo", Demo { hover } }
+                        Code { snippet: snippets::hover(hover) }
                     }
                 }
             }
-            Code { snippet: snippets::HOVER }
         }
     }
 }

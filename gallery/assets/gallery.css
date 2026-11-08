@@ -75,6 +75,11 @@ main:focus { outline: none; }
   tab-size: 4;
 }
 .code code { font: inherit; white-space: pre; }
+/* One pointer effect and its example, stacked. Code inside the narrow hover cells is a little tighter. */
+.pointer-demo { display: grid; align-content: start; gap: var(--space-4); min-width: 0; }
+.pointer-demo .code { margin-top: 0; }
+.hover-cell .code { margin-top: var(--space-3); padding: var(--space-3) var(--space-4); font-size: 0.8125rem; }
+.hover-cell .code code, .pointer-demo .code code { white-space: pre-wrap; overflow-wrap: anywhere; }
 /* A framed live example of a layout component (Section, Nav, Footer). */
 .demo-frame { margin-block: var(--space-6) 0; border: 1px solid var(--color-border); border-radius: var(--radius-card); overflow: hidden; }
 .demo-frame .section { padding-block: var(--space-8); }

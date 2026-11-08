@@ -45,6 +45,7 @@ pub fn Foundations() -> Element {
                     }
                 }
             }
+            Code { snippet: snippets::COLOUR }
         }
         section { class: "container section-tight",
             h2 { class: "section-title", "Type" }
@@ -54,6 +55,7 @@ pub fn Foundations() -> Element {
                 p { "Body text in Inter, set at the body size with a comfortable line height." }
                 p { class: "muted", "Muted text for captions and supporting lines." }
             }
+            Code { snippet: snippets::TYPE }
         }
     }
 }

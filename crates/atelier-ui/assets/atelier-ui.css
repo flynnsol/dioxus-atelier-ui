@@ -362,7 +362,7 @@ html:has(dialog.modal[open]) { overflow: hidden; scrollbar-gutter: stable; }
 .footer-inner { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-6); }
 .footer-brand p { margin: 0; }
 .footer-brand p + p { margin-top: var(--space-2); }
-.footer-links { display: flex; flex-wrap: wrap; gap: var(--space-6); }
+.footer-links { display: flex; flex-wrap: wrap; align-items: flex-start; align-content: flex-start; gap: var(--space-6); }
 .footer-legal { margin: var(--space-8) auto 0; color: var(--color-text-muted); font-size: 0.875rem; }
 
 /* ---------- Accessibility utilities ---------- */

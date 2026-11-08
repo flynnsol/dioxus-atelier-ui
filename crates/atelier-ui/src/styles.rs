@@ -573,4 +573,12 @@ mod tests {
         }
         assert!(declarations(COMPONENTS_SRC, ".nav::before").contains("backdrop-filter: blur(12px)"), "the blur is on ::before");
     }
+
+    #[test]
+    fn footer_links_keep_their_own_height_so_an_underline_sits_under_the_words() {
+        // As flex items they stretched to the height of the brand beside them, and a .link-draw underline (drawn at the
+        // bottom of the element) ended up far below the text.
+        let links = declarations(COMPONENTS_SRC, ".footer-links");
+        assert!(links.contains("align-items: flex-start") && links.contains("align-content: flex-start"), "{links}");
+    }
 }

@@ -44,6 +44,7 @@ pub fn Elements() -> Element {
                     }
                 }
             }
+            Code { snippet: snippets::BUTTON }
             h3 { class: "element-subtitle", "In use" }
             div { class: "element-row",
                 Button { id: "counter", variant: ButtonVariant::Primary, onclick: move |_| clicks += 1, "Clicked {clicks} times" }
@@ -52,7 +53,7 @@ pub fn Elements() -> Element {
                 Button { id: "disabled-link", href: "#main", disabled: true, "A disabled link" }
                 Button { variant: ButtonVariant::Primary, class: "btn--arrow", "With an arrow" Arrow {} }
             }
-            Code { snippet: snippets::BUTTON }
+            Code { snippet: snippets::BUTTON_IN_USE }
         }
         section { class: "container section-tight",
             h2 { class: "section-title", "Badges" }
@@ -128,6 +129,8 @@ pub fn Elements() -> Element {
                     }
                 }
             }
+            h3 { class: "element-subtitle", "The form above" }
+            Code { snippet: snippets::FORM }
             h3 { class: "element-subtitle", "Field" }
             Code { snippet: snippets::FIELD }
             h3 { class: "element-subtitle", "Input on its own" }
@@ -179,17 +182,23 @@ pub fn Elements() -> Element {
             h2 { class: "section-title", "Sections" }
             p { class: "muted", "One job and one headline each. Alternate the tones down a page, with at most one accent section." }
             div { class: "demo-frame",
-                Section { title: "Base", lede: "The page background.",
-                    p { class: "muted", "The content goes here." }
-                }
-                Section { tone: SectionTone::Surface, tag: "Surface", title: "Surface", lede: "A little different, with a border above and below.",
-                    p { class: "muted", "The content goes here." }
-                }
-                Section { tone: SectionTone::Accent, title: "Accent", lede: "Filled with the accent. One per page.",
-                    p { "The content goes here." }
+                // Built from the same data as the example below, so the two cannot disagree.
+                for (tone, tag, title, lede) in snippets::SECTION_DEMOS {
+                    Section {
+                        key: "{title}",
+                        tone: match tone {
+                            "SectionTone::Surface" => SectionTone::Surface,
+                            "SectionTone::Accent" => SectionTone::Accent,
+                            _ => SectionTone::Base,
+                        },
+                        tag,
+                        title,
+                        lede,
+                        p { "The content goes here." }
+                    }
                 }
             }
-            Code { snippet: snippets::SECTION }
+            Code { snippet: snippets::section() }
         }
         section { class: "container section-tight",
             h2 { class: "section-title", "Navigation" }

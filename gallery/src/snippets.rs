@@ -18,11 +18,18 @@ fn Head() -> Element {
     }
 }"#;
 
-pub const BUTTON: &str = r#"Button { variant: ButtonVariant::Primary, onclick: move |_| count += 1, "Save" }
-Button { size: ButtonSize::Small, "Small" }
-Button { href: "/docs".to_string(), "A link that looks like a button" }
-Button { disabled: true, "Disabled" }
+pub const BUTTON: &str = r#"for (variant, name) in [(ButtonVariant::Primary, "Primary"), (ButtonVariant::Secondary, "Secondary"), (ButtonVariant::Ghost, "Ghost")] {
+    for (size, label) in [(ButtonSize::Small, "Small"), (ButtonSize::Medium, "Medium"), (ButtonSize::Large, "Large")] {
+        Button { variant, size, "{name} {label}" }
+    }
+}
 Button { submit: true, "Submit a form" }"#;
+
+pub const BUTTON_IN_USE: &str = r##"Button { variant: ButtonVariant::Primary, onclick: move |_| clicks += 1, "Clicked {clicks} times" }
+Button { disabled: true, "Disabled" }
+Button { href: "#main", "A link that looks like a button" }
+Button { href: "#main", disabled: true, "A disabled link" }   // no href is written, so it cannot be followed
+Button { variant: ButtonVariant::Primary, class: "btn--arrow", "With an arrow" Arrow {} }"##;
 
 pub const BADGE: &str = r#"Badge { "Draft" }
 Badge { tone: BadgeTone::Accent, "New" }"#;
@@ -69,30 +76,36 @@ pub const SELECT: &str = r#"Field {
 // Or on its own, for a toolbar: Select { aria_label: "Palette", options, value, oninput }"#;
 
 pub const HERO: &str = r#"Hero {
-    tag: "New",
-    title: "One headline, one action",     // the page's h1; pass level: 2 for a second hero
-    lede: "A supporting line.",
-    actions: rsx! { Button { variant: ButtonVariant::Primary, "Get started" } },
-}
-Hero { variant: HeroVariant::Split, title: "Text and media", media: rsx! { img { src: "/shot.png", alt: "" } } }"#;
-
-pub const SECTION: &str = r#"Section { title: "Features", lede: "Three reasons." /* the base tone */ }
-Section { tone: SectionTone::Surface, tag: "Why", title: "Alternate the backgrounds" }
-Section { tone: SectionTone::Accent, title: "One accent section per page" }"#;
+    variant: HeroVariant::Split,         // the default, HeroVariant::Centered, ignores `media`
+    level: 2,                            // the headline is the page's h1; use 2 for a second hero
+    tag: "Split hero",
+    title: "Text on one side, the product on the other",
+    lede: "The media can be a screenshot, a device or any block.",
+    actions: rsx! {
+        Button { variant: ButtonVariant::Primary, "Get started" }
+        Button { "Learn more" }
+    },
+    media: rsx! { div { class: "demo-image", role: "img", aria_label: "A placeholder for product media" } },
+}"#;
 
 pub const NAV: &str = r#"Nav {
-    label: "Primary",
-    brand: rsx! { Link { class: "brand", to: Route::Home {}, "Brand" } },
-    actions: rsx! { ThemeToggle {} },        // optional: stays visible beside the menu button on a phone
-    li { Link { to: Route::Docs {}, "Docs" } }
-    li { Link { to: Route::Pricing {}, "Pricing" } }
+    label: "Example navigation",
+    brand: rsx! { span { class: "brand", "Brand" } },
+    // Optional: stays beside the menu button on a phone.
+    actions: rsx! { Button { size: ButtonSize::Small, variant: ButtonVariant::Primary, "Sign up" } },
+    li { a { class: "link-draw", href: "/docs", "Docs" } }
+    li { a { class: "link-draw", href: "/pricing", "Pricing" } }
+    li { a { class: "link-draw", href: "/about", "About" } }
 }"#;
 
 pub const FOOTER: &str = r#"Footer {
-    brand: rsx! { p { class: "brand", "Brand" } },
+    brand: rsx! {
+        p { class: "brand", "Brand" }
+        p { class: "muted", "A short line about the brand." }
+    },
     legal: "© 2026 Brand",
-    a { href: "/privacy", "Privacy" }
-    a { href: "/terms", "Terms" }
+    a { class: "link-draw", href: "/privacy", "Privacy" }
+    a { class: "link-draw", href: "/terms", "Terms" }
 }"#;
 
 pub const ACCORDION: &str = r#"AccordionGroup {          // opening one closes the others; leave it out for independent items
@@ -126,17 +139,119 @@ pub const REVEAL: &str = r#"for (i, card) in cards.iter().enumerate() {
     }
 }"#;
 
-pub const POINTER_VARS: &str = r#"PointerVars { class: "spotlight card", h3 { "Spotlight" } }
-PointerVars { class: "pointer-zone",
-    div { class: "tilt card", h3 { "Tilt" } }     // the zone stays still while the card moves
+pub const FORM: &str = r#"form { onsubmit: move |e| { e.prevent_default(); /* check the fields, set `error`, or finish */ }, novalidate: "true",
+    Field {
+        id: "email",
+        label: "Email",
+        input_type: InputType::Email,
+        autocomplete: "email",
+        required: true,
+        hint: "We never share it.",
+        value: email(),
+        error: error(),
+        oninput: move |v: String| email.set(v),
+    }
+    Field { id: "nickname", label: "Nickname", hint: "Optional.", value: nickname(), oninput: move |v: String| nickname.set(v) }
+    Field {
+        id: "topic",
+        label: "Topic",
+        control: FieldControl::Select,
+        options: vec![SelectOption::new("question", "A question"), SelectOption::new("bug", "A bug"), SelectOption::new("idea", "An idea")],
+        placeholder: "Choose a topic",
+        value: topic(),
+        oninput: move |v: String| topic.set(v),
+    }
+    Field { id: "message", label: "Message", control: FieldControl::Textarea, hint: "Optional.", value: message(), oninput: move |v: String| message.set(v) }
+    Field { id: "plan", label: "Plan", value: "Free", disabled: true }      // a disabled field is skipped by the keyboard
+    Button { submit: true, variant: ButtonVariant::Primary, "Sign up" }
+    if let Some(address) = done() { p { role: "status", "Thanks, {address}." } }
 }"#;
 
-pub const HOVER: &str = r#"// Each effect is a class (`Hover::Arrow.class()` is "btn--arrow"), used on the element it is meant for.
-button { class: "btn btn--primary btn--arrow", "Get started" Arrow {} }
-button { class: "btn btn--roll", RollText { text: "Learn more" } }
-a { class: "link-draw", href: "/docs", "Read the docs" }"#;
+pub const COLOUR: &str = r#"/* Components read these variables. Override them in a stylesheet loaded after atelier-tokens.css. */
+.my-panel { background: var(--color-surface); color: var(--color-text); border: 1px solid var(--color-border); }
+.my-panel a { color: var(--color-accent-text); }   /* the accent as text: 4.5:1 or more on the page */
+.my-panel .note { color: var(--color-text-muted); }
+.my-panel .error { color: var(--color-danger); }
+/* A custom accent also needs --color-accent-hover, --color-accent-text and --color-accent-contrast. */"#;
 
-pub const ALL: &[&str] = &[
-    SETUP, BUTTON, BADGE, CARD, FIELD, INPUT, TEXTAREA, SELECT, HERO, SECTION, NAV, FOOTER, ACCORDION, TABS, MODAL, CAROUSEL,
-    COUNT_UP, REVEAL, POINTER_VARS, HOVER,
+pub const TYPE: &str = r#"h1 { font-family: var(--font-display); font-size: var(--text-display); }
+h2 { font-family: var(--font-display); font-size: var(--text-h2); }
+body { font-family: var(--font-body); font-size: var(--text-body); }"#;
+
+/// The Section demo: (tone, tag, title, lede). The page and the example are both built from this, so they agree.
+pub const SECTION_DEMOS: [(&str, &str, &str, &str); 3] = [
+    ("SectionTone::Base", "", "Base", "The page background."),
+    ("SectionTone::Surface", "Surface", "Surface", "A little different, with a border above and below."),
+    ("SectionTone::Accent", "", "Accent", "Filled with the accent. One per page."),
 ];
+
+/// The Section example, written from [`SECTION_DEMOS`].
+pub fn section() -> &'static str {
+    static CODE: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    CODE.get_or_init(|| {
+        SECTION_DEMOS
+            .iter()
+            .map(|(tone, tag, title, lede)| {
+                let tone = if *tone == "SectionTone::Base" { String::new() } else { format!("tone: {tone}, ") };
+                let tag = if tag.is_empty() { String::new() } else { format!(r#"tag: "{tag}", "#) };
+                format!("Section {{ {tone}{tag}title: \"{title}\", lede: \"{lede}\", p {{ \"The content goes here.\" }} }}")
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+    })
+}
+
+pub const SPOTLIGHT: &str = r#"PointerVars { class: "spotlight card",
+    h3 { "Spotlight" }
+    p { "A soft glow follows the cursor inside the card." }
+}"#;
+
+pub const TILT: &str = r#"PointerVars { class: "pointer-zone",
+    div { class: "tilt card",
+        h3 { "Tilt" }
+        p { "Leans toward the pointer." }
+    }
+}"#;
+
+pub const MAGNET: &str = r#"PointerVars { class: "pointer-zone",
+    button { class: "btn btn--primary magnet", r#type: "button", "Magnetic button" }
+}"#;
+
+/// The code for one hover effect, as the Hover page demo builds it.
+pub fn hover(effect: atelier_ui::prelude::Hover) -> &'static str {
+    use atelier_ui::prelude::Hover;
+    match effect {
+        Hover::Arrow => r#"button { class: "btn btn--primary btn--arrow", "Get started" Arrow {} }"#,
+        Hover::Underline => r#"a { class: "link-draw", href: "/docs", "Read the docs" }"#,
+        Hover::Roll => r#"button { class: "btn btn--roll", RollText { text: "Join the list" } }"#,
+        Hover::Zoom => r#"div { class: "zoom-frame",
+    img { class: "zoom-target", src: "/photo.jpg", alt: "A photo" }
+}"#,
+        Hover::IconPop => r#"span { class: "icon-pop", aria_hidden: "true", "★" }"#,
+        Hover::Glow => r#"article { class: "card glow", p { "An information card." } }"#,
+        Hover::Shine => r#"button { class: "btn btn--primary btn--shine", "Shine" }"#,
+        Hover::Row => r#"ul { class: "row-list",
+    li { class: "row-hover",
+        span { "Tokens" }
+        span { class: "row-chevron", aria_hidden: "true", "→" }
+    }
+}"#,
+        Hover::Spotlight => r#"PointerVars { class: "spotlight card", p { "Move over this card." } }"#,
+        Hover::Tilt => r#"PointerVars { class: "pointer-zone",
+    div { class: "tilt card", p { "Leans toward the pointer." } }
+}"#,
+        Hover::Magnet => r#"PointerVars { class: "pointer-zone",
+    button { class: "btn magnet", r#type: "button", "Magnetic" }
+}"#,
+    }
+}
+
+/// Every fixed example, for the test that checks each public component has one.
+pub fn all() -> Vec<&'static str> {
+    let mut all = vec![
+        SETUP, BUTTON, BUTTON_IN_USE, BADGE, CARD, FIELD, INPUT, TEXTAREA, SELECT, FORM, HERO, NAV, FOOTER, ACCORDION, TABS, MODAL,
+        CAROUSEL, COUNT_UP, REVEAL, SPOTLIGHT, TILT, MAGNET, COLOUR, TYPE, section(),
+    ];
+    all.extend(atelier_ui::prelude::Hover::ALL.map(hover));
+    all
+}
