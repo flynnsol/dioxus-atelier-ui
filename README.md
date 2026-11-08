@@ -4,12 +4,13 @@ Animated, themeable Dioxus component library built from the Atelier recipes.
 
 ![Rust](https://img.shields.io/badge/rust-2021-orange.svg)
 ![Dioxus](https://img.shields.io/badge/dioxus-0.7-blue.svg)
+![License](https://img.shields.io/badge/license-MIT-green.svg)
 
 ## Description
 
 Atelier UI turns the Atelier design recipes into reusable [Dioxus](https://dioxuslabs.com) 0.7 components, so new sites start polished instead of rebuilding the same hero, tabs and modal each time. It is plain CSS plus Rust components: CSS does the motion, Rust decides when. It includes light and dark themes, seven palettes, bundled fonts and a gallery app.
 
-This is a private library, used as a git dependency. It is not published to crates.io (`publish = false`).
+It is designed to be used with Claude Code: the components follow the Atelier skills, so Claude can build pages from them. Use it as a git dependency; it is not published to crates.io (`publish = false`).
 
 ## Features
 
@@ -148,3 +149,7 @@ Work is test-first: write the failing test, then the code. Tests render componen
 ```sh
 .venv/bin/python tests/browser/test_widgets.py
 ```
+
+## License
+
+MIT. See [LICENSE](LICENSE).
