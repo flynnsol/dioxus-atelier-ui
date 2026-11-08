@@ -1,16 +1,37 @@
 # Atelier UI
 
-Animated, themeable [Dioxus](https://dioxuslabs.com) 0.7 components built from the Atelier design recipes. Plain CSS plus Rust components: CSS does the motion, Rust decides when. Includes light and dark themes, seven palettes, bundled fonts and a gallery app.
+Animated, themeable Dioxus component library built from the Atelier recipes.
+
+![Rust](https://img.shields.io/badge/rust-2021-orange.svg)
+![Dioxus](https://img.shields.io/badge/dioxus-0.7-blue.svg)
+
+## Description
+
+Atelier UI turns the Atelier design recipes into reusable [Dioxus](https://dioxuslabs.com) 0.7 components, so new sites start polished instead of rebuilding the same hero, tabs and modal each time. It is plain CSS plus Rust components: CSS does the motion, Rust decides when. It includes light and dark themes, seven palettes, bundled fonts and a gallery app.
 
 This is a private library, used as a git dependency. It is not published to crates.io (`publish = false`).
 
-## Contents
+## Features
+
+- Elements, widgets and motion primitives, listed under [Components](#components)
+- Light and dark themes and seven palettes, with the choice remembered
+- Keyboard support, ARIA state and reduced-motion handling throughout
+- A gallery app that shows every component with its code
+
+## Repository layout
 
 - `crates/atelier-ui`: the library
 - `gallery`: a web app showing every component with its code (`cd gallery && dx serve`)
 - `tests/browser`: browser tests for the widgets
 
-## Install
+## Getting started
+
+### Requirements
+
+- Rust (2021 edition) with the `wasm32-unknown-unknown` target
+- The Dioxus CLI (`dx`) to run the gallery
+
+### Install
 
 Add it by git, with the feature for your target:
 
@@ -28,7 +49,7 @@ web = ["dioxus/web", "atelier-ui/web"]
 server = ["dioxus/server", "atelier-ui/server"]
 ```
 
-## Use
+## Usage
 
 Wrap the app in `ThemeProvider`, then use components from the prelude:
 
