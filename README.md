@@ -2,9 +2,9 @@
 
 Animated, themeable Dioxus component library built from the Atelier recipes.
 
-![Rust](https://img.shields.io/badge/rust-2021-orange.svg)
-![Dioxus](https://img.shields.io/badge/dioxus-0.7-blue.svg)
-![License](https://img.shields.io/badge/license-MIT-green.svg)
+![License](https://img.shields.io/badge/license-MIT-blue.svg)
+![Rust](https://img.shields.io/badge/rust-1.98-orange.svg)
+![Dioxus](https://img.shields.io/badge/dioxus-0.7-blueviolet.svg)
 
 ## Description
 
