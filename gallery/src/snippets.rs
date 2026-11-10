@@ -34,6 +34,9 @@ Button { variant: ButtonVariant::Primary, class: "btn--arrow", "With an arrow" A
 pub const BADGE: &str = r#"Badge { "Draft" }
 Badge { tone: BadgeTone::Accent, "New" }"#;
 
+pub const KBD: &str = r#"Kbd { "Ctrl" } " + " Kbd { "K" }
+Kbd { label: "Command", "⌘" }   // shows the symbol, reads out the name"#;
+
 pub const CARD: &str = r#"Card { h3 { "Plain" } p { "A surface with a border." } }
 Card { highlight: true, h3 { "Highlighted" } }   // one per page
 Card { class: "glow", h3 { "With a hover effect" } }"#;
@@ -253,5 +256,6 @@ pub fn all() -> Vec<&'static str> {
         CAROUSEL, COUNT_UP, REVEAL, SPOTLIGHT, TILT, MAGNET, COLOUR, TYPE, section(),
     ];
     all.extend(atelier_ui::prelude::Hover::ALL.map(hover));
+    all.push(KBD);
     all
 }

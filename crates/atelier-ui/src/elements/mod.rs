@@ -11,6 +11,7 @@ mod nav;
 mod section;
 mod select;
 mod textarea;
+mod kbd;
 
 pub use badge::{Badge, BadgeTone};
 pub use button::{Button, ButtonSize, ButtonVariant};
@@ -23,6 +24,7 @@ pub use nav::Nav;
 pub use section::{Section, SectionTone};
 pub use select::{Select, SelectOption};
 pub use textarea::Textarea;
+pub use kbd::Kbd;
 
 #[cfg(test)]
 pub(crate) fn render(app: fn() -> dioxus::prelude::Element) -> String {

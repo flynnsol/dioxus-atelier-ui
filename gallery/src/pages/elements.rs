@@ -1,6 +1,7 @@
 use crate::code::Code;
 use crate::snippets;
 use atelier_ui::prelude::*;
+use atelier_ui::elements::Kbd;
 use dioxus::prelude::*;
 
 const VARIANTS: [(ButtonVariant, &str); 3] = [
@@ -62,6 +63,14 @@ pub fn Elements() -> Element {
                 Badge { tone: BadgeTone::Accent, "New" }
             }
             Code { snippet: snippets::BADGE }
+        }
+        section { class: "container section-tight",
+            h2 { class: "section-title", "Keyboard keys" }
+            p { class: "muted",
+                "Press " Kbd { "Ctrl" } " + " Kbd { "K" } " to search, or "
+                Kbd { label: "Command", "⌘" } " + " Kbd { "K" } " on a Mac."
+            }
+            Code { snippet: snippets::KBD }
         }
         section { class: "container section-tight",
             h2 { class: "section-title", "Form fields" }
