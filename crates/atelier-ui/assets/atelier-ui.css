@@ -666,3 +666,19 @@ html:has(dialog.modal[open]) { overflow: hidden; scrollbar-gutter: stable; }
 .field-hint { margin: 0; font-size: 0.875rem; color: var(--color-text-muted); }
 .field-error { display: flex; gap: var(--space-2); margin: 0; font-size: 0.875rem; color: var(--color-danger); }
 .field-error:empty { display: none; }
+
+/* Spinner: a ring that sizes with the text. The label is .sr-only; role="status" announces it. */
+.spinner { display: inline-flex; align-items: center; vertical-align: middle; }
+.spinner-ring {
+  display: block;
+  width: 1.25em;
+  height: 1.25em;
+  border: 0.15em solid var(--color-border);
+  border-top-color: var(--color-accent-text);
+  border-radius: var(--radius-pill);
+  animation: spinner-spin var(--dur-slower) linear infinite;
+}
+@keyframes spinner-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .spinner-ring { animation: none; }
+}

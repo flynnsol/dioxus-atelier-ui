@@ -1,6 +1,7 @@
 use crate::code::Code;
 use crate::snippets;
 use atelier_ui::prelude::*;
+use atelier_ui::elements::Spinner;
 use dioxus::prelude::*;
 
 const VARIANTS: [(ButtonVariant, &str); 3] = [
@@ -62,6 +63,15 @@ pub fn Elements() -> Element {
                 Badge { tone: BadgeTone::Accent, "New" }
             }
             Code { snippet: snippets::BADGE }
+        }
+        section { class: "container section-tight",
+            h2 { class: "section-title", "Spinner" }
+            p { class: "muted", "Announced as a status. It sizes with the text and holds still for reduced motion." }
+            div { class: "element-row",
+                Spinner {}
+                Spinner { label: "Saving your changes" }
+            }
+            Code { snippet: snippets::SPINNER }
         }
         section { class: "container section-tight",
             h2 { class: "section-title", "Form fields" }

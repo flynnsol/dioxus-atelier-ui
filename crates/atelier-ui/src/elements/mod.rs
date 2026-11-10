@@ -10,6 +10,7 @@ mod input;
 mod nav;
 mod section;
 mod select;
+mod spinner;
 mod textarea;
 
 pub use badge::{Badge, BadgeTone};
@@ -22,6 +23,7 @@ pub use input::{Input, InputType};
 pub use nav::Nav;
 pub use section::{Section, SectionTone};
 pub use select::{Select, SelectOption};
+pub use spinner::Spinner;
 pub use textarea::Textarea;
 
 #[cfg(test)]
