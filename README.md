@@ -119,7 +119,7 @@ Main tokens: `--color-bg`, `--color-surface`, `--color-surface-alt`, `--color-te
 
 ## Components
 
-**Elements** (`atelier_ui::elements`): `Button`, `Badge`, `Card`, `Input`, `Textarea`, `Select` (a custom drop-down with keyboard support), `Field` (label, hint and error wired for assistive technology), `Nav`, `Hero`, `Section`, `Footer`.
+**Elements** (`atelier_ui::elements`): `Button`, `Badge`, `Card`, `Input`, `Textarea`, `Select` (a custom drop-down with keyboard support), `Field` (label, hint and error wired for assistive technology), `Nav`, `Hero`, `Section`, `Footer`, `Kbd` (a key cap for shortcuts), `Spinner` (a status ring that holds still for reduced motion).
 
 **Widgets** (`atelier_ui::widgets`): `Tabs` and `TabPanel`, `Accordion` and `AccordionGroup`, `Modal` (a `<dialog>` with focus handling), `Carousel` (keyboard and swipe).
 

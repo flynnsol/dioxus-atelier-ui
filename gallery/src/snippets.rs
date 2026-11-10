@@ -36,6 +36,8 @@ Badge { tone: BadgeTone::Accent, "New" }"#;
 
 pub const SPINNER: &str = r#"Spinner {}                                // announces "Loading"
 Spinner { label: "Saving your changes" }"#;
+pub const KBD: &str = r#"Kbd { "Ctrl" } " + " Kbd { "K" }
+Kbd { label: "Command", "⌘" }   // shows the symbol, reads out the name"#;
 
 pub const CARD: &str = r#"Card { h3 { "Plain" } p { "A surface with a border." } }
 Card { highlight: true, h3 { "Highlighted" } }   // one per page
@@ -257,5 +259,6 @@ pub fn all() -> Vec<&'static str> {
     ];
     all.extend(atelier_ui::prelude::Hover::ALL.map(hover));
     all.push(SPINNER);
+    all.push(KBD);
     all
 }
