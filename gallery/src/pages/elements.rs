@@ -76,6 +76,9 @@ pub fn Elements() -> Element {
     let mut draft = use_signal(String::new);
     let mut sent = use_signal(Vec::<String>::new);
     let mut picked_prompt = use_signal(|| None::<String>);
+    let mut replies = use_signal(|| 8usize);
+    let mut drawer_side = use_signal(|| None::<DrawerSide>);
+    let mut sheet_open = use_signal(|| false);
     let mut files = use_signal(|| vec![("brief.pdf", Some(1_258_291u64)), ("photo.svg", Some(48_200)), ("site.zip", Some(73_400_320)), ("notes", None)]);
     rsx! {
         section { class: "section container",
@@ -785,6 +788,63 @@ pub fn Elements() -> Element {
             Code { snippet: snippets::TOOL_CALL }
         }
         section { class: "container section-tight",
+            h2 { class: "section-title", "Toast" }
+            p { class: "muted", "A polite live region in the corner that shows up to three toasts and queues the rest. Each goes after its time unless the pointer or focus is on it; the action and dismiss buttons are 44px targets." }
+            ToastRegion { label: "Notifications", ToastDemo {} }
+            Code { snippet: snippets::TOAST }
+        }
+        section { class: "container section-tight",
+            h2 { class: "section-title", "MessageScroller" }
+            p { class: "muted", "A transcript that stays pinned to the newest message as replies arrive. Scroll up and it lets go, and a 44px Jump to latest button appears; under reduced motion the jump is instant. Add replies to watch it follow." }
+            div { style: "display: grid; gap: var(--space-3); max-width: 40rem;",
+                MessageScroller { id: "transcript", label: "Conversation", max_height: "16rem",
+                    for i in 0..replies() {
+                        Message { key: "{i}", role: if i % 2 == 0 { MessageRole::User } else { MessageRole::Assistant }, "Message {i + 1} in a long conversation." }
+                    }
+                }
+                div { Button { variant: ButtonVariant::Secondary, onclick: move |_| replies += 1, "Add a reply" } }
+            }
+            Code { snippet: snippets::MESSAGE_SCROLLER }
+        }
+        section { class: "container section-tight",
+            h2 { class: "section-title", "Popover" }
+            p { class: "muted", "A button that opens a small non-modal dialog beside it. Focus moves in when it opens; Escape closes it and puts focus back on the button, and a click outside closes it too. It flips to the other side when there is no room." }
+            div { style: "display: flex; flex-wrap: wrap; gap: var(--space-4); padding-block: var(--space-8);",
+                Popover { id: "share-popover", label: "Share this page", trigger: rsx! { "Share" },
+                    div { style: "display: grid; gap: var(--space-2);",
+                        p { style: "margin: 0;", "Anyone with the link can view this page." }
+                        Button { variant: ButtonVariant::Secondary, "Copy link" }
+                    }
+                }
+                Popover { id: "help-popover", label: "About tokens", placement: PopoverPlacement::Top, trigger: rsx! { "What is a token?" },
+                    p { style: "margin: 0;", "A named value, such as a colour or a space, that every component reads from the theme." }
+                }
+            }
+            Code { snippet: snippets::POPOVER }
+        }
+        section { class: "container section-tight",
+            h2 { class: "section-title", "Drawer and Sheet" }
+            p { class: "muted", "A modal panel from any edge, on the native dialog: focus stays inside, and Escape, the backdrop and the close button close it. On touch, drag the 44px handle towards the edge. The slide is off under reduced motion." }
+            div { style: "display: flex; flex-wrap: wrap; gap: var(--space-3);",
+                for (side, name) in [(DrawerSide::Start, "Start"), (DrawerSide::End, "End"), (DrawerSide::Top, "Top"), (DrawerSide::Bottom, "Bottom")] {
+                    Button { key: "{name}", onclick: move |_| drawer_side.set(Some(side)), "From {name}" }
+                }
+                Button { variant: ButtonVariant::Primary, onclick: move |_| sheet_open.set(true), "Open sheet" }
+            }
+            Drawer {
+                open: drawer_side().is_some(),
+                onclose: move |_| drawer_side.set(None),
+                side: drawer_side().unwrap_or_default(),
+                label: "Filters",
+                p { "Narrow the list, then close the panel." }
+                Button { onclick: move |_| drawer_side.set(None), "Done" }
+            }
+            Sheet { open: sheet_open(), onclose: move |_| sheet_open.set(false), label: "Share",
+                p { "Send a link to this page." }
+            }
+            Code { snippet: snippets::DRAWER }
+        }
+        section { class: "container section-tight",
             h2 { class: "section-title", "Typography" }
             p { class: "muted", "Heading, lead and muted classes for any element, and a prose wrapper that styles the plain tags of long-form text: headings, lists, quotes, inline code, links and rules." }
             div { class: "card", style: "display: grid; gap: var(--space-3); margin-bottom: var(--space-6);",
@@ -816,10 +876,84 @@ pub fn Elements() -> Element {
     }
 }
 
+/// The toast demo buttons; they sit inside the region so `use_toasts` finds it.
+#[component]
+fn ToastDemo() -> Element {
+    let toasts = use_toasts();
+    let mut count = use_signal(|| 0);
+    let mut undone = use_signal(|| 0);
+    rsx! {
+        div { style: "display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center;",
+            Button {
+                variant: ButtonVariant::Primary,
+                onclick: move |_| {
+                    count += 1;
+                    toasts.push(Toast::new(format!("Saved draft {count}")).body("It is safe on this device.").tone(AlertTone::Success));
+                },
+                "Show a toast"
+            }
+            Button {
+                onclick: move |_| {
+                    toasts.push(Toast::new("Message archived").duration_ms(8000).action("Undo", Callback::new(move |_| undone += 1)));
+                },
+                "Show one with Undo"
+            }
+            span { class: "muted", "Undone {undone} times" }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use crate::snippets;
     use crate::testing::render_at;
+
+    #[test]
+    fn the_elements_page_demonstrates_toasts_that_match_their_example() {
+        let html = render_at("/elements");
+        assert!(html.contains(r#"<div class="toast-region" role="region" aria-live="polite" aria-label="Notifications">"#), "{html}");
+        assert!(html.contains(">Show a toast</button>") && html.contains(">Show one with Undo</button>"), "{html}");
+        for text in ["ToastRegion {", "use_toasts()", "Toast::new", ".action(", ".duration_ms(", "max_visible"] {
+            assert!(snippets::TOAST.contains(text), "the example leaves out {text:?}");
+        }
+        assert!(snippets::all().contains(&snippets::TOAST));
+    }
+
+    #[test]
+    fn the_elements_page_demonstrates_a_message_scroller_that_matches_its_example() {
+        let html = render_at("/elements");
+        assert!(html.contains(r#"<div class="message-scroller" id="transcript-wrap">"#), "{html}");
+        assert!(html.contains(r#"id="transcript" role="region" aria-label="Conversation" tabindex="0" data-pinned="true""#), "{html}");
+        assert!(html.contains(r#"<button class="message-scroller-jump" type="button" aria-controls="transcript" hidden"#), "{html}");
+        for text in ["MessageScroller {", "id:", "label:", "max_height", "jump_label", "threshold"] {
+            assert!(snippets::MESSAGE_SCROLLER.contains(text), "the example leaves out {text:?}");
+        }
+        assert!(snippets::all().contains(&snippets::MESSAGE_SCROLLER));
+    }
+
+    #[test]
+    fn the_elements_page_demonstrates_popovers_that_match_their_example() {
+        let html = render_at("/elements");
+        assert!(html.contains(r#"<div class="popover popover--bottom" id="share-popover" data-state="closed">"#), "{html}");
+        assert!(html.contains(r#"aria-haspopup="dialog" aria-expanded="false" aria-controls="share-popover-panel""#), "{html}");
+        assert!(html.contains(r#"role="dialog" aria-label="Share this page""#), "{html}");
+        assert!(html.contains(r#"class="popover popover--top" id="help-popover""#), "{html}");
+        for text in ["Popover {", "label:", "trigger: rsx!", "PopoverPlacement::Top", "onopenchange"] {
+            assert!(snippets::POPOVER.contains(text), "the example leaves out {text:?}");
+        }
+        assert!(snippets::all().contains(&snippets::POPOVER));
+    }
+
+    #[test]
+    fn the_elements_page_demonstrates_drawers_and_sheets_that_match_their_example() {
+        let html = render_at("/elements");
+        assert!(html.contains(r#"<dialog class="drawer drawer--end""#), "{html}");
+        assert!(html.contains(r#"<dialog class="drawer drawer--bottom drawer--sheet""#), "{html}");
+        for text in ["Drawer {", "Sheet {", "DrawerSide::", "onclose", "label"] {
+            assert!(snippets::DRAWER.contains(text), "the example leaves out {text:?}");
+        }
+        assert!(snippets::all().contains(&snippets::DRAWER));
+    }
 
     #[test]
     fn the_elements_page_demonstrates_tool_calls_that_match_their_example() {

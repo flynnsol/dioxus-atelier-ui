@@ -43,6 +43,10 @@ mod attachment;
 mod citation;
 mod streaming;
 mod tool_call;
+mod toast;
+mod message_scroller;
+mod popover;
+mod drawer;
 
 pub use badge::{Badge, BadgeFill, BadgeSize, BadgeTone};
 pub use button::{Button, ButtonSize, ButtonVariant};
@@ -87,6 +91,10 @@ pub use attachment::{format_size, Attachment, AttachmentKind, Attachments};
 pub use citation::{InlineCitation, Source, Sources};
 pub use streaming::{Streaming, StreamingMarker};
 pub use tool_call::{ToolCall, ToolCallState};
+pub use toast::{use_toasts, Toast, ToastQueue, ToastRegion, Toasts};
+pub use message_scroller::{is_at_bottom, scroller_jump_behavior, scroller_pinned, MessageScroller};
+pub use popover::{popover_flip, Popover, PopoverPlacement, PopoverRect};
+pub use drawer::{drag_distance, should_close, Drawer, DrawerSide, Sheet};
 
 #[cfg(test)]
 pub(crate) fn render(app: fn() -> dioxus::prelude::Element) -> String {

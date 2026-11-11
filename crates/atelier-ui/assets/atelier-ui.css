@@ -1932,3 +1932,206 @@ html:has(dialog.modal[open]) { overflow: hidden; scrollbar-gutter: stable; }
   .tool-call--running .tool-call-icon { animation: none; }
 }
 /* end ToolCall */
+
+/* Toast: a fixed, polite live region in the bottom corner. Only the toasts take the pointer. Tones reuse the
+   Alert tokens; the icon tells them apart without colour. Reduced motion drops the slide. */
+.toast-region { position: fixed; inset-block-end: var(--space-4); inset-inline-end: var(--space-4); z-index: 30; display: grid; gap: var(--space-2); width: min(24rem, calc(100vw - 2 * var(--space-4))); pointer-events: none; }
+.toast {
+  --toast-tone: var(--color-text-muted);
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-inline-start: 4px solid var(--toast-tone);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  color: var(--color-text);
+  pointer-events: auto;
+  animation: toast-in var(--dur-base) var(--ease-out);
+}
+.toast--success { --toast-tone: var(--color-accent-text); }
+.toast--warning, .toast--danger { --toast-tone: var(--color-danger); }
+.toast-icon { display: inline-grid; place-items: center; flex: none; width: 1.5rem; height: 1.5rem; border-radius: var(--radius-pill); background: var(--toast-tone); color: var(--color-surface); font-weight: 700; line-height: 1; }
+.toast-text { flex: 1; min-width: 0; }
+.toast-title { margin: 0; font-weight: 600; }
+.toast-body { margin: var(--space-1) 0 0; color: var(--color-text-muted); font-size: 0.875rem; }
+.toast-action { flex: none; min-width: 44px; min-height: 44px; padding-inline: var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-pill); background: none; color: var(--color-accent-text); font: inherit; font-weight: 600; cursor: pointer; }
+.toast-dismiss { display: inline-grid; place-items: center; flex: none; min-width: 44px; min-height: 44px; padding: 0; border: 0; border-radius: var(--radius-pill); background: none; color: var(--color-text-muted); font: inherit; font-size: 1.25rem; cursor: pointer; }
+.toast-action:focus-visible, .toast-dismiss:focus-visible { outline: 2px solid var(--color-accent-text); outline-offset: 2px; }
+@keyframes toast-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@media (hover: hover) and (pointer: fine) {
+  .toast-action:hover, .toast-dismiss:hover { background: var(--color-surface-alt); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .toast { animation: none; }
+}
+/* end Toast */
+
+/* MessageScroller: a scroll area that stays pinned to the newest message while a reply streams. When the
+   reader scrolls up, a 44px "Jump to latest" pill floats over the bottom edge. Tokens only, so it follows
+   the light and dark themes; under reduced motion the jump is instant and the pill does not fade. */
+.message-scroller { position: relative; }
+.message-scroller-viewport { display: grid; align-content: start; gap: var(--space-3); padding: var(--space-3); overscroll-behavior: contain; }
+.message-scroller-jump {
+  position: absolute;
+  bottom: var(--space-3);
+  left: 50%;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-size: 0.875rem;
+  box-shadow: 0 4px 16px color-mix(in srgb, var(--color-text) 14%, transparent);
+  cursor: pointer;
+  animation: message-scroller-in var(--dur-fast) var(--ease-out);
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+@media (hover: hover) and (pointer: fine) {
+  .message-scroller-jump:hover { background: var(--color-surface-alt); }
+}
+.message-scroller-jump:focus-visible { outline: 2px solid var(--color-accent-text); outline-offset: 2px; }
+.message-scroller-jump[hidden] { display: none; }
+@keyframes message-scroller-in { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .message-scroller-viewport { scroll-behavior: auto; }
+  .message-scroller-jump { animation: none; transition: none; }
+}
+/* end MessageScroller */
+
+/* Popover: a 44px native-button trigger and a non-modal dialog panel on one side of it (flipped in Rust
+   when there is no room). Start and End follow the writing direction. Tokens only, so it follows the
+   light and dark themes. Reduced motion drops the fade and slide. */
+.popover { position: relative; display: inline-flex; }
+.popover-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--space-2);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+.popover-trigger:focus-visible { outline: 2px solid var(--color-accent-text); outline-offset: 2px; }
+@media (hover: hover) and (pointer: fine) {
+  .popover-trigger:hover { background: var(--color-surface-alt); }
+}
+.popover-panel {
+  position: absolute;
+  z-index: 30;
+  width: max-content;
+  max-width: min(22rem, 90vw);
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--space-3);
+  background: var(--color-surface);
+  color: var(--color-text);
+  box-shadow: 0 12px 32px color-mix(in srgb, var(--color-text) 16%, transparent);
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(var(--popover-shift, 4px));
+  transition: opacity var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out), visibility 0s linear;
+}
+.popover-panel:focus-visible { outline: 2px solid var(--color-accent-text); outline-offset: 2px; }
+.popover--top .popover-panel { bottom: calc(100% + var(--space-2)); inset-inline-start: 0; }
+.popover--bottom .popover-panel { top: calc(100% + var(--space-2)); inset-inline-start: 0; --popover-shift: -4px; }
+.popover--start .popover-panel { inset-inline-end: calc(100% + var(--space-2)); top: 0; }
+.popover--end .popover-panel { inset-inline-start: calc(100% + var(--space-2)); top: 0; }
+.popover[data-state="open"] .popover-panel { opacity: 1; visibility: visible; transform: none; }
+@media (prefers-reduced-motion: reduce) {
+  .popover-panel { transition: visibility 0s linear; transform: none; }
+  .popover-trigger { transition: none; }
+}
+/* end Popover */
+
+/* Drawer and Sheet. A native <dialog> pinned to one edge; Rust sets --drawer-drag while dragging. */
+.drawer {
+  --drawer-out: translateX(100%);
+  --drawer-in: translateX(var(--drawer-drag, 0px));
+  position: fixed;
+  inset: 0 0 0 auto;
+  width: min(24rem, 100vw - 3rem);
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background: var(--color-bg);
+  color: var(--color-text);
+  border: 0;
+  border-inline-start: 1px solid var(--color-border);
+  transform: var(--drawer-out);
+  transition: transform var(--dur-base) var(--ease-out), overlay var(--dur-base) allow-discrete, display var(--dur-base) allow-discrete;
+}
+.drawer--start { --drawer-out: translateX(-100%); --drawer-in: translateX(calc(-1 * var(--drawer-drag, 0px))); inset: 0 auto 0 0; border-inline-start: 0; border-inline-end: 1px solid var(--color-border); }
+.drawer--top, .drawer--bottom { width: 100vw; height: auto; max-height: 85dvh; border-inline-start: 0; }
+.drawer--top { --drawer-out: translateY(-100%); --drawer-in: translateY(calc(-1 * var(--drawer-drag, 0px))); inset: 0 0 auto 0; border-bottom: 1px solid var(--color-border); }
+.drawer--bottom { --drawer-out: translateY(100%); --drawer-in: translateY(var(--drawer-drag, 0px)); inset: auto 0 0 0; border-top: 1px solid var(--color-border); }
+.drawer--sheet { border-radius: var(--radius-card) var(--radius-card) 0 0; }
+[dir="rtl"] .drawer--end { --drawer-out: translateX(-100%); --drawer-in: translateX(calc(-1 * var(--drawer-drag, 0px))); }
+[dir="rtl"] .drawer--start { --drawer-out: translateX(100%); --drawer-in: translateX(var(--drawer-drag, 0px)); }
+.drawer[open] { transform: var(--drawer-in); }
+@starting-style { .drawer[open] { transform: var(--drawer-out); } }
+.drawer--dragging { transition: none; }
+html:has(dialog.drawer[open]) { overflow: hidden; scrollbar-gutter: stable; }
+.drawer::backdrop {
+  background: color-mix(in srgb, var(--color-text) 55%, transparent);
+  opacity: 0;
+  transition: opacity var(--dur-base) var(--ease-out), overlay var(--dur-base) allow-discrete, display var(--dur-base) allow-discrete;
+}
+.drawer[open]::backdrop { opacity: 1; }
+@starting-style { .drawer[open]::backdrop { opacity: 0; } }
+.drawer-panel { display: flex; flex-direction: column; height: 100%; max-height: inherit; }
+.drawer--top .drawer-panel { flex-direction: column-reverse; }
+.drawer-handle {
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  flex: none;
+  touch-action: none;
+  cursor: grab;
+}
+.drawer-handle::before { content: ""; width: 2.5rem; height: 4px; border-radius: var(--radius-pill); background: var(--color-border); }
+.drawer--start .drawer-handle, .drawer--end .drawer-handle { display: none; }
+@media (pointer: coarse) {
+  .drawer--start .drawer-handle, .drawer--end .drawer-handle { display: grid; }
+}
+.drawer-header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) var(--space-3) 0 var(--space-6); }
+.drawer-title { font-size: 1.25rem; margin: 0; }
+.drawer-close {
+  display: grid;
+  place-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  background: none;
+  border: 0;
+  border-radius: var(--radius-pill);
+  color: var(--color-text-muted);
+  font: inherit;
+  font-size: 1.5rem;
+  cursor: pointer;
+}
+.drawer-close:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+@media (hover: hover) and (pointer: fine) {
+  .drawer-close:hover { color: var(--color-text); background: var(--color-surface-alt); }
+}
+.drawer-body { flex: 1; overflow: auto; padding: var(--space-4) var(--space-6) var(--space-6); }
+@media (prefers-reduced-motion: reduce) {
+  .drawer, .drawer::backdrop { transition: none; }
+}
+/* end Drawer */

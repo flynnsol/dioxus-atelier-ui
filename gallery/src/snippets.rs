@@ -255,6 +255,46 @@ ToolCall {
     output: "fn main() { ... }",
     open: Some(true),             // overrides the user's toggle; closed by default
 }"#;
+pub const TOAST: &str = r#"ToastRegion { label: "Notifications", max_visible: 3,   // a polite live region; the rest queue
+    App {}   // anything inside can push toasts
+}
+let toasts = use_toasts();   // in a component inside the region
+toasts.push(Toast::new("Saved").body("Your draft is safe.").tone(AlertTone::Success));   // goes after 5s
+toasts.push(
+    Toast::new("Message archived")
+        .action("Undo", Callback::new(move |_| undo()))   // pressing it also dismisses the toast
+        .duration_ms(0),   // 0 stays until dismissed; hover or focus pauses every countdown
+);"#;
+pub const MESSAGE_SCROLLER: &str = r#"MessageScroller {
+    id: "chat",                  // required: the follow and jump scripts find the region by it
+    label: "Conversation",       // names the region for a screen reader
+    max_height: "30rem",         // 20rem by default
+    jump_label: "Newest",        // "Jump to latest" by default; the button is a 44px target
+    threshold: 48.0,             // pixels from the bottom that still count as the bottom; 32 by default
+    for m in messages() { Message { key: "{m.id}", role: m.role, "{m.text}" } }
+}   // pinned while text streams; scroll up to release; under reduced motion the jump is instant"#;
+pub const POPOVER: &str = r#"Popover { label: "Share this page", trigger: rsx! { "Share" },   // the label names the dialog
+    p { "Anyone with the link can view this page." }
+    Button { "Copy link" }   // focus moves to the first control when it opens
+}   // Escape or a click outside closes it; Escape puts focus back on the trigger
+Popover {
+    label: "About tokens",
+    placement: PopoverPlacement::Top,   // Top, Bottom (the default), Start or End; flips when there is no room
+    open: Some(is_open()),              // held open or shut by the owner
+    onopenchange: move |open: bool| is_open.set(open),
+    trigger: rsx! { "What is a token?" },
+    "A named value that every component reads from the theme."
+}"#;
+pub const DRAWER: &str = r#"Drawer {
+    open: filters_open(),                     // the single source of truth
+    onclose: move |_| filters_open.set(false),   // Escape, the backdrop, the close button or a drag
+    side: DrawerSide::Start,                  // Start, End (default), Top or Bottom
+    label: "Filters",                         // the visible heading and the accessible name
+    p { "Narrow the list." }
+}
+Sheet { open: share_open(), onclose: move |_| share_open.set(false), label: "Share",
+    p { "Send a link." }   // a bottom drawer with a 44px drag handle
+}"#;
 pub const TYPOGRAPHY: &str = r#"h1 { class: "h1", "Display heading" }   // also .h2, .h3 and .h4, on any element
 p { class: "lead", "An opening paragraph, larger and quieter." }
 p { class: "muted", "A caption or supporting line." }
@@ -566,6 +606,10 @@ pub fn all() -> Vec<&'static str> {
     all.push(CITATIONS);
     all.push(STREAMING);
     all.push(TOOL_CALL);
+    all.push(TOAST);
+    all.push(MESSAGE_SCROLLER);
+    all.push(POPOVER);
+    all.push(DRAWER);
     all.push(TYPOGRAPHY);
     all
 }

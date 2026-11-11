@@ -1,0 +1,304 @@
+//! A popover: a non-modal dialog anchored to a native button, with placement, flip, outside click and Escape.
+
+use dioxus::prelude::*;
+
+/// Which side of its trigger a [`Popover`] opens on. Start and End follow the writing direction.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum PopoverPlacement {
+    Top,
+    #[default]
+    Bottom,
+    Start,
+    End,
+}
+
+impl PopoverPlacement {
+    fn slug(self) -> &'static str {
+        match self {
+            Self::Top => "top",
+            Self::Bottom => "bottom",
+            Self::Start => "start",
+            Self::End => "end",
+        }
+    }
+}
+
+/// A box on screen, in CSS pixels from the viewport's top left corner.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct PopoverRect {
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+}
+
+/// The side to open on: `preferred` when the panel fits there, otherwise the opposite side when it fits
+/// there, otherwise whichever of the two has more room (`preferred` on a tie).
+pub fn popover_flip(preferred: PopoverPlacement, trigger: PopoverRect, panel: PopoverRect, viewport: PopoverRect, gap: f64, rtl: bool) -> PopoverPlacement {
+    use PopoverPlacement::*;
+    let left = trigger.x - viewport.x;
+    let right = viewport.x + viewport.width - (trigger.x + trigger.width);
+    let room = |side| match side {
+        Top => trigger.y - viewport.y,
+        Bottom => viewport.y + viewport.height - (trigger.y + trigger.height),
+        Start => if rtl { right } else { left },
+        End => if rtl { left } else { right },
+    };
+    let (opposite, needed) = match preferred {
+        Top => (Bottom, panel.height),
+        Bottom => (Top, panel.height),
+        Start => (End, panel.width),
+        End => (Start, panel.width),
+    };
+    let fits = |side| room(side) >= needed + gap;
+    if fits(preferred) || (!fits(opposite) && room(preferred) >= room(opposite)) {
+        preferred
+    } else {
+        opposite
+    }
+}
+
+/// Escape closes an open popover.
+pub(crate) fn closes(key: &str, open: bool) -> bool {
+    open && key == "Escape"
+}
+
+/// Escape a string for a single-quoted JS literal.
+fn js_str(s: &str) -> String {
+    s.replace('\\', "\\\\").replace('\'', "\\'")
+}
+
+/// Move focus to the first control in the panel (or the panel itself), then measure the trigger, the panel
+/// and the viewport and send them; later, send an empty list on the first press outside the popover.
+pub(crate) fn open_script(id: &str) -> String {
+    format!(
+        "(() => {{ const w = document.getElementById('{id}'), t = document.getElementById('{id}-trigger'), p = document.getElementById('{id}-panel'); \
+         if (!w || !t || !p) return; const r = t.getBoundingClientRect(), q = p.getBoundingClientRect(); \
+         dioxus.send([r.left, r.top, r.width, r.height, q.width, q.height, innerWidth, innerHeight, getComputedStyle(w).direction === 'rtl' ? 1 : 0]); \
+         requestAnimationFrame(() => (p.querySelector('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex=\"-1\"])') || p).focus()); \
+         const off = (e) => {{ const open = w.dataset.state === 'open'; if (open && w.contains(e.target)) return; \
+         document.removeEventListener('pointerdown', off, true); if (open) dioxus.send([]); }}; \
+         document.addEventListener('pointerdown', off, true); }})()",
+        id = js_str(id),
+    )
+}
+
+/// Put focus back on the trigger when it is inside the panel (after an outside click it has gone elsewhere).
+pub(crate) fn focus_script(id: &str) -> String {
+    let id = js_str(id);
+    format!("if (document.getElementById('{id}-panel')?.contains(document.activeElement)) document.getElementById('{id}-trigger')?.focus();")
+}
+
+/// Record a new open state and tell the owner.
+fn change(mut chosen: Signal<bool>, onopenchange: EventHandler<bool>, open: bool) {
+    chosen.set(open);
+    onopenchange.call(open);
+}
+
+/// Content anchored to a trigger, such as
+/// `Popover { label: "Share", trigger: rsx! { "Share" }, p { "Copy link" } }`.
+///
+/// The trigger is a native button (`aria-haspopup="dialog"`, `aria-expanded`, `aria-controls`, a 44px
+/// target) that toggles a non-modal `role="dialog"` panel named by `label`. Opening moves focus to the
+/// first control in the panel (or the panel itself); Escape closes it and returns focus to the trigger; a
+/// press outside closes it and leaves focus where it landed. The panel opens on `placement` and flips to
+/// the opposite side when there is no room. `open: Some(..)` holds it open or shut; `onopenchange`
+/// receives every change asked for. Colours come from tokens, so it follows the light and dark themes; for
+/// reduced motion it appears without the fade and slide.
+#[component]
+pub fn Popover(
+    #[props(into)] label: String,
+    trigger: Element,
+    #[props(default)] placement: PopoverPlacement,
+    #[props(default)] open: Option<bool>,
+    #[props(default)] onopenchange: EventHandler<bool>,
+    #[props(default)] id: String,
+    children: Element,
+) -> Element {
+    let base = if id.is_empty() { format!("popover-{}", dioxus::core::current_scope_id().0) } else { id };
+    let chosen = use_signal(|| false);
+    let mut side = use_signal(|| None::<PopoverPlacement>);
+    let task = use_hook(|| std::rc::Rc::new(std::cell::Cell::new(None::<dioxus::core::Task>)));
+    let shown = open.unwrap_or(chosen());
+    let effect_id = base.clone();
+    use_effect(use_reactive!(|(shown, placement)| {
+        if let Some(t) = task.take() {
+            t.cancel();
+        }
+        if !shown {
+            side.set(None);
+            document::eval(&focus_script(&effect_id));
+            return;
+        }
+        let script = open_script(&effect_id);
+        task.set(Some(spawn(async move {
+            let mut e = document::eval(&script);
+            if let Ok(m) = e.recv::<Vec<f64>>().await {
+                if let [x, y, w, h, pw, ph, vw, vh, rtl] = m[..] {
+                    let r = |width, height| PopoverRect { x: 0.0, y: 0.0, width, height };
+                    let trigger = PopoverRect { x, y, width: w, height: h };
+                    side.set(Some(popover_flip(placement, trigger, r(pw, ph), r(vw, vh), 8.0, rtl > 0.0)));
+                }
+            }
+            if e.recv::<Vec<f64>>().await.is_ok() {
+                change(chosen, onopenchange, false);
+            }
+        })));
+    }));
+    let slug = side().unwrap_or(placement).slug();
+    let key_id = base.clone();
+    rsx! {
+        div {
+            class: "popover popover--{slug}",
+            id: "{base}",
+            "data-state": if shown { "open" } else { "closed" },
+            onkeydown: move |e: KeyboardEvent| {
+                if closes(&e.key().to_string(), shown) {
+                    e.prevent_default();
+                    e.stop_propagation();
+                    document::eval(&focus_script(&key_id));
+                    change(chosen, onopenchange, false);
+                }
+            },
+            button {
+                class: "popover-trigger",
+                id: "{base}-trigger",
+                r#type: "button",
+                aria_haspopup: "dialog",
+                aria_expanded: "{shown}",
+                aria_controls: "{base}-panel",
+                onclick: move |_| change(chosen, onopenchange, !shown),
+                {trigger}
+            }
+            div { class: "popover-panel", id: "{base}-panel", role: "dialog", aria_label: "{label}", tabindex: "-1", {children} }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::elements::render;
+    use crate::styles::COMPONENTS_SRC;
+    use PopoverPlacement::*;
+
+    fn rect(x: f64, y: f64, width: f64, height: f64) -> PopoverRect {
+        PopoverRect { x, y, width, height }
+    }
+
+    const VIEW: PopoverRect = PopoverRect { x: 0.0, y: 0.0, width: 1000.0, height: 800.0 };
+    const PANEL: PopoverRect = PopoverRect { x: 0.0, y: 0.0, width: 200.0, height: 150.0 };
+
+    #[test]
+    fn it_keeps_the_preferred_side_when_the_panel_fits() {
+        let mid = rect(400.0, 300.0, 100.0, 44.0);
+        for side in [Top, Bottom, Start, End] {
+            assert_eq!(popover_flip(side, mid, PANEL, VIEW, 8.0, false), side, "{side:?}");
+        }
+    }
+
+    #[test]
+    fn it_flips_to_the_opposite_side_when_there_is_no_room() {
+        assert_eq!(popover_flip(Top, rect(400.0, 20.0, 100.0, 44.0), PANEL, VIEW, 8.0, false), Bottom);
+        assert_eq!(popover_flip(Bottom, rect(400.0, 700.0, 100.0, 44.0), PANEL, VIEW, 8.0, false), Top);
+        assert_eq!(popover_flip(Start, rect(50.0, 300.0, 100.0, 44.0), PANEL, VIEW, 8.0, false), End);
+        assert_eq!(popover_flip(End, rect(850.0, 300.0, 100.0, 44.0), PANEL, VIEW, 8.0, false), Start);
+        // The gap counts: 150 + 8 does not fit in 155.
+        assert_eq!(popover_flip(Top, rect(400.0, 155.0, 100.0, 44.0), PANEL, VIEW, 8.0, false), Bottom);
+        assert_eq!(popover_flip(Top, rect(400.0, 158.0, 100.0, 44.0), PANEL, VIEW, 8.0, false), Top);
+    }
+
+    #[test]
+    fn start_and_end_follow_the_writing_direction() {
+        // Right to left, start is the right side: a trigger near the right edge has no room at the start.
+        assert_eq!(popover_flip(Start, rect(850.0, 300.0, 100.0, 44.0), PANEL, VIEW, 8.0, true), End);
+        assert_eq!(popover_flip(End, rect(50.0, 300.0, 100.0, 44.0), PANEL, VIEW, 8.0, true), Start);
+        assert_eq!(popover_flip(Start, rect(50.0, 300.0, 100.0, 44.0), PANEL, VIEW, 8.0, true), Start);
+    }
+
+    #[test]
+    fn with_no_room_either_way_it_takes_the_roomier_side() {
+        let tall = rect(0.0, 0.0, 200.0, 700.0);
+        assert_eq!(popover_flip(Top, rect(400.0, 300.0, 100.0, 44.0), tall, VIEW, 8.0, false), Bottom);
+        assert_eq!(popover_flip(Bottom, rect(400.0, 500.0, 100.0, 44.0), tall, VIEW, 8.0, false), Top);
+        assert_eq!(popover_flip(Bottom, rect(400.0, 378.0, 100.0, 44.0), tall, VIEW, 8.0, false), Bottom, "a tie keeps the preferred side");
+    }
+
+    #[test]
+    fn escape_closes_only_an_open_popover() {
+        assert!(closes("Escape", true));
+        assert!(!closes("Escape", false));
+        for key in ["Enter", " ", "Tab", "Esc"] {
+            assert!(!closes(key, true), "{key}");
+        }
+    }
+
+    #[test]
+    fn its_scripts_use_escaped_ids() {
+        let open = open_script("a'b");
+        assert!(open.contains(r"getElementById('a\'b')") && open.contains(r"getElementById('a\'b-panel')"), "{open}");
+        assert!(open.contains("dioxus.send([])") && open.contains("pointerdown") && open.contains(".focus()"), "{open}");
+        assert!(open.contains("getBoundingClientRect") && open.contains("innerWidth") && open.contains("rtl"), "{open}");
+        let back = focus_script(r"x\y");
+        assert!(back.contains(r"getElementById('x\\y-panel')?.contains(document.activeElement)"), "{back}");
+        assert!(back.contains(r"getElementById('x\\y-trigger')?.focus()"), "{back}");
+    }
+
+    #[test]
+    fn it_renders_a_closed_button_that_controls_a_named_dialog() {
+        fn app() -> Element {
+            rsx! { Popover { id: "share", label: "Share options", trigger: rsx! { "Share" }, p { "Copy link" } } }
+        }
+        let html = render(app);
+        assert!(html.starts_with(r#"<div class="popover popover--bottom" id="share" data-state="closed">"#), "{html}");
+        assert!(
+            html.contains(r#"<button class="popover-trigger" id="share-trigger" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="share-panel">Share</button>"#),
+            "{html}"
+        );
+        assert!(html.contains(r#"<div class="popover-panel" id="share-panel" role="dialog" aria-label="Share options" tabindex="-1"><p>Copy link</p></div>"#), "{html}");
+    }
+
+    #[test]
+    fn it_can_be_held_open_on_a_chosen_side_and_makes_its_own_id() {
+        fn app() -> Element {
+            rsx! { Popover { label: "Info", placement: PopoverPlacement::End, open: Some(true), trigger: rsx! { "i" }, "Hello" } }
+        }
+        let html = render(app);
+        assert!(html.contains(r#"class="popover popover--end" id="popover-"#) && html.contains(r#"data-state="open""#), "{html}");
+        assert!(html.contains(r#"aria-expanded="true""#), "{html}");
+    }
+
+    fn declarations(selector: &str) -> String {
+        let at = COMPONENTS_SRC.find(&format!("\n{selector} {{")).unwrap_or_else(|| panic!("{selector} rule missing"));
+        let body = &COMPONENTS_SRC[at..];
+        body[body.find('{').unwrap() + 1..body.find('}').unwrap()].to_string()
+    }
+
+    #[test]
+    fn it_is_a_44px_trigger_and_a_panel_drawn_from_tokens() {
+        let trigger = declarations(".popover-trigger");
+        assert!(trigger.contains("min-height: 44px") && trigger.contains("min-width: 44px"), "{trigger}");
+        let panel = declarations(".popover-panel");
+        assert!(panel.contains("var(--color-surface)") && panel.contains("var(--color-border)") && panel.contains("visibility: hidden"), "{panel}");
+        assert!(declarations(r#".popover[data-state="open"] .popover-panel"#).contains("visibility: visible"));
+        assert!(declarations(".popover-trigger:focus-visible").contains("var(--color-accent-text)"));
+        for rule in [".popover-trigger", ".popover-panel", ".popover-trigger:focus-visible"] {
+            assert!(!declarations(rule).contains('#'), "{rule} must use tokens only");
+        }
+        for side in ["top", "bottom", "start", "end"] {
+            assert!(COMPONENTS_SRC.contains(&format!("\n.popover--{side} .popover-panel {{")), "{side}");
+        }
+        assert_eq!(COMPONENTS_SRC.matches('{').count(), COMPONENTS_SRC.matches('}').count(), "unbalanced braces");
+    }
+
+    #[test]
+    fn it_opens_without_the_fade_and_slide_for_reduced_motion() {
+        let reduced = COMPONENTS_SRC
+            .split("@media (prefers-reduced-motion: reduce) {")
+            .skip(1)
+            .map(|s| &s[..s.find('}').unwrap()])
+            .find(|s| s.contains(".popover-panel"))
+            .expect("a reduced-motion rule for the popover");
+        assert!(reduced.contains("transition: visibility 0s linear") && reduced.contains("transform: none"), "{reduced}");
+    }
+}
