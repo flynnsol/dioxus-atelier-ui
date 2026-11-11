@@ -41,13 +41,13 @@ fn ComponentPage(category: String, slug: String) -> Element {
     let (demo, code) = match crate::pages::demo(entry.category, entry.slug) {
         // The demo slot lays its children out in a wrapping row, so the demo takes the full width of it.
         Some(own) => (rsx! { div { class: "component-page-demo-fill", {own.view} } }, Some(own.code)),
-        // Still shown on its category's long page.
+        // Still shown on its category's long page; its code example is shown here already.
         None => (rsx! {
             Link { class: "btn btn--ghost btn--arrow", to: entry.category.page(),
                 "See it on the {entry.category.label()} page"
                 span { class: "arrow", aria_hidden: "true", "→" }
             }
-        }, None),
+        }, crate::snippets::snippet(entry.slug)),
     };
     rsx! { Template { title: entry.name, summary: entry.summary, demo, code } }
 }

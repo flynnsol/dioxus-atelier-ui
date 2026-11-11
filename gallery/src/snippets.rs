@@ -556,7 +556,85 @@ pub fn hover(effect: atelier_ui::prelude::Hover) -> &'static str {
     }
 }
 
+/// The code example for a registry entry, by its slug (slugs are unique across the registry).
+/// Entries that share a component's demo share its example too (Bubble is shown with Message, Sheet with Drawer).
+pub fn snippet(slug: &str) -> Option<&'static str> {
+    use atelier_ui::prelude::Hover;
+    Some(match slug {
+        "theme-provider" | "styles" | "fonts" => SETUP,
+        "count-up" => COUNT_UP,
+        "reveal" => REVEAL,
+        "pointer-vars" => SPOTLIGHT,
+        "roll-text" => hover(Hover::Roll),
+        "accordion-group" | "accordion" => ACCORDION,
+        "tabs" | "tab-panel" => TABS,
+        "modal" => MODAL,
+        "carousel" => CAROUSEL,
+        "button" => BUTTON,
+        "badge" => BADGE,
+        "spinner" => SPINNER,
+        "checkbox" => CHECKBOX,
+        "switch" => SWITCH,
+        "skeleton" => SKELETON,
+        "separator" => SEPARATOR,
+        "radio-group" => RADIO_GROUP,
+        "progress" => PROGRESS,
+        "slider" => SLIDER,
+        "empty-state" => EMPTY_STATE,
+        "alert" => ALERT,
+        "breadcrumb" => BREADCRUMB,
+        "avatar" | "avatar-group" => AVATAR,
+        "pagination" => PAGINATION,
+        "toggle" | "toggle-group" => TOGGLE,
+        "button-group" => BUTTON_GROUP,
+        "scroll-area" => SCROLL_AREA,
+        "table" => TABLE,
+        "tooltip" => TOOLTIP,
+        "code-block" => CODE_BLOCK,
+        "message" | "bubble" => MESSAGE,
+        "prompt-input" => PROMPT_INPUT,
+        "suggestions" | "suggestion" => SUGGESTIONS,
+        "attachments" | "attachment" => ATTACHMENTS,
+        "reasoning" => REASONING,
+        "inline-citation" | "sources" => CITATIONS,
+        "streaming" => STREAMING,
+        "popover" => POPOVER,
+        "tool-call" => TOOL_CALL,
+        "toast-region" => TOAST,
+        "message-scroller" => MESSAGE_SCROLLER,
+        "drawer" | "sheet" => DRAWER,
+        "aspect-ratio" => ASPECT_RATIO,
+        "kbd" => KBD,
+        "field" => FIELD,
+        "input" => INPUT,
+        "input-group" => INPUT_GROUP,
+        "otp-input" => OTP_INPUT,
+        "textarea" => TEXTAREA,
+        "select" => SELECT,
+        "native-select" => NATIVE_SELECT,
+        "hero" => HERO,
+        "card" => CARD,
+        "section" => section(),
+        "nav" => NAV,
+        "footer" => FOOTER,
+        // A hover effect, by its name in kebab case: `arrow`, `icon-pop` and so on.
+        _ => return Hover::ALL.into_iter().find(|h| kebab(&format!("{h:?}")) == slug).map(hover),
+    })
+}
+
+/// `IconPop` to `icon-pop`.
+fn kebab(name: &str) -> String {
+    name.chars().enumerate().fold(String::new(), |mut out, (i, c)| {
+        if c.is_ascii_uppercase() && i > 0 {
+            out.push('-');
+        }
+        out.push(c.to_ascii_lowercase());
+        out
+    })
+}
+
 /// Every fixed example, for the test that checks each public component has one.
+#[cfg(test)]
 pub fn all() -> Vec<&'static str> {
     let mut all = vec![
         SETUP, BUTTON, BUTTON_IN_USE, BADGE, CARD, FIELD, INPUT, TEXTAREA, SELECT, FORM, HERO, NAV, FOOTER, ACCORDION, TABS, MODAL,
@@ -612,4 +690,31 @@ pub fn all() -> Vec<&'static str> {
     all.push(DRAWER);
     all.push(TYPOGRAPHY);
     all
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_registry_entry_has_a_snippet_that_uses_it() {
+        for entry in crate::registry::all() {
+            let code = snippet(entry.slug).unwrap_or_else(|| panic!("{} ({}) has no snippet", entry.name, entry.slug));
+            assert!(code.contains(&format!("{} {{", entry.name)), "{}: the snippet does not use it: {code}", entry.name);
+            assert!(all().contains(&code), "{}: its snippet is not in all()", entry.name);
+        }
+    }
+
+    #[test]
+    fn an_unknown_slug_has_no_snippet() {
+        assert_eq!(snippet("nope"), None);
+        assert_eq!(snippet(""), None);
+    }
+
+    #[test]
+    fn a_hover_effect_is_found_by_its_kebab_case_name() {
+        use atelier_ui::prelude::Hover;
+        assert_eq!(snippet("icon-pop"), Some(hover(Hover::IconPop)));
+        assert_eq!(snippet("arrow"), Some(hover(Hover::Arrow)));
+    }
 }
