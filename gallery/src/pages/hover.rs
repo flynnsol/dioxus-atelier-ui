@@ -32,6 +32,34 @@ pub fn HoverPage() -> Element {
     }
 }
 
+/// The effect at `/hover/<slug>`, by registry slug.
+pub fn effect(slug: &str) -> Option<Hover> {
+    Some(match slug {
+        "arrow" => Hover::Arrow,
+        "underline" => Hover::Underline,
+        "roll-text" => Hover::Roll,
+        "zoom" => Hover::Zoom,
+        "icon-pop" => Hover::IconPop,
+        "glow" => Hover::Glow,
+        "shine" => Hover::Shine,
+        "row" => Hover::Row,
+        "spotlight" => Hover::Spotlight,
+        "tilt" => Hover::Tilt,
+        "magnet" => Hover::Magnet,
+        _ => return None,
+    })
+}
+
+/// The live demo and code for a hover effect's own page: the same demo and code as its cell on the Hover page.
+pub fn demo(slug: &str) -> Option<super::Demo> {
+    let hover = effect(slug)?;
+    let view = rsx! {
+        p { class: "muted", "For: {hover.role()}" }
+        div { class: "hover-demo", Demo { hover } }
+    };
+    Some(super::Demo { view, code: snippets::hover(hover) })
+}
+
 #[component]
 fn Demo(hover: Hover) -> Element {
     match hover {
@@ -79,5 +107,39 @@ fn Demo(hover: Hover) -> Element {
                 button { class: "btn {hover.class()}", r#type: "button", "Magnetic" }
             }
         },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::registry::{all, Category};
+    use crate::testing::render_at;
+    use atelier_ui::prelude::*;
+
+    #[test]
+    fn every_hover_effect_is_a_registry_entry() {
+        let entries: Vec<_> = all().iter().filter(|e| e.category == Category::Hover).collect();
+        assert_eq!(entries.len(), Hover::ALL.len(), "{entries:?}");
+        for hover in Hover::ALL {
+            assert!(entries.iter().any(|e| super::effect(e.slug) == Some(hover)), "{hover:?} has no entry");
+        }
+    }
+
+    #[test]
+    fn every_hover_entry_has_its_own_page_with_its_demo_and_code() {
+        for entry in all().iter().filter(|e| e.category == Category::Hover) {
+            let hover = super::effect(entry.slug).unwrap_or_else(|| panic!("{} has no effect", entry.slug));
+            let html = render_at(&entry.route().to_string());
+            assert_eq!(html.matches("<h1").count(), 1, "{}", entry.name);
+            assert!(html.contains(&format!(">{}</h1>", entry.name)), "{}: {html}", entry.name);
+            let demo = html.split(r#"class="component-page-demo""#).nth(1).unwrap_or_else(|| panic!("{} has no demo", entry.name));
+            let (demo, code) = demo.split_once(r#"class="component-page-code""#).unwrap_or_else(|| panic!("{} has no code", entry.name));
+            assert!(demo.contains(r#"class="component-page-demo-fill""#), "{}: the demo does not fill its slot: {demo}", entry.name);
+            // The effect's own class (the last one, e.g. `glow` in `card glow`) is in the demo and the code.
+            let class = hover.class().split_whitespace().last().unwrap();
+            assert!(demo.contains(class), "{}: the demo has no {class}: {demo}", entry.name);
+            assert!(code.contains(r#"<pre class="code" tabindex="0" aria-label="Code example">"#), "{}: the code is not a keyboard-scrollable region", entry.name);
+            assert!(code.contains(class), "{}: the code does not show {class}: {code}", entry.name);
+        }
     }
 }
