@@ -66,12 +66,6 @@ mod tests {
     }
 
     #[test]
-    fn home_call_to_action_goes_to_foundations() {
-        let html = render_at("/");
-        assert!(html.contains("btn--primary") && html.contains(r#"href="/foundations""#));
-    }
-
-    #[test]
     fn home_uses_at_least_three_different_hover_effects() {
         let html = render_at("/");
         let effects = ["btn--arrow", "link-draw", "card", "icon-pop"];

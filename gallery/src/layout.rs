@@ -3,14 +3,10 @@ use crate::routes::{nav, Route};
 use atelier_ui::prelude::*;
 use dioxus::prelude::*;
 
-/// Whether a route is in the components section: `/components` and every registry entry's own page.
-/// An unknown `/<category>/<slug>` is a not-found page, outside it.
-fn in_components(route: &Route) -> bool {
-    match route {
-        Route::Components {} => true,
-        Route::ComponentPage { category, slug } => registry::find(category, slug).is_some(),
-        _ => false,
-    }
+/// The Components nav link's `aria-current`. A section link is current on any page under it, but the router
+/// marks a link only on its exact URL (the first entry's page), so this marks the rest of the section.
+fn section_current(route: &Route) -> Option<&'static str> {
+    (route.in_components() && *route != Route::components()).then_some("page")
 }
 
 /// Page frame: skip link, header with navigation, palette picker and theme toggle, content, footer.
@@ -19,9 +15,8 @@ fn in_components(route: &Route) -> bool {
 pub fn Shell() -> Element {
     let route = use_route::<Route>();
     let search = use_signal(|| false);
-    let sidebar = in_components(&route);
-    // The router marks a link current only on its exact URL, so Components is marked by hand on the pages under it.
-    let section_current = |to: &Route| (sidebar && *to == Route::Components {} && route != Route::Components {}).then_some("page");
+    let sidebar = route.in_components();
+    let components = Route::components();
     rsx! {
         a { class: "skip-link", href: "#main", "Skip to content" }
         Nav {
@@ -34,7 +29,11 @@ pub fn Shell() -> Element {
             },
             for (label, to) in nav() {
                 li { key: "{label}",
-                    Link { class: "link-draw", aria_current: section_current(&to), to: to, "{label}" }
+                    if to == components {
+                        Link { class: "link-draw", aria_current: section_current(&route), to: to, "{label}" }
+                    } else {
+                        Link { class: "link-draw", to: to, "{label}" }
+                    }
                 }
             }
         }
@@ -169,6 +168,7 @@ fn ThemeToggle() -> Element {
 mod tests {
     use super::{sidebar_attrs, sidebar_step, SidebarInput};
     use crate::registry::{all, Category};
+    use crate::routes::{nav, Route};
     use crate::testing::render_at;
 
     /// The sidebar's HTML, from its landmark to its end.
@@ -203,15 +203,37 @@ mod tests {
         }
     }
 
+    const CURRENT: &str = r#"aria-current="page""#;
+
+    /// The page header, which holds the primary nav.
+    fn header(html: &str) -> &str {
+        html.split("</header>").next().unwrap()
+    }
+
+    /// Page-wide, `aria-current` is on exactly two links: `href` in the sidebar, and Components in the primary nav.
+    fn assert_current(html: &str, href: &str) {
+        let side = sidebar(html);
+        assert_eq!(side.matches(CURRENT).count(), 1, "{side}");
+        let link = side.split("<a").find(|a| a.contains(&format!(r#"href="{href}""#))).unwrap();
+        assert!(link.contains(CURRENT), "{link}");
+        assert_eq!(header(html).matches(CURRENT).count(), 1, "{}", header(html));
+        assert!(components_link(html).contains(CURRENT), "{}", components_link(html));
+        assert_eq!(html.matches(CURRENT).count(), 2, "nowhere else: {html}");
+    }
+
     #[test]
     fn the_current_component_page_is_marked_in_the_sidebar() {
-        let html = render_at("/elements/button");
-        let side = sidebar(&html);
-        assert_eq!(side.matches(r#"aria-current="page""#).count(), 1, "{side}");
-        let link = side.split("<a").find(|a| a.contains(r#"href="/elements/button""#)).unwrap();
-        assert!(link.contains(r#"aria-current="page""#), "{link}");
-        // The sidebar link, and the Components section in the primary nav.
-        assert_eq!(html.matches(r#"aria-current="page""#).count(), 2, "{html}");
+        assert_current(&render_at("/elements/button"), "/elements/button");
+    }
+
+    #[test]
+    fn components_opens_the_first_entry_with_it_marked_current() {
+        let html = render_at("/components");
+        assert_eq!(html.matches("<h1").count(), 1, "{html}");
+        assert_eq!(html.matches("<main").count(), 1, "{html}");
+        let first = all().first().expect("a registry entry");
+        assert!(html.contains(&format!(">{}</h1>", first.name)), "{html}");
+        assert_current(&html, &first.route().to_string());
     }
 
     #[test]
@@ -231,7 +253,13 @@ mod tests {
         assert!(declarations(wide, ".sidebar-panel, .sidebar-panel:not(.is-open)").contains("display:block"), "{wide}");
     }
 
-    const OTHER_PAGES: [&str; 8] = ["/", "/foundations", "/motion", "/hover", "/widgets", "/elements", "/nope", "/nope/nothing"];
+    /// Home, every primary nav destination outside the components section, and not-found paths.
+    fn other_pages() -> Vec<String> {
+        let nav = nav().into_iter().map(|(_, to)| to).filter(|to| !to.in_components()).map(|to| to.to_string());
+        let pages: Vec<String> = ["/", "/nope", "/nope/nothing"].into_iter().map(String::from).chain(nav).collect();
+        assert!(pages.len() >= 8, "{pages:?}");
+        pages
+    }
 
     /// `/components` and every registry entry's own page.
     fn component_paths() -> Vec<String> {
@@ -245,9 +273,10 @@ mod tests {
             assert!(html.contains(r#"id="sidebar-panel""#), "{path} has no sidebar");
             assert!(html.contains(r#"class="shell-body shell-body--sidebar""#), "{path}");
         }
-        for path in OTHER_PAGES {
-            let html = render_at(path);
-            assert!(!html.contains("sidebar"), "{path} has a sidebar");
+        for path in other_pages() {
+            let html = render_at(&path);
+            assert!(!html.contains(r#"id="sidebar-panel""#), "{path} has a sidebar");
+            assert!(!html.contains("shell-body--sidebar"), "{path} has the sidebar layout");
             // The palette host stays in the shell body on every page.
             assert!(html.contains(r#"<div class="shell-body"><div class="palette-host""#), "{path}");
         }
@@ -262,12 +291,13 @@ mod tests {
         assert!(!wide.contains(".shell-body {"), "only the sidebar layout is a grid: {wide}");
     }
 
-    /// The primary nav's Components link.
+    /// The primary nav's Components link, which goes to the first entry's page.
     fn components_link(html: &str) -> &str {
-        let header = html.split("</header>").next().unwrap();
-        let at = header.find(r#"href="/components""#).unwrap_or_else(|| panic!("no Components link: {header}"));
-        let start = header[..at].rfind("<a").unwrap();
-        &header[start..start + header[start..].find("</a>").unwrap()]
+        let header = header(html);
+        let at = header.find(">Components</a>").unwrap_or_else(|| panic!("no Components link: {header}"));
+        let link = &header[header[..at].rfind("<a").unwrap()..at];
+        assert!(link.contains(&format!(r#"href="{}""#, Route::components())), "{link}");
+        link
     }
 
     #[test]
@@ -275,10 +305,10 @@ mod tests {
         for path in component_paths() {
             let html = render_at(&path);
             let link = components_link(&html);
-            assert!(link.ends_with(">Components") && link.matches(r#"aria-current="page""#).count() == 1, "{path}: {link}");
+            assert_eq!(link.matches(CURRENT).count(), 1, "{path}: {link}");
         }
-        for path in OTHER_PAGES {
-            let html = render_at(path);
+        for path in other_pages() {
+            let html = render_at(&path);
             assert!(!components_link(&html).contains("aria-current"), "{path}");
         }
     }
