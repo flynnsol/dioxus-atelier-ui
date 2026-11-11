@@ -4,7 +4,7 @@ mod home;
 mod hover;
 mod motion;
 mod not_found;
-mod widgets;
+pub mod widgets;
 
 pub use elements::Elements;
 pub use foundations::Foundations;

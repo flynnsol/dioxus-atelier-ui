@@ -27,6 +27,7 @@ pub fn render_at(path: &str) -> String {
 mod tests {
     use super::*;
     use crate::pages::foundations::COLOR_TOKENS;
+    use crate::registry::{Category, Entry};
 
     fn count(html: &str, needle: &str) -> usize {
         html.matches(needle).count()
@@ -189,8 +190,8 @@ mod tests {
     }
 
     #[test]
-    fn widgets_page_shows_accordions_with_one_open() {
-        let html = render_at("/widgets");
+    fn the_accordion_page_shows_accordions_with_one_open() {
+        let html = render_at("/widgets/accordion");
         assert_eq!(count(&html, "<h1"), 1);
         // Only the page content: the nav's menu button also says aria-expanded.
         let html = html.split("<main").nth(1).expect("main");
@@ -201,24 +202,24 @@ mod tests {
     }
 
     #[test]
-    fn widgets_page_shows_a_tab_set() {
-        let html = render_at("/widgets");
+    fn the_tabs_page_shows_a_tab_set() {
+        let html = render_at("/widgets/tabs");
         assert_eq!(count(&html, r#"role="tablist""#), 1);
         assert_eq!(count(&html, r#"role="tab""#), 3);
         assert_eq!(count(&html, r#"role="tabpanel""#), 3);
     }
 
     #[test]
-    fn widgets_page_has_a_modal_with_an_opener() {
-        let html = render_at("/widgets");
+    fn the_modal_page_has_a_modal_with_an_opener() {
+        let html = render_at("/widgets/modal");
         assert_eq!(count(&html, "<dialog"), 1);
         assert!(html.contains("Open modal"));
         assert!(!html.contains("<dialog open"), "closed on first render");
     }
 
     #[test]
-    fn widgets_page_has_a_carousel_of_five_slides() {
-        let html = render_at("/widgets");
+    fn the_carousel_page_has_a_carousel_of_five_slides() {
+        let html = render_at("/widgets/carousel");
         assert_eq!(count(&html, r#"aria-roledescription="carousel""#), 1);
         assert_eq!(count(&html, r#"aria-roledescription="slide""#), 5);
         assert!(html.contains("Slide 1 of 5"));
@@ -357,7 +358,7 @@ mod tests {
 
     #[test]
     fn code_examples_are_keyboard_scrollable_regions_on_every_demo_page() {
-        for (path, at_least) in [("/foundations", 3), ("/motion", 5), ("/hover", 11), ("/widgets", 4), ("/elements", 13)] {
+        for (path, at_least) in [("/foundations", 3), ("/motion", 5), ("/hover", 11), ("/widgets/modal", 1), ("/elements", 13)] {
             let html = render_at(path);
             let found = count(&html, r#"<pre class="code" tabindex="0" aria-label="Code example">"#);
             assert!(found >= at_least, "{path} has {found} code examples, expected at least {at_least}");
@@ -408,6 +409,38 @@ mod tests {
         let html = render_at("/motion");
         // Count-up, reveal and one for each of the three pointer effects.
         assert!(code_blocks(&html) >= 5, "{} code examples", code_blocks(&html));
+    }
+
+    fn entries_of(category: Category) -> impl Iterator<Item = &'static Entry> {
+        crate::registry::all().iter().filter(move |e| e.category == category)
+    }
+
+    #[test]
+    fn every_widget_has_its_own_page_with_a_demo_and_its_code() {
+        for entry in entries_of(Category::Widgets) {
+            let html = render_at(&entry.route().to_string());
+            assert_eq!(count(&html, "<h1"), 1, "{}", entry.name);
+            assert!(html.contains(&format!(">{}</h1>", entry.name)), "{}: {html}", entry.name);
+            let demo = html.split(r#"class="component-page-demo""#).nth(1).unwrap_or_else(|| panic!("{} has no demo", entry.name));
+            let code = demo.split(r#"class="component-page-code""#).nth(1).unwrap_or_else(|| panic!("{} has no code", entry.name));
+            assert!(code.contains(&format!("{} {{", entry.name)), "{}: the code does not use it: {code}", entry.name);
+        }
+    }
+
+    #[test]
+    fn the_old_widgets_url_is_an_index_that_links_every_widget() {
+        let html = render_at("/widgets");
+        assert_eq!(count(&html, "<h1"), 1, "{html}");
+        assert!(!html.contains("component-page-demo") && !html.contains("<dialog"), "an index, not a long demo page: {html}");
+        for entry in entries_of(Category::Widgets) {
+            assert!(html.contains(&format!(r#"href="{}""#, entry.route())) && html.contains(entry.summary), "{} not linked: {html}", entry.name);
+        }
+    }
+
+    #[test]
+    fn components_without_their_own_demo_yet_link_to_their_long_page() {
+        let html = render_at("/elements/button");
+        assert!(html.contains(">Button</h1>") && html.contains(r#"href="/elements""#), "{html}");
     }
 
     #[test]
