@@ -15,6 +15,9 @@
   --color-accent-text: #087a5c;   /* accent used as text: 4.5:1 or more on --color-bg */
   --color-accent-contrast: #02130e;
   --color-danger: #b42318;   /* errors: 4.5:1 or more on --color-bg */
+  --color-success: #166534;  /* status text: 4.5:1 or more on every palette's page, surface and 12% tint */
+  --color-warning: #92400e;
+  --color-info: #1d4ed8;
 }
 :root[data-theme="dark"] {
   --color-bg: #06130f;
@@ -28,6 +31,9 @@
   --color-accent-text: #2fe0b0;
   --color-accent-contrast: #02130e;
   --color-danger: #ff8a80;
+  --color-success: #4ade80;
+  --color-warning: #fbbf24;
+  --color-info: #60a5fa;
 }
 
 /* ---------- Type, space, shape, motion ---------- */

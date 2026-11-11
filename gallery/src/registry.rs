@@ -98,6 +98,8 @@ pub fn all() -> &'static [Entry] {
         e("Table", Elements, "table", "A data table with a caption, a sticky header and selected or disabled rows."),
         e("Tooltip", Elements, "tooltip", "A short hint on hover or focus, after a delay, that Escape dismisses."),
         e("CodeBlock", Elements, "code-block", "A block of code with a language label and a copy button that confirms the copy."),
+        e("Message", Elements, "message", "One turn of a conversation, for the person or the reply, with an author, a time and an actions slot."),
+        e("Bubble", Elements, "bubble", "The rounded box that holds the text of one turn, in the accent for the person or on the surface for the reply."),
         e("AspectRatio", Elements, "aspect-ratio", "Keeps its children at a fixed shape as the width changes."),
         e("Kbd", Elements, "kbd", "A keyboard key or shortcut."),
         e("Field", Elements, "field", "A labelled form control with a hint and an error message."),

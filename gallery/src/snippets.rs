@@ -36,7 +36,10 @@ Badge { tone: BadgeTone::Accent, "New" }
 Badge { fill: BadgeFill::Soft, "Archived" }
 Badge { tone: BadgeTone::Accent, fill: BadgeFill::Soft, "Beta" }
 Badge { fill: BadgeFill::Solid, "Live" }
-Badge { tone: BadgeTone::Accent, fill: BadgeFill::Solid, "Featured" }"#;
+Badge { tone: BadgeTone::Accent, fill: BadgeFill::Solid, "Featured" }
+Badge { tone: BadgeTone::Success, "Paid" }              // also Warning, Danger and Info, in every fill
+Badge { tone: BadgeTone::Danger, fill: BadgeFill::Solid, "Failed" }
+Badge { size: BadgeSize::Small, "Small" }               // Medium is the default; also Large"#;
 
 pub const SPINNER: &str = r#"Spinner {}                                // announces "Loading"
 Spinner { label: "Saving your changes" }"#;
@@ -183,6 +186,28 @@ pub const CODE_BLOCK: &str = r#"CodeBlock { language: "Rust", code: "let total =
 CodeBlock { language: "Shell", label: "Install command", code: "cargo add atelier-ui" }
 // The copy button reads Copied for two seconds and a live region announces it."#;
 
+pub const MESSAGE: &str = r#"Message { time: "09:41", "Can you summarise this thread?" }   // MessageRole::User is the default; read as "You"
+Message {
+    role: MessageRole::Assistant,
+    author: "Atelier",   // names the article; without it the role is the name
+    avatar: "",          // a picture src, or "" for initials; hidden from screen readers
+    time: "09:41", datetime: "2026-11-11T09:41",
+    actions: rsx! { Button { "Copy" } Button { "Retry" } },   // a group named "Message actions"; 44px each
+    "Three people agreed to ship on Friday."
+}
+Bubble { role: MessageRole::Assistant, "Just the bubble, without the article." }"#;
+pub const TYPOGRAPHY: &str = r#"h1 { class: "h1", "Display heading" }   // also .h2, .h3 and .h4, on any element
+p { class: "lead", "An opening paragraph, larger and quieter." }
+p { class: "muted", "A caption or supporting line." }
+// .prose styles the plain tags inside it: h1-h4, p, ul, ol, blockquote, code, pre, a and hr
+article { class: "prose",
+    h2 { "Release notes" }
+    p { "Run " code { "cargo add atelier-ui" } " and read the " a { href: "/docs", "guide" } "." }
+    ul { li { "Typography classes" } li { "A prose wrapper" } }
+    blockquote { p { "Type is the voice of the page." } }
+    hr {}
+}"#;
+
 pub const CARD: &str = r#"Card { h3 { "Plain" } p { "A surface with a border." } }
 Card { highlight: true, h3 { "Highlighted" } }   // one per page
 Card { class: "glow", h3 { "With a hover effect" } }"#;
@@ -259,6 +284,8 @@ NativeSelect {
 pub const HERO: &str = r#"Hero {
     variant: HeroVariant::Split,         // the default, HeroVariant::Centered, ignores `media`
     level: 2,                            // the headline is the page's h1; use 2 for a second hero
+    // Plain (the default glow), Gradient, Mesh, or Image("/hero.jpg".into()) under a readable scrim
+    background: HeroBackground::Mesh,
     tag: "Split hero",
     title: "Text on one side, the product on the other",
     lede: "The media can be a screenshot, a device or any block.",
@@ -469,5 +496,7 @@ pub fn all() -> Vec<&'static str> {
     all.push(TABLE);
     all.push(TOOLTIP);
     all.push(CODE_BLOCK);
+    all.push(MESSAGE);
+    all.push(TYPOGRAPHY);
     all
 }

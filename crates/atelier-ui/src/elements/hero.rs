@@ -10,28 +10,79 @@ pub enum HeroVariant {
     Split,
 }
 
+/// What sits behind a hero. Every option is drawn from the palette tokens, so the text stays readable
+/// in every palette and in dark mode.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum HeroBackground {
+    /// The soft accent glow behind the headline (the current look).
+    #[default]
+    Plain,
+    /// A linear wash from a hint of the accent into the page background.
+    Gradient,
+    /// A photo, covered by a scrim in the page background colour so the text keeps its contrast.
+    /// The URL is percent-encoded where needed so it cannot break out of the CSS `url()`.
+    Image(String),
+    /// Layered radial gradients in the accent and surface tokens.
+    Mesh,
+}
+
+impl HeroBackground {
+    fn class(&self) -> &'static str {
+        match self {
+            HeroBackground::Plain => "",
+            HeroBackground::Gradient => " hero--bg-gradient",
+            HeroBackground::Image(_) => " hero--bg-image",
+            HeroBackground::Mesh => " hero--bg-mesh",
+        }
+    }
+}
+
+/// Wraps a URL in a quoted CSS `url()`, percent-encoding every character that could end the string,
+/// the function or the declaration (quotes, brackets, backslashes, semicolons, whitespace, controls).
+pub(crate) fn css_url(url: &str) -> String {
+    let mut out = String::from("url(\"");
+    for c in url.chars() {
+        if c.is_ascii_alphanumeric() || "-._~:/?#[]@!$&*+,=%".contains(c) || (!c.is_ascii() && !c.is_control() && !c.is_whitespace()) {
+            out.push(c);
+        } else {
+            let mut buf = [0u8; 4];
+            for b in c.encode_utf8(&mut buf).bytes() {
+                out.push_str(&format!("%{b:02X}"));
+            }
+        }
+    }
+    out.push_str("\")");
+    out
+}
+
 /// The first section of a page: a tag, a headline, a supporting line and the actions.
 ///
 /// The headline is the page's `h1`. Pass `level: 2` when a hero sits inside a page that already has one
 /// (a demo, a second landing section). Empty `tag` and `lede` are left out. `media` is shown in the
-/// split variant only.
+/// split variant only. `background` picks what sits behind it (see [`HeroBackground`]).
 #[component]
 pub fn Hero(
     title: String,
     #[props(default)] variant: HeroVariant,
+    #[props(default)] background: HeroBackground,
     #[props(default)] tag: String,
     #[props(default)] lede: String,
     #[props(default = 1)] level: u8,
     #[props(default = rsx! {})] actions: Element,
     #[props(default = rsx! {})] media: Element,
 ) -> Element {
-    let class = match variant {
-        HeroVariant::Centered => "hero hero--centered container",
-        HeroVariant::Split => "hero hero--split container",
+    let layout = match variant {
+        HeroVariant::Centered => "hero--centered",
+        HeroVariant::Split => "hero--split",
+    };
+    let class = format!("hero {layout}{} container", background.class());
+    let style = match &background {
+        HeroBackground::Image(url) if !url.is_empty() => Some(format!("--hero-image:{}", css_url(url))),
+        _ => None,
     };
     let split = variant == HeroVariant::Split;
     rsx! {
-        section { class,
+        section { class, style,
             div { class: "hero-copy",
                 if !tag.is_empty() {
                     span { class: "pill", "{tag}" }
@@ -107,5 +158,61 @@ mod tests {
             rsx! { Hero { title: "Centred", media: rsx! { img { id: "shot", alt: "" } } } }
         }
         assert!(!render(app).contains("hero-media"));
+    }
+
+    #[test]
+    fn the_plain_background_keeps_the_current_look() {
+        fn app() -> Element {
+            rsx! { Hero { title: "Plain", background: HeroBackground::Plain } }
+        }
+        let html = render(app);
+        assert!(html.contains(r#"class="hero hero--centered container""#), "{html}");
+        assert!(!html.contains("hero--bg-") && !html.contains("style="), "{html}");
+    }
+
+    #[test]
+    fn gradient_and_mesh_backgrounds_add_a_class_only() {
+        fn gradient() -> Element {
+            rsx! { Hero { title: "G", background: HeroBackground::Gradient } }
+        }
+        fn mesh() -> Element {
+            rsx! { Hero { title: "M", variant: HeroVariant::Split, background: HeroBackground::Mesh } }
+        }
+        let g = render(gradient);
+        assert!(g.contains(r#"class="hero hero--centered hero--bg-gradient container""#), "{g}");
+        let m = render(mesh);
+        assert!(m.contains(r#"class="hero hero--split hero--bg-mesh container""#), "{m}");
+        assert!(!g.contains("style=") && !m.contains("style="), "{g}{m}");
+    }
+
+    #[test]
+    fn an_image_background_sets_the_url_as_a_custom_property() {
+        fn app() -> Element {
+            rsx! { Hero { title: "I", background: HeroBackground::Image("/img/hero.jpg".into()) } }
+        }
+        let html = render(app);
+        assert!(html.contains("hero--bg-image"), "{html}");
+        assert!(html.contains(r#"style="--hero-image:url(&#34;/img/hero.jpg&#34;)""#), "{html}");
+    }
+
+    #[test]
+    fn an_image_url_cannot_break_out_of_the_css_url() {
+        let out = css_url(r#"x.png"); background: red; --a: url("y"#);
+        assert!(out.starts_with("url(\"") && out.ends_with("\")"), "{out}");
+        let inner = &out[5..out.len() - 2];
+        for bad in ['"', '\'', '(', ')', '\\', ';', ' ', '\n', '<', '>', '{', '}'] {
+            assert!(!inner.contains(bad), "{bad:?} in {out}");
+        }
+        assert_eq!(css_url("a\\b\nc"), r#"url("a%5Cb%0Ac")"#);
+        assert_eq!(css_url("https://x.dev/a.png?w=1&h=2#f"), r#"url("https://x.dev/a.png?w=1&h=2#f")"#);
+    }
+
+    #[test]
+    fn an_empty_image_url_falls_back_to_the_scrim_without_a_url() {
+        fn app() -> Element {
+            rsx! { Hero { title: "E", background: HeroBackground::Image(String::new()) } }
+        }
+        let html = render(app);
+        assert!(html.contains("hero--bg-image") && !html.contains("url("), "{html}");
     }
 }

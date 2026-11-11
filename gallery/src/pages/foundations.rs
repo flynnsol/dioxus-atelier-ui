@@ -3,7 +3,7 @@ use crate::snippets;
 use dioxus::prelude::*;
 
 /// Colour roles, in the order shown. Each must exist in `atelier-tokens.css` (tested).
-pub const COLOR_TOKENS: [&str; 11] = [
+pub const COLOR_TOKENS: [&str; 14] = [
     "--color-bg",
     "--color-surface",
     "--color-surface-alt",
@@ -15,6 +15,9 @@ pub const COLOR_TOKENS: [&str; 11] = [
     "--color-accent-text",
     "--color-accent-contrast",
     "--color-danger",
+    "--color-success",
+    "--color-warning",
+    "--color-info",
 ];
 
 /// The design tokens, shown live: they follow the theme toggle.

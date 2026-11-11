@@ -35,14 +35,15 @@ mod table;
 mod otp_input;
 mod tooltip;
 mod code_block;
+mod message;
 
-pub use badge::{Badge, BadgeFill, BadgeTone};
+pub use badge::{Badge, BadgeFill, BadgeSize, BadgeTone};
 pub use button::{Button, ButtonSize, ButtonVariant};
 pub use card::Card;
 pub use checkbox::Checkbox;
 pub use field::{Field, FieldControl};
 pub use footer::Footer;
-pub use hero::{Hero, HeroVariant};
+pub use hero::{Hero, HeroBackground, HeroVariant};
 pub use input::{Input, InputType};
 pub use nav::Nav;
 pub use section::{Section, SectionTone};
@@ -71,6 +72,7 @@ pub use table::{Table, TableAlign, TableColumn, TableRow, TableRowState};
 pub use otp_input::{otp_backspace, otp_move, otp_type, OtpInput};
 pub use tooltip::{Tooltip, TooltipPlacement};
 pub use code_block::CodeBlock;
+pub use message::{Bubble, Message, MessageRole};
 
 #[cfg(test)]
 pub(crate) fn render(app: fn() -> dioxus::prelude::Element) -> String {

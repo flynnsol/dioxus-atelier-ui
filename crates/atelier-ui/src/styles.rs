@@ -574,6 +574,54 @@ mod tests {
         assert!(declarations(COMPONENTS_SRC, ".nav::before").contains("backdrop-filter: blur(12px)"), "the blur is on ::before");
     }
 
+    /// The Typography block of the component styles, between its opening and closing comments.
+    fn typography() -> &'static str {
+        let start = COMPONENTS_SRC.find("/* ---------- Typography").expect("Typography section missing");
+        let end = start + COMPONENTS_SRC[start..].find("/* end Typography */").expect("end of Typography missing");
+        &COMPONENTS_SRC[start..end]
+    }
+
+    #[test]
+    fn typography_offers_heading_lead_and_muted_classes_drawn_from_the_type_tokens() {
+        let css = typography();
+        assert!(declarations(css, ".h1").contains("font-size: var(--text-display)"));
+        assert!(declarations(css, ".h2").contains("font-size: var(--text-h2)"));
+        for selector in [".h3", ".h4", ".lead"] {
+            assert!(declarations(css, selector).contains("font-size:"), "{selector} sets a size");
+        }
+        assert!(css.contains("font-family: var(--font-display)"), "headings use the display face");
+        assert!(declarations(css, ".lead").contains("color: var(--color-text-muted)"));
+        assert!(declarations(css, ".muted").contains("color: var(--color-text-muted)"));
+    }
+
+    #[test]
+    fn prose_styles_headings_paragraphs_lists_quotes_code_links_and_rules() {
+        let css = typography();
+        assert!(declarations(css, ".prose").contains("max-width:"), "a readable measure");
+        for selector in ["h1", "h2", "h3", "h4", "ul", "ol", "li", "blockquote", "code", "pre", "a", "hr"] {
+            assert!(css.contains(&format!(".prose {selector}")), ".prose {selector} is styled");
+        }
+        // Links read as links: the accent that passes 4.5:1 as text, and an underline (colour alone is not enough).
+        let link = declarations(css, ".prose a");
+        assert!(link.contains("color: var(--color-accent-text)") && link.contains("text-decoration: underline"), "{link}");
+        let code = declarations(css, ".prose :not(pre) > code");
+        assert!(code.contains("background: var(--color-surface-alt)") && code.contains("border-radius:"), "{code}");
+        assert!(declarations(css, ".prose blockquote").contains("border-inline-start:"));
+        assert!(declarations(css, ".prose hr").contains("var(--color-border)"));
+    }
+
+    #[test]
+    fn typography_uses_only_tokens_never_moves_and_keeps_its_braces_balanced() {
+        let css = typography();
+        assert!(!css.contains('#'), "no raw hex colours in Typography");
+        // Static, so there is nothing for reduced motion to switch off.
+        assert!(!css.contains("transition") && !css.contains("animation"), "Typography does not animate");
+        assert_eq!(css.matches('{').count(), css.matches('}').count(), "Typography braces");
+        assert_eq!(COMPONENTS_SRC.matches('{').count(), COMPONENTS_SRC.matches('}').count(), "atelier-ui.css braces");
+        // On the accent fill the muted and accent-text colours are too faint.
+        assert!(css.contains(".section--accent"), "Typography follows the accent section");
+    }
+
     #[test]
     fn footer_links_keep_their_own_height_so_an_underline_sits_under_the_words() {
         // As flex items they stretched to the height of the brand beside them, and a .link-draw underline (drawn at the

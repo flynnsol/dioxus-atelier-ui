@@ -16,6 +16,19 @@ const VARIANTS: [(ButtonVariant, &str); 3] = [
     (ButtonVariant::Secondary, "Secondary"),
     (ButtonVariant::Ghost, "Ghost"),
 ];
+/// The hero background picker. The image is an inline SVG pattern, so the demo needs no asset; its
+/// quotes and brackets are percent-encoded by the hero before they reach the CSS.
+fn hero_backgrounds() -> [(HeroBackground, &'static str); 4] {
+    [
+        (HeroBackground::Plain, "Plain"),
+        (HeroBackground::Gradient, "Gradient"),
+        (HeroBackground::Mesh, "Mesh"),
+        (
+            HeroBackground::Image("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='32' height='32'><circle cx='16' cy='16' r='5' fill-opacity='.4'/></svg>".into()),
+            "Image",
+        ),
+    ]
+}
 const SIZES: [(ButtonSize, &str); 3] = [(ButtonSize::Small, "Small"), (ButtonSize::Medium, "Medium"), (ButtonSize::Large, "Large")];
 
 /// Good enough for a demo: something before an @, and a dot after it.
@@ -30,6 +43,7 @@ fn looks_like_an_email(s: &str) -> bool {
 #[component]
 pub fn Elements() -> Element {
     let mut clicks = use_signal(|| 0u32);
+    let mut hero_bg = use_signal(|| HeroBackground::Mesh);
     let mut updates = use_signal(|| false);
     let mut email = use_signal(String::new);
     let mut nickname = use_signal(String::new);
@@ -86,6 +100,17 @@ pub fn Elements() -> Element {
                 Badge { tone: BadgeTone::Accent, fill: BadgeFill::Soft, "Beta" }
                 Badge { fill: BadgeFill::Solid, "Live" }
                 Badge { tone: BadgeTone::Accent, fill: BadgeFill::Solid, "Featured" }
+            }
+            div { class: "element-row",
+                Badge { tone: BadgeTone::Success, "Paid" }
+                Badge { tone: BadgeTone::Warning, fill: BadgeFill::Soft, "Pending" }
+                Badge { tone: BadgeTone::Danger, fill: BadgeFill::Solid, "Failed" }
+                Badge { tone: BadgeTone::Info, fill: BadgeFill::Soft, "Beta" }
+            }
+            div { class: "element-row",
+                Badge { size: BadgeSize::Small, "Small" }
+                Badge { "Medium" }
+                Badge { size: BadgeSize::Large, tone: BadgeTone::Accent, "Large" }
             }
             Code { snippet: snippets::BADGE }
         }
@@ -318,10 +343,21 @@ pub fn Elements() -> Element {
         }
         section { class: "container section-tight",
             h2 { class: "section-title", "Hero" }
-            p { class: "muted", "The split hero stacks on a phone and sits side by side from tablet up. This one is an h2 because the page already has an h1." }
+            p { class: "muted", "The split hero stacks on a phone and sits side by side from tablet up. This one is an h2 because the page already has an h1. Pick a background: each is drawn from the palette tokens, and the image sits under a scrim, so the text stays readable in every palette." }
+            div { class: "element-row", role: "group", aria_label: "Hero background",
+                for (bg, label) in hero_backgrounds() {
+                    Button {
+                        size: ButtonSize::Small,
+                        variant: if hero_bg() == bg { ButtonVariant::Primary } else { ButtonVariant::Secondary },
+                        onclick: move |_| hero_bg.set(bg.clone()),
+                        "{label}"
+                    }
+                }
+            }
         }
         Hero {
             variant: HeroVariant::Split,
+            background: hero_bg(),
             level: 2,
             tag: "Split hero",
             title: "Text on one side, the product on the other",
@@ -578,6 +614,51 @@ pub fn Elements() -> Element {
             }
             Code { snippet: snippets::CODE_BLOCK }
         }
+        section { class: "container section-tight",
+            h2 { class: "section-title", "Message" }
+            p { class: "muted", "One turn of a conversation. Your turns sit at the end in the accent colour, replies at the start on the surface; each is an article named by its author, and its actions are a named group of 44px buttons." }
+            div { style: "display: grid; gap: var(--space-4); max-width: 40rem;",
+                Message { time: "09:41", "Can you summarise this thread?" }
+                Message { role: MessageRole::Assistant, author: "Atelier", avatar: "", time: "09:41",
+                    actions: rsx! {
+                        Button { variant: ButtonVariant::Ghost, size: ButtonSize::Small, "Copy" }
+                        Button { variant: ButtonVariant::Ghost, size: ButtonSize::Small, "Retry" }
+                    },
+                    "Three people agreed to ship on Friday; one asked for more tests first."
+                }
+                Bubble { role: MessageRole::Assistant, "A bubble on its own, without the article around it." }
+            }
+            Code { snippet: snippets::MESSAGE }
+        }
+        section { class: "container section-tight",
+            h2 { class: "section-title", "Typography" }
+            p { class: "muted", "Heading, lead and muted classes for any element, and a prose wrapper that styles the plain tags of long-form text: headings, lists, quotes, inline code, links and rules." }
+            div { class: "card", style: "display: grid; gap: var(--space-3); margin-bottom: var(--space-6);",
+                p { class: "h3", "Heading three, as a class" }
+                p { class: "lead", "A lead paragraph opens a page: larger, with a quieter colour." }
+                p { class: "muted", "Muted text for captions and supporting lines." }
+            }
+            article { class: "prose",
+                h2 { "Release notes" }
+                p {
+                    "Add the crate with " code { "cargo add atelier-ui" } ", then read the "
+                    a { href: "https://dioxuslabs.com", "Dioxus guide" } " for the basics."
+                }
+                h3 { "What is new" }
+                ul {
+                    li { "Typography classes from the type tokens" }
+                    li { "A prose wrapper for long-form text" }
+                }
+                ol {
+                    li { "Wrap the text in an element with the prose class" }
+                    li { "Write plain tags inside it" }
+                }
+                blockquote { p { "Type is the voice of the page." } }
+                hr {}
+                p { "Everything above follows the theme and the palette." }
+            }
+            Code { snippet: snippets::TYPOGRAPHY }
+        }
     }
 }
 
@@ -585,6 +666,32 @@ pub fn Elements() -> Element {
 mod tests {
     use crate::snippets;
     use crate::testing::render_at;
+
+    #[test]
+    fn the_elements_page_demonstrates_messages_that_match_their_example() {
+        let html = render_at("/elements");
+        assert!(html.contains(r#"<article class="message message--user" aria-label="You">"#), "{html}");
+        assert!(html.contains(r#"<article class="message message--assistant" aria-label="Atelier">"#), "{html}");
+        assert!(html.contains(r#"class="message-actions" role="group" aria-label="Message actions""#), "{html}");
+        for text in ["Message {", "Bubble {", "MessageRole::Assistant", "actions: rsx!", "avatar"] {
+            assert!(snippets::MESSAGE.contains(text), "the example leaves out {text:?}");
+        }
+    }
+
+    #[test]
+    fn the_elements_page_demonstrates_typography_classes_that_match_its_example() {
+        let html = render_at("/elements");
+        for class in [r#"class="prose""#, r#"class="h3""#, r#"class="lead""#] {
+            assert!(html.contains(class), "the page leaves out {class}");
+        }
+        for tag in ["<blockquote>", "<ul>", "<ol>", "<code>", "<hr", "<a "] {
+            assert!(html.contains(tag), "the prose demo leaves out {tag}");
+        }
+        for text in ["class: \"prose\"", "class: \"h1\"", "class: \"lead\"", "class: \"muted\"", "blockquote", "code"] {
+            assert!(snippets::TYPOGRAPHY.contains(text), "the example leaves out {text:?}");
+        }
+        assert!(snippets::all().contains(&snippets::TYPOGRAPHY));
+    }
 
     #[test]
     fn the_elements_page_demonstrates_a_table_with_row_states_that_matches_its_example() {
