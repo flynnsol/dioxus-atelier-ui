@@ -1,7 +1,5 @@
 use dioxus::prelude::*;
 
-/// A loading placeholder. It is hidden from assistive tech, so pair it with something that announces the
-/// wait (a `Spinner`, or `aria-busy` on the region being loaded).
 /// The outline a [`Skeleton`] stands in for.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum SkeletonShape {
@@ -24,6 +22,9 @@ impl SkeletonShape {
     }
 }
 
+/// A loading placeholder. It is hidden from assistive tech, so pair it with something that announces the
+/// wait (a `Spinner`, or `aria-busy` on the region being loaded).
+///
 /// `width` and `height` take any CSS length (`"60%"`, `"3rem"`); unset, the shape's defaults apply. The shimmer
 /// holds still for prefers-reduced-motion.
 #[component]
