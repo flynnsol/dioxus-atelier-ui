@@ -1,6 +1,8 @@
 //! The layout every component page shares, so a new component needs only its data.
 
 use crate::code::Code;
+use crate::registry::Entry;
+use crate::routes::Route;
 use atelier_ui::prelude::*;
 use dioxus::prelude::*;
 
@@ -14,7 +16,20 @@ pub struct PropDoc {
     pub description: &'static str,
 }
 
-/// A component's page: title and summary, live demo, code example, props table and accessibility notes.
+/// A link to a neighbouring component's page, for the previous and next pager.
+#[derive(Clone, PartialEq, Debug)]
+pub struct PageLink {
+    pub title: &'static str,
+    pub to: Route,
+}
+
+impl PageLink {
+    pub fn of(entry: &'static Entry) -> Self {
+        Self { title: entry.name, to: entry.route() }
+    }
+}
+
+/// A component's page: title and summary, live demo, code example, props table, accessibility notes, then previous and next links.
 #[component]
 pub fn ComponentPage(
     #[props(into)] title: String,
@@ -23,6 +38,8 @@ pub fn ComponentPage(
     #[props(default)] code: Option<&'static str>,
     #[props(default)] props: Vec<PropDoc>,
     #[props(default)] notes: Vec<&'static str>,
+    #[props(default)] prev: Option<PageLink>,
+    #[props(default)] next: Option<PageLink>,
 ) -> Element {
     let columns = ["Name", "Type", "Default", "Description"].map(TableColumn::new).to_vec();
     let rows: Vec<TableRow> = props.iter().map(|p| TableRow::new(p.name, [p.name, p.ty, p.default, p.description])).collect();
@@ -53,6 +70,23 @@ pub fn ComponentPage(
                     ul {
                         for (i, note) in notes.iter().enumerate() {
                             li { key: "{i}", "{note}" }
+                        }
+                    }
+                }
+            }
+            if prev.is_some() || next.is_some() {
+                // The previous and next pager: links to the neighbouring entries in registry order.
+                nav { class: "page-turn", aria_label: "Previous and next components",
+                    if let Some(link) = prev {
+                        Link { class: "page-turn-link page-turn-link--prev", rel: "prev", to: link.to,
+                            span { class: "page-turn-dir", span { aria_hidden: "true", "← " } "Previous" }
+                            span { class: "page-turn-title", "{link.title}" }
+                        }
+                    }
+                    if let Some(link) = next {
+                        Link { class: "page-turn-link page-turn-link--next", rel: "next", to: link.to,
+                            span { class: "page-turn-dir", "Next" span { aria_hidden: "true", " →" } }
+                            span { class: "page-turn-title", "{link.title}" }
                         }
                     }
                 }
@@ -165,6 +199,56 @@ mod tests {
         vdom.render_immediate(&mut dioxus::dioxus_core::NoOpMutations);
         let html = dioxus_ssr::render(&vdom);
         assert_eq!(html.matches("<li>Same.</li>").count(), 3, "{html}");
+    }
+
+    /// Each anchor in the previous and next nav of the page at `path`, one string per `<a …>…</a>`, in any attribute order.
+    fn page_turn_links(path: &str) -> Vec<String> {
+        let html = crate::testing::render_at(path);
+        let nav = html.split("<nav ").find(|n| n.contains(r#"aria-label="Previous and next components""#)).unwrap_or_else(|| panic!("{path} has no previous and next nav: {html}"));
+        let nav = nav.split("</nav>").next().unwrap();
+        nav.split("<a ").skip(1).map(|a| a.split("</a>").next().unwrap().to_string()).collect()
+    }
+
+    /// The one anchor with `rel`, which must link to `to` and show `text` and the neighbour's name.
+    fn assert_link(links: &[String], rel: &str, to: &crate::registry::Entry, text: &str) {
+        let found: Vec<&String> = links.iter().filter(|a| a.contains(&format!(r#"rel="{rel}""#))).collect();
+        assert_eq!(found.len(), 1, "one {rel} link: {links:?}");
+        let a = found[0];
+        assert!(a.contains(&format!(r#"href="{}""#, to.route())), "{rel} should go to {}: {a}", to.route());
+        assert!(a.contains(text) && a.contains(&format!(">{}</span>", to.name)), "{rel} should read {text} {}: {a}", to.name);
+    }
+
+    #[test]
+    fn every_page_links_its_true_neighbours_in_registry_order_and_none_past_the_ends() {
+        let all = crate::registry::all();
+        for (i, entry) in all.iter().enumerate() {
+            let links = page_turn_links(&entry.route().to_string());
+            assert_eq!(links.len(), 1 + usize::from(i > 0 && i + 1 < all.len()), "{}: {links:?}", entry.name);
+            match i.checked_sub(1) {
+                Some(p) => assert_link(&links, "prev", &all[p], "Previous"),
+                None => assert!(!links.iter().any(|a| a.contains(r#"rel="prev""#)), "the first page has no previous: {links:?}"),
+            }
+            match all.get(i + 1) {
+                Some(n) => assert_link(&links, "next", n, "Next"),
+                None => assert!(!links.iter().any(|a| a.contains(r#"rel="next""#)), "the last page has no next: {links:?}"),
+            }
+        }
+    }
+
+    #[test]
+    fn the_pager_links_show_a_keyboard_ring_and_hold_still_for_reduced_motion() {
+        let css: String = include_str!("../assets/gallery.css").split_whitespace().collect::<Vec<_>>().join(" ");
+        assert!(css.contains(".page-turn-link:focus-visible { outline:"), "no focus ring");
+        let reduced = css.split("@media (prefers-reduced-motion: reduce) {").skip(1).any(|b| b.split(" } }").next().unwrap().contains(".page-turn-link { transition: none;"));
+        assert!(reduced, "no reduced-motion rule for .page-turn-link");
+    }
+
+    #[test]
+    fn a_page_without_neighbours_has_no_previous_and_next_nav() {
+        fn app() -> Element {
+            rsx! { ComponentPage { title: "T" } }
+        }
+        assert!(!render(app).contains("<nav"));
     }
 
     #[test]
