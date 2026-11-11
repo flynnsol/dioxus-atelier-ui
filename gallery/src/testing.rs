@@ -198,7 +198,7 @@ mod tests {
         assert_eq!(count(html, r#"role="region""#), 3, "three accordion panels");
         assert_eq!(count(html, r#"aria-expanded="true""#), 1, "one starts open");
         assert_eq!(count(html, r#"aria-expanded="false""#), 2);
-        assert_eq!(count(html, "accordion-group"), 1, "the demo is one exclusive group");
+        assert_eq!(count(html, r#"class="accordion-group""#), 1, "the demo is one exclusive group");
     }
 
     #[test]

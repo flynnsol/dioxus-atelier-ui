@@ -50,7 +50,8 @@ fn ComponentPage(category: String, slug: String) -> Element {
             }
         }, crate::snippets::snippet(entry.slug)),
     };
-    rsx! { Template { title: entry.name, summary: entry.summary, demo, code } }
+    let (prev, next) = crate::component_page::neighbours(entry);
+    rsx! { Template { title: entry.name, summary: entry.summary, demo, code, prev, next } }
 }
 
 /// A category's components, each linked to its own page. Served at the category's old long-page URL.
