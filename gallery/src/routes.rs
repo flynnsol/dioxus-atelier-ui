@@ -21,6 +21,8 @@ pub enum Route {
         Widgets {},
         #[route("/elements")]
         Elements {},
+        #[route("/components")]
+        Components {},
         #[route("/:category/:slug")]
         ComponentPage { category: String, slug: String },
         #[route("/:..segments")]
@@ -29,7 +31,14 @@ pub enum Route {
 
 /// Primary navigation: label and destination.
 pub fn nav() -> Vec<(&'static str, Route)> {
-    vec![("Foundations", Route::Foundations {}), ("Motion", Route::Motion {}), ("Hover", Route::HoverPage {}), ("Widgets", Route::Widgets {}), ("Elements", Route::Elements {})]
+    vec![("Components", Route::Components {}), ("Foundations", Route::Foundations {}), ("Motion", Route::Motion {}), ("Hover", Route::HoverPage {}), ("Widgets", Route::Widgets {}), ("Elements", Route::Elements {})]
+}
+
+/// The components section's front door: the first registry entry's page, beside the sidebar.
+#[component]
+fn Components() -> Element {
+    let first = &registry::all()[0];
+    rsx! { ComponentPage { category: first.category.slug().to_string(), slug: first.slug.to_string() } }
 }
 
 /// A component's own page, from the registry, with its live demo and code. Unknown paths show the not-found page.

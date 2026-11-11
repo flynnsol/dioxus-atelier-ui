@@ -116,7 +116,8 @@ main:focus { outline: none; }
 
 /* ---------- Sidebar (DAU-131) ---------- */
 /* Phone first: a "Components" button opens the grouped list below the header. From 64rem the list is a
-   sticky column beside the page and the button goes away. Colours come from the tokens only. */
+   sticky column beside the page and the button goes away. Colours come from the tokens only.
+   Only the components section has a sidebar (.shell-body--sidebar); elsewhere the page takes the full width. */
 .shell-body { display: block; --sidebar-top: 64px; /* the sticky header's height */ }
 .shell-body > main { min-width: 0; }
 .sidebar { padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--color-border); }
@@ -141,7 +142,7 @@ main:focus { outline: none; }
 .sidebar-link:focus-visible { outline: 2px solid var(--color-accent-text); outline-offset: 2px; }
 .sidebar-link[aria-current="page"] { background: var(--color-surface-alt); color: var(--color-accent-text); font-weight: 600; box-shadow: inset 3px 0 0 var(--color-accent); }
 @media (min-width: 64rem) {
-  .shell-body { display: grid; grid-template-columns: 16rem minmax(0, 1fr); align-items: start; }
+  .shell-body--sidebar { display: grid; grid-template-columns: 16rem minmax(0, 1fr); align-items: start; }
   .sidebar { position: sticky; top: var(--sidebar-top); max-height: calc(100vh - var(--sidebar-top)); overflow-y: auto; padding: var(--space-6) var(--space-4); border-bottom: 0; border-right: 1px solid var(--color-border); }
   .sidebar-toggle { display: none; }
   .sidebar-panel, .sidebar-panel:not(.is-open) { display: block; padding-block: 0; }
