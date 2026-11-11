@@ -1,4 +1,4 @@
-//! The one list of every component the gallery shows. Routes read it now; the sidebar, index and search will later.
+//! The one list of every component and CSS hover effect the gallery shows. Routes read it now; the sidebar, index and search will later.
 
 use crate::routes::Route;
 
@@ -36,7 +36,7 @@ impl Category {
 /// One component in the gallery.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Entry {
-    /// The component's Rust name, as written in `rsx!`.
+    /// The component's Rust name, as written in `rsx!`, or for a CSS hover effect its `Hover` variant's Debug name.
     pub name: &'static str,
     pub category: Category,
     /// The last path segment of its page, unique across the registry.
@@ -55,7 +55,7 @@ const fn e(name: &'static str, category: Category, slug: &'static str, summary: 
     Entry { name, category, slug, summary }
 }
 
-/// Every component the gallery shows, grouped by category in page order.
+/// Every component and hover effect the gallery shows, grouped by category in page order.
 pub fn all() -> &'static [Entry] {
     use Category::*;
     const ENTRIES: &[Entry] = &[
@@ -66,7 +66,16 @@ pub fn all() -> &'static [Entry] {
         e("Reveal", Motion, "reveal", "Fades and lifts its children in as they scroll into view."),
         e("PointerVars", Motion, "pointer-vars", "Feeds the pointer position to CSS for spotlight, tilt and magnet effects."),
         e("Arrow", Hover, "arrow", "An arrow that slides forward when its button is hovered."),
+        e("Underline", Hover, "underline", "A link underline that draws in from the left on hover."),
         e("RollText", Hover, "roll-text", "Text that rolls up to a copy of itself on hover."),
+        e("Zoom", Hover, "zoom", "An image that zooms gently inside its frame on hover."),
+        e("IconPop", Hover, "icon-pop", "An icon that tilts and grows a little on hover."),
+        e("Glow", Hover, "glow", "A card border that glows in the accent on hover."),
+        e("Shine", Hover, "shine", "A band of light that sweeps across a button on hover."),
+        e("Row", Hover, "row", "A list or table row whose highlight slides in on hover."),
+        e("Spotlight", Hover, "spotlight", "A soft glow on a card that follows the pointer."),
+        e("Tilt", Hover, "tilt", "A card that leans toward the pointer, for one product shot a page."),
+        e("Magnet", Hover, "magnet", "A small button that shifts toward the pointer as it nears."),
         e("AccordionGroup", Widgets, "accordion-group", "Groups accordions so only one is open at a time."),
         e("Accordion", Widgets, "accordion", "A heading that shows and hides a panel of content."),
         e("Tabs", Widgets, "tabs", "A row of tabs that switches between panels, with arrow-key support."),
@@ -166,11 +175,19 @@ mod tests {
     fn the_registry_lists_every_component_the_gallery_shows() {
         let library = library_components();
         assert!(library.len() >= 24, "the scan found only {library:?}");
-        let listed: HashSet<String> = all().iter().map(|e| e.name.to_string()).collect();
+        // The other entries are the CSS hover effects, each named after its `Hover` variant.
+        let (components, effects): (Vec<&Entry>, Vec<&Entry>) = all().iter().partition(|e| library.contains(e.name));
+        let listed: HashSet<String> = components.iter().map(|e| e.name.to_string()).collect();
         assert_eq!(listed, library, "the registry and the library's components differ");
         let examples = crate::snippets::all().join("\n");
-        for entry in all() {
+        for entry in components {
             assert!(examples.contains(&format!("{} {{", entry.name)), "{} has no example in the gallery", entry.name);
+        }
+        use atelier_ui::prelude::Hover;
+        for entry in effects {
+            let hover = Hover::ALL.into_iter().find(|h| format!("{h:?}") == entry.name);
+            let hover = hover.filter(|_| entry.category == Category::Hover).unwrap_or_else(|| panic!("{} is neither a component nor a hover effect", entry.name));
+            assert!(crate::snippets::hover(hover).contains(hover.class()), "{} has no example in the gallery", entry.name);
         }
     }
 
