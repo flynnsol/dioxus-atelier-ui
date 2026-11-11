@@ -30,20 +30,20 @@ pub fn ComponentPage(
     rsx! {
         section { class: "section container component-page",
             h1 { class: "page-title", "{title}" }
-            if !summary.is_empty() {
+            if !summary.trim().is_empty() {
                 p { class: "hero-lede component-page-summary", "{summary}" }
             }
             if let Some(demo) = demo {
                 div { class: "component-page-demo", {demo} }
             }
-            if let Some(snippet) = code {
+            if let Some(snippet) = code.filter(|s| !s.trim().is_empty()) {
                 div { class: "component-page-code",
                     h2 { class: "section-title", "Code" }
                     Code { snippet }
                 }
             }
             if !rows.is_empty() {
-                div { class: "component-page-props",
+                div {
                     h2 { class: "section-title", "Props" }
                     Table { caption: "{title} props", columns, rows, sticky_header: false }
                 }
@@ -52,8 +52,8 @@ pub fn ComponentPage(
                 div { class: "component-page-notes",
                     h2 { class: "section-title", "Accessibility" }
                     ul {
-                        for note in notes {
-                            li { key: "{note}", "{note}" }
+                        for (i, note) in notes.iter().enumerate() {
+                            li { key: "{i}", "{note}" }
                         }
                     }
                 }
@@ -93,7 +93,7 @@ mod tests {
         assert!(html.contains(r#"<pre class="code" tabindex="0" aria-label="Code example">"#), "{html}");
         assert!(html.contains("<table") && html.contains("<caption") && html.contains(">variant<") && html.contains("ButtonVariant"), "{html}");
         assert!(html.contains("<li>Reachable with Tab.</li>") && html.contains("<li>Activates on Enter or Space.</li>"), "{html}");
-        let order = ["component-page-summary", "component-page-demo", "component-page-code", "component-page-props", "component-page-notes"];
+        let order = MARKERS;
         let at: Vec<usize> = order.iter().map(|c| html.find(c).unwrap_or_else(|| panic!("missing {c}: {html}"))).collect();
         assert!(at.windows(2).all(|w| w[0] < w[1]), "sections out of order: {html}");
     }
@@ -108,6 +108,64 @@ mod tests {
         for absent in ["component-page-summary", "component-page-demo", "<pre", "<table", "<ul", "<h2"] {
             assert!(!html.contains(absent), "an empty section rendered ({absent}): {html}");
         }
+    }
+
+    /// One marker per optional section: summary, demo, code, props, notes.
+    const MARKERS: [&str; 5] = ["component-page-summary", "component-page-demo", "component-page-code", r#"class="table-scroll""#, "component-page-notes"];
+
+    fn only(html: &str, present: usize) {
+        for (i, marker) in MARKERS.iter().enumerate() {
+            assert_eq!(html.contains(marker), i == present, "section {i} ({marker}) wrong: {html}");
+        }
+    }
+
+    #[test]
+    fn each_section_renders_on_its_own() {
+        fn summary() -> Element {
+            rsx! { ComponentPage { title: "T", summary: "Just a summary." } }
+        }
+        fn demo() -> Element {
+            rsx! { ComponentPage { title: "T", demo: rsx! { span { "demo" } } } }
+        }
+        fn code() -> Element {
+            rsx! { ComponentPage { title: "T", code: Some("Kbd {}") } }
+        }
+        fn props() -> Element {
+            rsx! { ComponentPage { title: "T", props: vec![PropDoc { name: "label", ty: "String", default: "", description: "Required." }] } }
+        }
+        fn notes() -> Element {
+            rsx! { ComponentPage { title: "T", notes: vec!["A note."] } }
+        }
+        for (i, app) in [summary as fn() -> Element, demo, code, props, notes].into_iter().enumerate() {
+            only(&render(app), i);
+        }
+        let html = render(props);
+        assert!(html.contains(">label<") && html.contains("<td></td>"), "{html}");
+    }
+
+    #[test]
+    fn blank_summary_and_code_render_nothing() {
+        fn app() -> Element {
+            rsx! { ComponentPage { title: "T", summary: "   ", code: Some("  \n") } }
+        }
+        let html = render(app);
+        for absent in ["component-page-summary", "component-page-code", "<pre", "<h2"] {
+            assert!(!html.contains(absent), "a blank section rendered ({absent}): {html}");
+        }
+    }
+
+    #[test]
+    fn duplicate_notes_survive_a_rerender() {
+        static COUNT: GlobalSignal<usize> = Signal::global(|| 2);
+        fn app() -> Element {
+            rsx! { ComponentPage { title: "T", notes: vec!["Same."; COUNT()] } }
+        }
+        let mut vdom = VirtualDom::new(app);
+        vdom.rebuild_in_place();
+        vdom.in_runtime(|| *COUNT.write() = 3);
+        vdom.render_immediate(&mut dioxus::dioxus_core::NoOpMutations);
+        let html = dioxus_ssr::render(&vdom);
+        assert_eq!(html.matches("<li>Same.</li>").count(), 3, "{html}");
     }
 
     #[test]
