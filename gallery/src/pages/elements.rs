@@ -32,6 +32,8 @@ fn hero_backgrounds() -> [(HeroBackground, &'static str); 4] {
 const HERO_ALIGNS: [(HeroAlign, &str); 3] = [(HeroAlign::Start, "Start"), (HeroAlign::Centre, "Centre"), (HeroAlign::End, "End")];
 const HERO_SIZES: [(HeroSize, &str); 3] = [(HeroSize::Small, "Small"), (HeroSize::Medium, "Medium"), (HeroSize::Large, "Large")];
 const HERO_WIDTHS: [(HeroWidth, &str); 3] = [(HeroWidth::Full, "Full"), (HeroWidth::Wide, "Wide"), (HeroWidth::Narrow, "Narrow")];
+/// The attachment demo preview: an inline SVG, so it needs no asset. It only ever lands in an img src.
+const PREVIEW_SVG: &str = "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4 4'><rect width='4' height='4' fill='%236b8afd'/><circle cx='2' cy='2' r='1' fill='%23fff'/></svg>";
 const SIZES: [(ButtonSize, &str); 3] = [(ButtonSize::Small, "Small"), (ButtonSize::Medium, "Medium"), (ButtonSize::Large, "Large")];
 
 /// Good enough for a demo: something before an @, and a dot after it.
@@ -74,6 +76,7 @@ pub fn Elements() -> Element {
     let mut draft = use_signal(String::new);
     let mut sent = use_signal(Vec::<String>::new);
     let mut picked_prompt = use_signal(|| None::<String>);
+    let mut files = use_signal(|| vec![("brief.pdf", Some(1_258_291u64)), ("photo.svg", Some(48_200)), ("site.zip", Some(73_400_320)), ("notes", None)]);
     rsx! {
         section { class: "section container",
             span { class: "pill", "Elements" }
@@ -727,6 +730,61 @@ pub fn Elements() -> Element {
             Code { snippet: snippets::REASONING }
         }
         section { class: "container section-tight",
+            h2 { class: "section-title", "Attachments" }
+            p { class: "muted", "File chips with a type icon or an image preview, the kind and size in words, and a 44px remove button named for its file. Remove one to see the list close up." }
+            Attachments { label: "Files to send",
+                for (i, (name, size)) in files().into_iter().enumerate() {
+                    Attachment {
+                        key: "{name}",
+                        name,
+                        size,
+                        preview: name.ends_with(".svg").then(|| PREVIEW_SVG.to_string()),
+                        onremove: move |_| { files.write().remove(i); },
+                    }
+                }
+            }
+            Code { snippet: snippets::ATTACHMENTS }
+        }
+        section { class: "container section-tight",
+            h2 { class: "section-title", "Citations" }
+            p { class: "muted", "A numbered citation in running text opens a card with its source on hover or focus, and Escape closes it. The sources list below repeats the numbers, and only http, https and relative links are written." }
+            p { style: "max-width: 40rem;",
+                "Dioxus renders the same components on the web, the desktop and the server"
+                InlineCitation { index: 1, title: "Dioxus guide", href: "https://dioxuslabs.com/learn", id: "cite-1" }
+                ", and every colour here comes from the theme tokens"
+                InlineCitation { index: 2, title: "Atelier tokens", href: "#sources-2", id: "cite-2" }
+                "."
+            }
+            Sources {
+                id: "sources",
+                items: vec![
+                    Source::new("Dioxus guide", "https://dioxuslabs.com/learn"),
+                    Source::unlinked("Atelier tokens"),
+                ],
+            }
+            Code { snippet: snippets::CITATIONS }
+        }
+        section { class: "container section-tight",
+            h2 { class: "section-title", "Streaming" }
+            p { class: "muted", "A marker after text that is still arriving: a blinking caret or a pulsing dot, hidden from screen readers, with a polite status that says Typing. Under reduced motion it stops blinking but stays shown." }
+            div { style: "display: grid; gap: var(--space-3); max-width: 40rem;",
+                p { Streaming { active: true, "Three people agreed to ship on" } }
+                p { Streaming { active: true, style: StreamingMarker::Pulse, label: "Writing", "Drafting the summary" } }
+                p { Streaming { "This reply has finished, so the marker is gone." } }
+            }
+            Code { snippet: snippets::STREAMING }
+        }
+        section { class: "container section-tight",
+            h2 { class: "section-title", "ToolCall" }
+            p { class: "muted", "One tool call, from its input to its output. The state shows as text and an icon, not colour alone; the header is a native button with a 44px target." }
+            div { style: "display: grid; gap: var(--space-3); max-width: 40rem;",
+                ToolCall { name: "search_docs", input: "{{ \"query\": \"signals\" }}" }
+                ToolCall { name: "read_file", state: ToolCallState::Done, input: "src/main.rs", output: "fn main() {{ launch(app); }}", open: Some(true) }
+                ToolCall { name: "run_tests", state: ToolCallState::Failed, input: "cargo test", output: "1 test failed" }
+            }
+            Code { snippet: snippets::TOOL_CALL }
+        }
+        section { class: "container section-tight",
             h2 { class: "section-title", "Typography" }
             p { class: "muted", "Heading, lead and muted classes for any element, and a prose wrapper that styles the plain tags of long-form text: headings, lists, quotes, inline code, links and rules." }
             div { class: "card", style: "display: grid; gap: var(--space-3); margin-bottom: var(--space-6);",
@@ -764,6 +822,18 @@ mod tests {
     use crate::testing::render_at;
 
     #[test]
+    fn the_elements_page_demonstrates_tool_calls_that_match_their_example() {
+        let html = render_at("/elements");
+        for class in ["tool-call tool-call--running", "tool-call tool-call--done open", "tool-call tool-call--failed"] {
+            assert!(html.contains(&format!(r#"class="{class}""#)), "{class}: {html}");
+        }
+        for text in ["ToolCall {", "ToolCallState::Done", "input", "output", "open: Some"] {
+            assert!(snippets::TOOL_CALL.contains(text), "the example leaves out {text:?}");
+        }
+        assert!(snippets::all().contains(&snippets::TOOL_CALL));
+    }
+
+    #[test]
     fn the_elements_page_demonstrates_reasoning_that_matches_its_example() {
         let html = render_at("/elements");
         assert!(html.contains(r#"class="reasoning reasoning--streaming open""#), "{html}");
@@ -772,6 +842,42 @@ mod tests {
             assert!(snippets::REASONING.contains(text), "the example leaves out {text:?}");
         }
         assert!(snippets::all().contains(&snippets::REASONING));
+    }
+
+    #[test]
+    fn the_elements_page_demonstrates_attachments_that_match_their_example() {
+        let html = render_at("/elements");
+        assert!(html.contains(r#"<div class="attachments" role="list" aria-label="Files to send">"#), "{html}");
+        assert!(html.contains(r#"aria-label="Remove brief.pdf""#) && html.contains(">Document, 1.2 MB<"), "{html}");
+        assert!(html.contains(r#"<img class="attachment-preview""#), "{html}");
+        for text in ["Attachments {", "Attachment {", "size:", "preview:", "onremove", "AttachmentKind::"] {
+            assert!(snippets::ATTACHMENTS.contains(text), "the example leaves out {text:?}");
+        }
+        assert!(snippets::all().contains(&snippets::ATTACHMENTS));
+    }
+
+    #[test]
+    fn the_elements_page_demonstrates_citations_that_match_their_example() {
+        let html = render_at("/elements");
+        assert!(html.contains(r#"<span class="citation" id="cite-1" data-state="closed">"#), "{html}");
+        assert!(html.contains(r#"rel="noopener noreferrer" aria-label="Source 1: Dioxus guide" aria-describedby="cite-1-card">1</a>"#), "{html}");
+        assert!(html.contains(r#"<ol class="sources-list" aria-labelledby="sources-label">"#), "{html}");
+        for text in ["InlineCitation {", "Sources {", "Source::new", "Source::unlinked", "index", "href"] {
+            assert!(snippets::CITATIONS.contains(text), "the example leaves out {text:?}");
+        }
+        assert!(snippets::all().contains(&snippets::CITATIONS));
+    }
+
+    #[test]
+    fn the_elements_page_demonstrates_streaming_markers_that_match_their_example() {
+        let html = render_at("/elements");
+        assert!(html.contains(r#"<span class="streaming-marker streaming-marker--caret" aria-hidden="true"></span>"#), "{html}");
+        assert!(html.contains(r#"<span class="streaming-marker streaming-marker--pulse" aria-hidden="true"></span>"#), "{html}");
+        assert!(html.contains(r#"<span class="sr-only" role="status" aria-live="polite">Typing</span>"#), "{html}");
+        for text in ["Streaming {", "active", "StreamingMarker::Pulse", "label"] {
+            assert!(snippets::STREAMING.contains(text), "the example leaves out {text:?}");
+        }
+        assert!(snippets::all().contains(&snippets::STREAMING));
     }
 
     #[test]

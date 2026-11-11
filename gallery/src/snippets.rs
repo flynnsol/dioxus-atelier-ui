@@ -222,6 +222,39 @@ Reasoning {
     ontoggle: move |open: bool| log(open),
     "The thinking goes here."
 }"#;
+pub const ATTACHMENTS: &str = r#"Attachments { label: "Files to send",   // a list named for a screen reader
+    Attachment { name: "brief.pdf", size: 1_258_291, onremove: move |_| remove(0) }   // Document, 1.2 MB
+    Attachment { name: "cat.png", preview: "/cat.png", onremove }   // the src goes only in an img src
+    Attachment { name: "notes", kind: AttachmentKind::Document }   // no remove button without onremove
+}   // the remove button is named "Remove brief.pdf" and is a 44px target"#;
+pub const CITATIONS: &str = r##"p {
+    "Dioxus renders on the web, the desktop and the server"
+    InlineCitation { index: 1, title: "Dioxus guide", href: "https://dioxuslabs.com/learn" }   // opens in a new tab
+    InlineCitation { index: 2, title: "A printed book" }   // no href: a button; the card shows the title only
+}   // hover or focus opens the card; Escape closes it; javascript: and data: hrefs are never written
+Sources {
+    id: "sources",          // each item gets sources-N, so a citation can use href: "#sources-N"
+    label: "References",    // names the list; "Sources" by default
+    items: vec![
+        Source::new("Dioxus guide", "https://dioxuslabs.com/learn"),   // rel="noopener noreferrer"
+        Source::unlinked("A printed book"),
+    ],
+}"##;
+pub const STREAMING: &str = r#"Streaming { active: is_streaming(), "{reply}" }   // a blinking caret after the text while true
+Streaming {
+    active: true,
+    style: StreamingMarker::Pulse,   // a pulsing dot instead of the caret
+    label: "Writing",                // the polite status read while active; "Typing" by default
+    "Three people agreed"
+}   // the marker is aria-hidden; under reduced motion it stops blinking but stays shown"#;
+pub const TOOL_CALL: &str = r#"ToolCall { name: "search_docs", input: "{{ \"query\": \"signals\" }}" }   // Running, closed
+ToolCall {
+    name: "read_file",
+    state: ToolCallState::Done,   // Running, Done or Failed: shown as text and an icon
+    input: "src/main.rs",         // each part sits in a labelled code region
+    output: "fn main() { ... }",
+    open: Some(true),             // overrides the user's toggle; closed by default
+}"#;
 pub const TYPOGRAPHY: &str = r#"h1 { class: "h1", "Display heading" }   // also .h2, .h3 and .h4, on any element
 p { class: "lead", "An opening paragraph, larger and quieter." }
 p { class: "muted", "A caption or supporting line." }
@@ -529,6 +562,10 @@ pub fn all() -> Vec<&'static str> {
     all.push(PROMPT_INPUT);
     all.push(SUGGESTIONS);
     all.push(REASONING);
+    all.push(ATTACHMENTS);
+    all.push(CITATIONS);
+    all.push(STREAMING);
+    all.push(TOOL_CALL);
     all.push(TYPOGRAPHY);
     all
 }

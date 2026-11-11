@@ -39,6 +39,10 @@ mod message;
 mod prompt_input;
 mod suggestion;
 mod reasoning;
+mod attachment;
+mod citation;
+mod streaming;
+mod tool_call;
 
 pub use badge::{Badge, BadgeFill, BadgeSize, BadgeTone};
 pub use button::{Button, ButtonSize, ButtonVariant};
@@ -79,6 +83,10 @@ pub use message::{Bubble, Message, MessageRole};
 pub use prompt_input::{prompt_can_send, prompt_rows, prompt_sends_on, PromptInput};
 pub use suggestion::{Suggestion, Suggestions};
 pub use reasoning::Reasoning;
+pub use attachment::{format_size, Attachment, AttachmentKind, Attachments};
+pub use citation::{InlineCitation, Source, Sources};
+pub use streaming::{Streaming, StreamingMarker};
+pub use tool_call::{ToolCall, ToolCallState};
 
 #[cfg(test)]
 pub(crate) fn render(app: fn() -> dioxus::prelude::Element) -> String {
