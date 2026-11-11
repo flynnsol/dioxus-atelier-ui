@@ -147,3 +147,27 @@ main:focus { outline: none; }
   .sidebar-panel, .sidebar-panel:not(.is-open) { display: block; padding-block: 0; }
   .sidebar-link { min-height: 36px; }
 }
+
+/* ---------- Command palette (DAU-134) ---------- */
+/* The header Search button and the Ctrl+K dialog. The dialog is the library .modal (atelier-ui.css), widened
+   and set just below the header; its open fade already stops for reduced motion there. Tokens only. */
+.search-open { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 44px; }
+.search-open-keys { display: none; }
+.modal:has(.palette) { width: min(92vw, 36rem); max-width: none; margin-block: calc(var(--sidebar-top) + var(--space-4)) auto; }
+.palette { display: grid; gap: var(--space-3); }
+.palette-count { margin: 0; color: var(--color-text-muted); font-size: var(--text-label); }
+.palette-list { list-style: none; margin: 0; padding: 0; max-height: 50vh; overflow-y: auto; display: grid; gap: var(--space-1); }
+.palette-option {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); min-height: 44px;
+  padding-inline: var(--space-3); border-radius: var(--radius-pill); cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+.palette-option:hover, .palette-option.is-active { background: var(--color-surface-alt); }
+.palette-option.is-active { color: var(--color-accent-text); box-shadow: inset 3px 0 0 var(--color-accent); }
+.palette-category { color: var(--color-text-muted); font-size: var(--text-label); }
+@media (min-width: 48rem) {
+  .search-open-keys { display: inline; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .palette-option { transition: none; }
+}
