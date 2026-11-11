@@ -461,8 +461,8 @@ mod tests {
 
     #[test]
     fn components_without_their_own_demo_yet_link_to_their_long_page() {
-        let html = render_at("/elements/button");
-        assert!(html.contains(">Button</h1>") && html.contains(r#"href="/elements""#), "{html}");
+        let html = render_at("/elements/hero");
+        assert!(html.contains(">Hero</h1>") && html.contains(r#"href="/elements""#), "{html}");
     }
 
     #[test]
