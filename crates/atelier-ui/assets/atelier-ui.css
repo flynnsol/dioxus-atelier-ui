@@ -681,6 +681,7 @@ html:has(dialog.modal[open]) { overflow: hidden; scrollbar-gutter: stable; }
 @keyframes spinner-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) {
   .spinner-ring { animation: none; }
+}
 /* Kbd: a key cap for a shortcut. Static and not interactive, so no touch target and nothing to animate. */
 .kbd {
   display: inline-block;
@@ -699,3 +700,13 @@ html:has(dialog.modal[open]) { overflow: hidden; scrollbar-gutter: stable; }
   white-space: nowrap;
   vertical-align: baseline;
 }
+
+/* AspectRatio: the box takes its width and the height follows the inline aspect-ratio; children fill it. */
+.aspect-ratio {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  border-radius: var(--radius-card);
+  background: var(--color-surface-alt);
+}
+.aspect-ratio > * { display: block; width: 100%; height: 100%; object-fit: cover; }

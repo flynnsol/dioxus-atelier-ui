@@ -1,5 +1,6 @@
 use crate::code::Code;
 use crate::snippets;
+use atelier_ui::elements::AspectRatio;
 use atelier_ui::prelude::*;
 use dioxus::prelude::*;
 
@@ -77,6 +78,16 @@ pub fn Elements() -> Element {
                 Kbd { label: "Command", "⌘" } " + " Kbd { "K" } " on a Mac."
             }
             Code { snippet: snippets::KBD }
+        }
+        section { class: "container section-tight",
+            h2 { class: "section-title", "Aspect ratio" }
+            p { class: "muted", "Keeps its contents at a fixed shape as the width changes. Images cover it without stretching." }
+            div { class: "grid-3",
+                AspectRatio { ratio: 16.0 / 9.0, p { class: "muted", "16 : 9" } }
+                AspectRatio { ratio: 4.0 / 3.0, p { class: "muted", "4 : 3" } }
+                AspectRatio { p { class: "muted", "1 : 1" } }
+            }
+            Code { snippet: snippets::ASPECT_RATIO }
         }
         section { class: "container section-tight",
             h2 { class: "section-title", "Form fields" }
