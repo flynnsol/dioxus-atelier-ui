@@ -13,6 +13,7 @@ mod select;
 mod spinner;
 mod textarea;
 mod kbd;
+mod separator;
 
 pub use badge::{Badge, BadgeTone};
 pub use button::{Button, ButtonSize, ButtonVariant};
@@ -27,6 +28,7 @@ pub use select::{Select, SelectOption};
 pub use spinner::Spinner;
 pub use textarea::Textarea;
 pub use kbd::Kbd;
+pub use separator::{Separator, SeparatorOrientation};
 
 #[cfg(test)]
 pub(crate) fn render(app: fn() -> dioxus::prelude::Element) -> String {

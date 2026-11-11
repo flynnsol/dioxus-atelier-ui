@@ -38,6 +38,9 @@ pub const SPINNER: &str = r#"Spinner {}                                // announ
 Spinner { label: "Saving your changes" }"#;
 pub const KBD: &str = r#"Kbd { "Ctrl" } " + " Kbd { "K" }
 Kbd { label: "Command", "⌘" }   // shows the symbol, reads out the name"#;
+pub const SEPARATOR: &str = r#"Separator {}
+Separator { label: "or" }   // the label is also its accessible name
+Separator { orientation: SeparatorOrientation::Vertical, decorative: true }   // visual only"#;
 
 pub const CARD: &str = r#"Card { h3 { "Plain" } p { "A surface with a border." } }
 Card { highlight: true, h3 { "Highlighted" } }   // one per page
@@ -260,5 +263,6 @@ pub fn all() -> Vec<&'static str> {
     all.extend(atelier_ui::prelude::Hover::ALL.map(hover));
     all.push(SPINNER);
     all.push(KBD);
+    all.push(SEPARATOR);
     all
 }
