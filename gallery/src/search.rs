@@ -117,7 +117,7 @@ pub fn Palette(open: Signal<bool>) -> Element {
     }
 }
 
-/// The search box, a combobox over a listbox, with `aria-activedescendant` na/// The dialog: the search box is a combobox over a listbox, with `aria-activedescendant` naming the active option.
+/// The dialog: the search box is a combobox over a listbox, with `aria-activedescendant` naming the active option.
 #[component]
 fn PaletteDialog(open: Signal<bool>, query: Signal<String>, active: Signal<usize>, announce: bool) -> Element {
     let found = matches(&query());

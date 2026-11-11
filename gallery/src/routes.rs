@@ -21,15 +21,40 @@ pub enum Route {
         Widgets {},
         #[route("/elements")]
         Elements {},
+        // The components section's front door is its first entry, so the sidebar and the nav mark that page.
+        // On load the router replaces `/components` with the entry's URL. In-app links target
+        // `Route::components()` itself: a pushed `/components` would keep that URL, and the router marks
+        // links current by URL. The macro takes a closure only.
+        #[redirect("/components", || Route::components())]
         #[route("/:category/:slug")]
         ComponentPage { category: String, slug: String },
         #[route("/:..segments")]
         NotFound { segments: Vec<String> },
 }
 
+impl Route {
+    /// Where `/components` and the Components links go: the first registry entry's page.
+    /// With no entries, the not-found page.
+    pub fn components() -> Route {
+        match registry::all().first() {
+            Some(first) => first.route(),
+            None => Route::NotFound { segments: vec!["components".to_string()] },
+        }
+    }
+
+    /// Whether this route is in the components section: a registry entry's own page, found the same way
+    /// `ComponentPage` finds it. An unknown `/<category>/<slug>` is a not-found page, outside it.
+    pub fn in_components(&self) -> bool {
+        match self {
+            Route::ComponentPage { category, slug } => registry::find(category, slug).is_some(),
+            _ => false,
+        }
+    }
+}
+
 /// Primary navigation: label and destination.
 pub fn nav() -> Vec<(&'static str, Route)> {
-    vec![("Foundations", Route::Foundations {}), ("Motion", Route::Motion {}), ("Hover", Route::HoverPage {}), ("Widgets", Route::Widgets {}), ("Elements", Route::Elements {})]
+    vec![("Components", Route::components()), ("Foundations", Route::Foundations {}), ("Motion", Route::Motion {}), ("Hover", Route::HoverPage {}), ("Widgets", Route::Widgets {}), ("Elements", Route::Elements {})]
 }
 
 /// A component's own page, from the registry, with its live demo and code. Unknown paths show the not-found page.
@@ -69,5 +94,24 @@ pub fn CategoryIndex(category: Category) -> Element {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Route;
+    use crate::registry::all;
+
+    #[test]
+    fn components_redirects_to_the_first_entry() {
+        assert_eq!("/components".parse::<Route>().ok(), all().first().map(|e| e.route()));
+        assert_eq!(Some(Route::components()), all().first().map(|e| e.route()));
+    }
+
+    #[test]
+    fn only_registry_entry_pages_are_in_the_components_section() {
+        assert!(all().iter().all(|e| e.route().in_components()));
+        let unknown = Route::ComponentPage { category: "nope".into(), slug: "nothing".into() };
+        assert!(!unknown.in_components() && !(Route::Home {}).in_components());
     }
 }
