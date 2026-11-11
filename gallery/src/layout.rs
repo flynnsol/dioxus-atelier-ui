@@ -7,12 +7,14 @@ use dioxus::prelude::*;
 #[component]
 pub fn Shell() -> Element {
     let route = use_route::<Route>();
+    let search = use_signal(|| false);
     rsx! {
         a { class: "skip-link", href: "#main", "Skip to content" }
         Nav {
             label: "Primary",
             brand: rsx! { Link { class: "brand", to: Route::Home {}, "Atelier UI" } },
             actions: rsx! {
+                crate::search::SearchButton { open: search }
                 PalettePicker {}
                 ThemeToggle {}
             },
@@ -23,6 +25,8 @@ pub fn Shell() -> Element {
             }
         }
         div { class: "shell-body",
+            // Inside .shell-body so the dialog inherits --sidebar-top.
+            crate::search::Palette { open: search }
             Sidebar {}
             main { id: "main", tabindex: "-1",
                 // Keyed by route so the page-in animation replays on navigation.
