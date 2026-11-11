@@ -456,9 +456,12 @@ mod tests {
     }
 
     #[test]
-    fn components_without_their_own_demo_yet_link_to_their_long_page() {
-        let html = render_at("/elements/hero");
-        assert!(html.contains(">Hero</h1>") && html.contains(r#"href="/elements""#), "{html}");
+    fn every_component_page_shows_its_own_demo_and_no_long_page_link() {
+        for entry in crate::registry::all() {
+            let html = render_at(&entry.route().to_string());
+            assert!(html.contains(r#"class="component-page-demo-fill""#), "{}: no demo of its own", entry.slug);
+            assert!(!html.contains("See it on the"), "{}: still links to its long page", entry.slug);
+        }
     }
 
     #[test]

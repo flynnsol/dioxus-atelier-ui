@@ -45,7 +45,7 @@ fn looks_like_an_email(s: &str) -> bool {
 }
 
 /// The live demo for an element's own page, by registry slug, with its code from `snippets::snippet`.
-/// Entries not split out yet (DAU-149) give None.
+/// Every Elements entry has one; an unknown slug gives None.
 pub fn demo(slug: &str) -> Option<Demo> {
     let view = match slug {
         "button" => rsx! { ButtonsDemo {} },
@@ -81,9 +81,22 @@ pub fn demo(slug: &str) -> Option<Demo> {
         "table" => rsx! { TableDemo {} },
         "tooltip" => rsx! { TooltipDemo {} },
         "code-block" => rsx! { CodeBlockDemo {} },
+        // Shared on purpose too: one demo builds both halves of each pair.
+        "message" | "bubble" => rsx! { MessageDemo {} },
+        "prompt-input" => rsx! { PromptInputDemo {} },
+        "suggestions" | "suggestion" => rsx! { SuggestionsDemo {} },
+        "reasoning" => rsx! { ReasoningDemo {} },
+        "attachments" | "attachment" => rsx! { AttachmentsDemo {} },
+        "inline-citation" | "sources" => rsx! { CitationsDemo {} },
+        "streaming" => rsx! { StreamingDemo {} },
+        "tool-call" => rsx! { ToolCallDemo {} },
+        "toast-region" => rsx! { ToastRegionDemo {} },
+        "message-scroller" => rsx! { MessageScrollerDemo {} },
+        "popover" => rsx! { PopoverDemo {} },
+        "drawer" | "sheet" => rsx! { DrawerDemo {} },
         _ => return None,
     };
-    // Loud on purpose: None means "not split out yet", so a split slug with no snippet is a bug, not that.
+    // Loud on purpose: None means "no such element", so a known slug with no snippet is a bug, not that.
     let code = snippets::snippet(slug).unwrap_or_else(|| panic!("elements::demo splits out {slug:?}, but snippets::snippet has no code for it"));
     Some(Demo { view: rsx! { OwnPage { {view} } }, code })
 }
@@ -123,8 +136,8 @@ fn LongPageCode(snippet: &'static str, #[props(default)] title: &'static str, #[
     }
 }
 
-/// The long /elements page: every element's demo with its code, in page order. Each split-out element
-/// also has its own page through `demo()`; the rest (DAU-149) are still only here.
+/// The long /elements page: every element's demo with its code, in page order. Each element also has
+/// its own page through `demo()`; only Typography, which has no registry entry, is here alone.
 #[component]
 pub fn Elements() -> Element {
     rsx! {
@@ -164,7 +177,19 @@ pub fn Elements() -> Element {
         TableDemo {}
         TooltipDemo {}
         CodeBlockDemo {}
-        LaterElements {}
+        MessageDemo {}
+        PromptInputDemo {}
+        SuggestionsDemo {}
+        ReasoningDemo {}
+        AttachmentsDemo {}
+        CitationsDemo {}
+        StreamingDemo {}
+        ToolCallDemo {}
+        ToastRegionDemo {}
+        MessageScrollerDemo {}
+        PopoverDemo {}
+        DrawerDemo {}
+        TypographyDemo {}
     }
 }
 
@@ -967,17 +992,9 @@ fn CodeBlockDemo() -> Element {
     }
 }
 
-/// The rest of the long page, split into own pages by DAU-149.
+/// Two messages, one with actions, and a bubble on its own.
 #[component]
-fn LaterElements() -> Element {
-    let mut thinking = use_signal(|| true);
-    let mut draft = use_signal(String::new);
-    let mut sent = use_signal(Vec::<String>::new);
-    let mut picked_prompt = use_signal(|| None::<String>);
-    let mut replies = use_signal(|| 8usize);
-    let mut drawer_side = use_signal(|| None::<DrawerSide>);
-    let mut sheet_open = use_signal(|| false);
-    let mut files = use_signal(|| vec![("brief.pdf", Some(1_258_291u64)), ("photo.svg", Some(48_200)), ("site.zip", Some(73_400_320)), ("notes", None)]);
+fn MessageDemo() -> Element {
     rsx! {
         section { class: "container section-tight",
             h2 { class: "section-title", "Message" }
@@ -995,6 +1012,15 @@ fn LaterElements() -> Element {
             }
             LongPageCode { snippet: snippets::MESSAGE }
         }
+    }
+}
+
+/// A prompt input that adds what you send above it.
+#[component]
+fn PromptInputDemo() -> Element {
+    let mut draft = use_signal(String::new);
+    let mut sent = use_signal(Vec::<String>::new);
+    rsx! {
         section { class: "container section-tight",
             h2 { class: "section-title", "Prompt input" }
             p { class: "muted", "A message box that grows with its text. Enter sends, Shift+Enter adds a line, and Enter while an input method is composing only confirms the word. Blank text is never sent; the send button is a 44px target." }
@@ -1013,6 +1039,14 @@ fn LaterElements() -> Element {
             }
             LongPageCode { snippet: snippets::PROMPT_INPUT }
         }
+    }
+}
+
+/// A wrapping and a scrolling row of prompts, with the last one picked.
+#[component]
+fn SuggestionsDemo() -> Element {
+    let mut picked_prompt = use_signal(|| None::<String>);
+    rsx! {
         section { class: "container section-tight",
             h2 { class: "section-title", "Suggestions" }
             p { class: "muted", "Short prompts that send in one click, such as ideas under an empty chat. A named group of 44px chips that wraps, or keeps to one line that scrolls sideways on a phone." }
@@ -1034,6 +1068,14 @@ fn LaterElements() -> Element {
             }
             LongPageCode { snippet: snippets::SUGGESTIONS }
         }
+    }
+}
+
+/// A streaming reasoning block with a button to finish it, and one already done.
+#[component]
+fn ReasoningDemo() -> Element {
+    let mut thinking = use_signal(|| true);
+    rsx! {
         section { class: "container section-tight",
             h2 { class: "section-title", "Reasoning" }
             p { class: "muted", "The thinking behind a reply. It opens while the reply streams and closes when it is done, unless you opened or closed it yourself. The toggle is a native button with a 44px target." }
@@ -1048,6 +1090,14 @@ fn LaterElements() -> Element {
             }
             LongPageCode { snippet: snippets::REASONING }
         }
+    }
+}
+
+/// A list of removable file chips.
+#[component]
+fn AttachmentsDemo() -> Element {
+    let mut files = use_signal(|| vec![("brief.pdf", Some(1_258_291u64)), ("photo.svg", Some(48_200)), ("site.zip", Some(73_400_320)), ("notes", None)]);
+    rsx! {
         section { class: "container section-tight",
             h2 { class: "section-title", "Attachments" }
             p { class: "muted", "File chips with a type icon or an image preview, the kind and size in words, and a 44px remove button named for its file. Remove one to see the list close up." }
@@ -1064,6 +1114,13 @@ fn LaterElements() -> Element {
             }
             LongPageCode { snippet: snippets::ATTACHMENTS }
         }
+    }
+}
+
+/// Two inline citations in a sentence, and the sources list they point to.
+#[component]
+fn CitationsDemo() -> Element {
+    rsx! {
         section { class: "container section-tight",
             h2 { class: "section-title", "Citations" }
             p { class: "muted", "A numbered citation in running text opens a card with its source on hover or focus, and Escape closes it. The sources list below repeats the numbers, and only http, https and relative links are written." }
@@ -1083,6 +1140,13 @@ fn LaterElements() -> Element {
             }
             LongPageCode { snippet: snippets::CITATIONS }
         }
+    }
+}
+
+/// A caret, a pulse, and a finished reply with no marker.
+#[component]
+fn StreamingDemo() -> Element {
+    rsx! {
         section { class: "container section-tight",
             h2 { class: "section-title", "Streaming" }
             p { class: "muted", "A marker after text that is still arriving: a blinking caret or a pulsing dot, hidden from screen readers, with a polite status that says Typing. Under reduced motion it stops blinking but stays shown." }
@@ -1093,6 +1157,13 @@ fn LaterElements() -> Element {
             }
             LongPageCode { snippet: snippets::STREAMING }
         }
+    }
+}
+
+/// A running, a done and a failed tool call.
+#[component]
+fn ToolCallDemo() -> Element {
+    rsx! {
         section { class: "container section-tight",
             h2 { class: "section-title", "ToolCall" }
             p { class: "muted", "One tool call, from its input to its output. The state shows as text and an icon, not colour alone; the header is a native button with a 44px target." }
@@ -1103,12 +1174,27 @@ fn LaterElements() -> Element {
             }
             LongPageCode { snippet: snippets::TOOL_CALL }
         }
+    }
+}
+
+/// A toast region with buttons that push toasts into it.
+#[component]
+fn ToastRegionDemo() -> Element {
+    rsx! {
         section { class: "container section-tight",
             h2 { class: "section-title", "Toast" }
             p { class: "muted", "A polite live region in the corner that shows up to three toasts and queues the rest. Each goes after its time unless the pointer or focus is on it; the action and dismiss buttons are 44px targets." }
             ToastRegion { label: "Notifications", ToastDemo {} }
             LongPageCode { snippet: snippets::TOAST }
         }
+    }
+}
+
+/// A pinned transcript with a button that adds replies.
+#[component]
+fn MessageScrollerDemo() -> Element {
+    let mut replies = use_signal(|| 8usize);
+    rsx! {
         section { class: "container section-tight",
             h2 { class: "section-title", "MessageScroller" }
             p { class: "muted", "A transcript that stays pinned to the newest message as replies arrive. Scroll up and it lets go, and a 44px Jump to latest button appears; under reduced motion the jump is instant. Add replies to watch it follow." }
@@ -1122,6 +1208,13 @@ fn LaterElements() -> Element {
             }
             LongPageCode { snippet: snippets::MESSAGE_SCROLLER }
         }
+    }
+}
+
+/// Two popovers, one placed above.
+#[component]
+fn PopoverDemo() -> Element {
+    rsx! {
         section { class: "container section-tight",
             h2 { class: "section-title", "Popover" }
             p { class: "muted", "A button that opens a small non-modal dialog beside it. Focus moves in when it opens; Escape closes it and puts focus back on the button, and a click outside closes it too. It flips to the other side when there is no room." }
@@ -1138,6 +1231,15 @@ fn LaterElements() -> Element {
             }
             LongPageCode { snippet: snippets::POPOVER }
         }
+    }
+}
+
+/// A drawer from each edge and a sheet, each opened by its own button.
+#[component]
+fn DrawerDemo() -> Element {
+    let mut drawer_side = use_signal(|| None::<DrawerSide>);
+    let mut sheet_open = use_signal(|| false);
+    rsx! {
         section { class: "container section-tight",
             h2 { class: "section-title", "Drawer and Sheet" }
             p { class: "muted", "A modal panel from any edge, on the native dialog: focus stays inside, and Escape, the backdrop and the close button close it. On touch, drag the 44px handle towards the edge. The slide is off under reduced motion." }
@@ -1160,6 +1262,14 @@ fn LaterElements() -> Element {
             }
             LongPageCode { snippet: snippets::DRAWER }
         }
+    }
+}
+
+/// The typography classes and a prose block. Long page only: Typography is CSS classes, not a
+/// component, so it has no registry entry and no own page.
+#[component]
+fn TypographyDemo() -> Element {
+    rsx! {
         section { class: "container section-tight",
             h2 { class: "section-title", "Typography" }
             p { class: "muted", "Heading, lead and muted classes for any element, and a prose wrapper that styles the plain tags of long-form text: headings, lists, quotes, inline code, links and rules." }
@@ -1225,11 +1335,13 @@ mod tests {
     use crate::snippets;
     use crate::testing::render_at;
 
-    /// Parts 1 and 2 (Buttons to Code block): each entry, a control its demo renders, and the snippet its
-    /// page must show. The snippets are listed by hand so the test does not trust `demo()`.
+    /// Every Elements entry: a control its demo renders, and the snippet its page must show. The
+    /// snippets are listed by hand so the test does not trust `demo()`.
     /// Spinner and Kbd share one demo, as do Field, Input, Textarea and Select, Avatar and AvatarGroup,
-    /// and Toggle and ToggleGroup, so within those groups the demo marker only proves the slug's own
-    /// control is there. The snippet tells the part 1 pages apart; see `SHARED_SNIPPETS` for part 2.
+    /// Toggle and ToggleGroup, Message and Bubble, Suggestions and Suggestion, Attachments and
+    /// Attachment, InlineCitation and Sources, and Drawer and Sheet, so within those groups the demo
+    /// marker only proves the slug's own control is there. Where the snippet is shared too, see
+    /// `SHARED_SNIPPETS`.
     fn own_pages() -> Vec<(&'static str, &'static str, &'static str)> {
         vec![
         ("button", r#"id="counter""#, snippets::BUTTON),
@@ -1269,11 +1381,36 @@ mod tests {
         ("table", r#"<caption id="invoices-caption">Invoices</caption>"#, snippets::TABLE),
         ("tooltip", r#"id="copy-tip-demo-tip""#, snippets::TOOLTIP),
         ("code-block", r#"class="code-block""#, snippets::CODE_BLOCK),
+        ("message", r#"<article class="message message--user" aria-label="You">"#, snippets::MESSAGE),
+        ("bubble", r#"<div class="bubble bubble--assistant">A bubble on its own"#, snippets::MESSAGE),
+        ("prompt-input", r#"<textarea class="prompt-input-field" id="prompt""#, snippets::PROMPT_INPUT),
+        ("suggestions", r#"class="suggestions" role="group" aria-label="Try asking""#, snippets::SUGGESTIONS),
+        ("suggestion", r#"<button class="suggestion" type="button">Draft a reply</button>"#, snippets::SUGGESTIONS),
+        ("reasoning", r#"class="reasoning reasoning--streaming open""#, snippets::REASONING),
+        ("attachments", r#"class="attachments" role="list" aria-label="Files to send""#, snippets::ATTACHMENTS),
+        ("attachment", r#"aria-label="Remove brief.pdf""#, snippets::ATTACHMENTS),
+        ("inline-citation", r#"<span class="citation" id="cite-1""#, snippets::CITATIONS),
+        ("sources", r#"<ol class="sources-list""#, snippets::CITATIONS),
+        ("streaming", "streaming-marker streaming-marker--caret", snippets::STREAMING),
+        ("tool-call", r#"class="tool-call tool-call--failed""#, snippets::TOOL_CALL),
+        ("toast-region", r#"class="toast-region" role="region""#, snippets::TOAST),
+        ("message-scroller", r#"id="transcript" role="region""#, snippets::MESSAGE_SCROLLER),
+        ("popover", r#"id="share-popover""#, snippets::POPOVER),
+        ("drawer", r#"<dialog class="drawer drawer--end""#, snippets::DRAWER),
+        ("sheet", "drawer--sheet", snippets::DRAWER),
         ]
     }
 
     /// Pairs that intentionally show one snippet: each pair's single example builds both components.
-    const SHARED_SNIPPETS: [(&str, &str); 2] = [("avatar", "avatar-group"), ("toggle", "toggle-group")];
+    const SHARED_SNIPPETS: [(&str, &str); 7] = [
+        ("avatar", "avatar-group"),
+        ("toggle", "toggle-group"),
+        ("message", "bubble"),
+        ("suggestions", "suggestion"),
+        ("attachments", "attachment"),
+        ("inline-citation", "sources"),
+        ("drawer", "sheet"),
+    ];
 
     /// The snippet as the code block writes it into the HTML.
     fn escaped(snippet: &str) -> String {
@@ -1322,11 +1459,9 @@ mod tests {
     }
 
     #[test]
-    fn later_elements_still_link_to_the_long_page() {
-        let later = registry::all().iter().filter(|e| e.category == Category::Elements && !own_pages().iter().any(|(s, _, _)| *s == e.slug));
-        for entry in later {
-            let html = render_at(&entry.route().to_string());
-            assert!(html.contains("See it on the Elements page") && !html.contains("component-page-demo-fill"), "{}: {html}", entry.slug);
+    fn every_elements_entry_has_its_own_demo() {
+        for entry in registry::all().iter().filter(|e| e.category == Category::Elements) {
+            assert!(super::demo(entry.slug).is_some(), "{} has no demo of its own", entry.slug);
         }
     }
 
