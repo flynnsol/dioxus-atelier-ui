@@ -44,36 +44,52 @@ fn looks_like_an_email(s: &str) -> bool {
     }
 }
 
-/// The live demo for an element's own page, by registry slug. Entries not split out yet (DAU-148, DAU-149) give None.
+/// The live demo for an element's own page, by registry slug, with its code from `snippets::snippet`.
+/// Entries not split out yet (DAU-149) give None.
 pub fn demo(slug: &str) -> Option<Demo> {
-    let (view, code) = match slug {
-        "button" => (rsx! { ButtonsDemo {} }, snippets::BUTTON),
-        "badge" => (rsx! { BadgesDemo {} }, snippets::BADGE),
-        // These share a demo; each page shows its own snippet. BUTTON_IN_USE and FORM stay on the long page only.
-        "spinner" | "kbd" => (rsx! { SpinnerDemo {} }, if slug == "kbd" { snippets::KBD } else { snippets::SPINNER }),
-        "aspect-ratio" => (rsx! { AspectRatioDemo {} }, snippets::ASPECT_RATIO),
-        "separator" => (rsx! { SeparatorDemo {} }, snippets::SEPARATOR),
-        "skeleton" => (rsx! { SkeletonDemo {} }, snippets::SKELETON),
-        "switch" => (rsx! { SwitchDemo {} }, snippets::SWITCH),
-        "checkbox" => (rsx! { CheckboxDemo {} }, snippets::CHECKBOX),
-        "radio-group" => (rsx! { RadioGroupDemo {} }, snippets::RADIO_GROUP),
-        "progress" => (rsx! { ProgressDemo {} }, snippets::PROGRESS),
-        "slider" => (rsx! { SliderDemo {} }, snippets::SLIDER),
-        "field" | "input" | "textarea" | "select" => {
-            let code = match slug {
-                "input" => snippets::INPUT,
-                "textarea" => snippets::TEXTAREA,
-                "select" => snippets::SELECT,
-                _ => snippets::FIELD,
-            };
-            (rsx! { FormDemo {} }, code)
-        }
-        "input-group" => (rsx! { InputGroupDemo {} }, snippets::INPUT_GROUP),
-        "otp-input" => (rsx! { OtpInputDemo {} }, snippets::OTP_INPUT),
-        "native-select" => (rsx! { NativeSelectDemo {} }, snippets::NATIVE_SELECT),
+    let view = match slug {
+        "button" => rsx! { ButtonsDemo {} },
+        "badge" => rsx! { BadgesDemo {} },
+        // The `|` arms share a demo on purpose; each page still shows the snippet for its own slug.
+        // BUTTON_IN_USE and FORM stay on the long page only.
+        "spinner" | "kbd" => rsx! { SpinnerDemo {} },
+        "aspect-ratio" => rsx! { AspectRatioDemo {} },
+        "separator" => rsx! { SeparatorDemo {} },
+        "skeleton" => rsx! { SkeletonDemo {} },
+        "switch" => rsx! { SwitchDemo {} },
+        "checkbox" => rsx! { CheckboxDemo {} },
+        "radio-group" => rsx! { RadioGroupDemo {} },
+        "progress" => rsx! { ProgressDemo {} },
+        "slider" => rsx! { SliderDemo {} },
+        "field" | "input" | "textarea" | "select" => rsx! { FormDemo {} },
+        "input-group" => rsx! { InputGroupDemo {} },
+        "otp-input" => rsx! { OtpInputDemo {} },
+        "native-select" => rsx! { NativeSelectDemo {} },
+        "hero" => rsx! { HeroDemo {} },
+        "card" => rsx! { CardsDemo {} },
+        "section" => rsx! { SectionsDemo {} },
+        "nav" => rsx! { NavDemo {} },
+        "footer" => rsx! { FooterDemo {} },
+        "empty-state" => rsx! { EmptyStateDemo {} },
+        "alert" => rsx! { AlertDemo {} },
+        "breadcrumb" => rsx! { BreadcrumbDemo {} },
+        "avatar" | "avatar-group" => rsx! { AvatarDemo {} },
+        "toggle" | "toggle-group" => rsx! { ToggleDemo {} },
+        "button-group" => rsx! { ButtonGroupDemo {} },
+        "pagination" => rsx! { PaginationDemo {} },
+        "scroll-area" => rsx! { ScrollAreaDemo {} },
+        "table" => rsx! { TableDemo {} },
+        "tooltip" => rsx! { TooltipDemo {} },
+        "code-block" => rsx! { CodeBlockDemo {} },
         _ => return None,
     };
-    Some(Demo { view: rsx! { OwnPage { {view} } }, code })
+    Some(Demo { view: rsx! { OwnPage { {view} } }, code: snippets::snippet(slug)? })
+}
+
+/// True inside `OwnPage`, which only `demo()` sets. `LongPageCode` and the hero's code section use it
+/// to show code on the long /elements page only.
+fn on_own_page() -> bool {
+    try_use_context::<OnOwnPage>().is_some()
 }
 
 /// Marks a demo shown on its own page, where the page already shows the code once below it.
@@ -92,7 +108,7 @@ fn OwnPage(children: Element) -> Element {
 /// template's Code section. It wraps `crate::code::Code`, which always renders.
 #[component]
 fn LongPageCode(snippet: &'static str, #[props(default)] title: &'static str) -> Element {
-    if try_use_context::<OnOwnPage>().is_some() {
+    if on_own_page() {
         return rsx! {};
     }
     rsx! {
@@ -127,6 +143,22 @@ pub fn Elements() -> Element {
         InputGroupDemo {}
         OtpInputDemo {}
         NativeSelectDemo {}
+        HeroDemo {}
+        CardsDemo {}
+        SectionsDemo {}
+        NavDemo {}
+        FooterDemo {}
+        EmptyStateDemo {}
+        AlertDemo {}
+        BreadcrumbDemo {}
+        AvatarDemo {}
+        ToggleDemo {}
+        ButtonGroupDemo {}
+        PaginationDemo {}
+        ScrollAreaDemo {}
+        TableDemo {}
+        TooltipDemo {}
+        CodeBlockDemo {}
         LaterElements {}
     }
 }
@@ -504,27 +536,15 @@ fn NativeSelectDemo() -> Element {
     }
 }
 
-/// The rest of the long page, split into own pages by DAU-148 and DAU-149.
+/// The hero, with pickers for its background, alignment, size and text width.
 #[component]
-fn LaterElements() -> Element {
+fn HeroDemo() -> Element {
     let mut hero_bg = use_signal(|| HeroBackground::Mesh);
     let mut hero_align = use_signal(|| HeroAlign::Start);
     let mut hero_size = use_signal(|| HeroSize::Medium);
     let mut hero_width = use_signal(|| HeroWidth::Full);
-    let mut thinking = use_signal(|| true);
-    let mut alert_shown = use_signal(|| true);
-    let mut pinned = use_signal(|| true);
-    let mut align = use_signal(|| vec!["left".to_string()]);
-    let mut styles = use_signal(|| vec!["b".to_string()]);
-    let mut results_page = use_signal(|| 4);
-    let mut invoice = use_signal(|| "INV-002".to_string());
-    let mut draft = use_signal(String::new);
-    let mut sent = use_signal(Vec::<String>::new);
-    let mut picked_prompt = use_signal(|| None::<String>);
-    let mut replies = use_signal(|| 8usize);
-    let mut drawer_side = use_signal(|| None::<DrawerSide>);
-    let mut sheet_open = use_signal(|| false);
-    let mut files = use_signal(|| vec![("brief.pdf", Some(1_258_291u64)), ("photo.svg", Some(48_200)), ("site.zip", Some(73_400_320)), ("notes", None)]);
+    // Read once, before any branch: the lookup is a hook.
+    let own_page = on_own_page();
     rsx! {
         section { class: "container section-tight",
             h2 { class: "section-title", "Hero" }
@@ -586,9 +606,18 @@ fn LaterElements() -> Element {
             },
             media: rsx! { div { class: "demo-image", role: "img", aria_label: "A placeholder for product media" } },
         }
-        section { class: "container section-tight",
-            LongPageCode { snippet: snippets::HERO }
+        if !own_page {
+            section { class: "container section-tight",
+                LongPageCode { snippet: snippets::HERO }
+            }
         }
+    }
+}
+
+/// Cards: plain, highlighted and with a glow.
+#[component]
+fn CardsDemo() -> Element {
+    rsx! {
         section { class: "container section-tight",
             h2 { class: "section-title", "Cards" }
             p { class: "muted", "Use one highlighted card per page." }
@@ -608,6 +637,13 @@ fn LaterElements() -> Element {
             }
             LongPageCode { snippet: snippets::CARD }
         }
+    }
+}
+
+/// Page sections in each tone.
+#[component]
+fn SectionsDemo() -> Element {
+    rsx! {
         section { class: "container section-tight",
             h2 { class: "section-title", "Sections" }
             p { class: "muted", "One job and one headline each. Alternate the tones down a page, with at most one accent section." }
@@ -630,6 +666,13 @@ fn LaterElements() -> Element {
             }
             LongPageCode { snippet: snippets::section() }
         }
+    }
+}
+
+/// A Nav in a frame.
+#[component]
+fn NavDemo() -> Element {
+    rsx! {
         section { class: "container section-tight",
             h2 { class: "section-title", "Navigation" }
             p { class: "muted", "The header above is a Nav. Narrow the window to see the menu button; the actions stay beside it." }
@@ -645,6 +688,13 @@ fn LaterElements() -> Element {
             }
             LongPageCode { snippet: snippets::NAV }
         }
+    }
+}
+
+/// A Footer in a frame.
+#[component]
+fn FooterDemo() -> Element {
+    rsx! {
         section { class: "container section-tight",
             h2 { class: "section-title", "Footer" }
             p { class: "muted", "The page footer below is a Footer: a brand, links and an optional legal line." }
@@ -661,6 +711,13 @@ fn LaterElements() -> Element {
             }
             LongPageCode { snippet: snippets::FOOTER }
         }
+    }
+}
+
+/// An empty state with an action.
+#[component]
+fn EmptyStateDemo() -> Element {
+    rsx! {
         section { class: "container section-tight",
             h2 { class: "section-title", "Empty state" }
             p { class: "muted", "For a screen with nothing to show yet: an icon, a headline, a line of text and one action." }
@@ -673,6 +730,14 @@ fn LaterElements() -> Element {
             }
             LongPageCode { snippet: snippets::EMPTY_STATE }
         }
+    }
+}
+
+/// Every alert tone, and one that closes.
+#[component]
+fn AlertDemo() -> Element {
+    let mut alert_shown = use_signal(|| true);
+    rsx! {
         section { class: "container section-tight",
             h2 { class: "section-title", "Alert" }
             p { class: "muted", "An inline message in four tones. Info and success are polite; warning and danger interrupt. The close button is a 44px target." }
@@ -688,6 +753,13 @@ fn LaterElements() -> Element {
             }
             LongPageCode { snippet: snippets::ALERT }
         }
+    }
+}
+
+/// A breadcrumb that folds its middle.
+#[component]
+fn BreadcrumbDemo() -> Element {
+    rsx! {
         section { class: "container section-tight",
             h2 { class: "section-title", "Breadcrumb" }
             p { class: "muted", "A trail from the top of the site to this page. The last item is the current page; a long trail folds its middle behind a button." }
@@ -703,6 +775,13 @@ fn LaterElements() -> Element {
             }
             LongPageCode { snippet: snippets::BREADCRUMB }
         }
+    }
+}
+
+/// Avatars in three sizes and an avatar group. Avatar and AvatarGroup share it.
+#[component]
+fn AvatarDemo() -> Element {
+    rsx! {
         section { class: "container section-tight",
             h2 { class: "section-title", "Avatar" }
             p { class: "muted", "A picture in a circle, or the initials when there is none. A group overlaps them and counts the rest." }
@@ -718,6 +797,16 @@ fn LaterElements() -> Element {
             }
             LongPageCode { snippet: snippets::AVATAR }
         }
+    }
+}
+
+/// A toggle and both kinds of toggle group. Toggle and ToggleGroup share it.
+#[component]
+fn ToggleDemo() -> Element {
+    let mut pinned = use_signal(|| true);
+    let mut align = use_signal(|| vec!["left".to_string()]);
+    let mut styles = use_signal(|| vec!["b".to_string()]);
+    rsx! {
         section { class: "container section-tight",
             h2 { class: "section-title", "Toggle" }
             p { class: "muted", "A button that stays pressed. A group presses one, or any number with multiple; Tab reaches one toggle and the arrow keys move between them." }
@@ -739,6 +828,13 @@ fn LaterElements() -> Element {
             }
             LongPageCode { snippet: snippets::TOGGLE }
         }
+    }
+}
+
+/// An attached and a vertical button group.
+#[component]
+fn ButtonGroupDemo() -> Element {
+    rsx! {
         section { class: "container section-tight",
             h2 { class: "section-title", "Button group" }
             p { class: "muted", "A named set of related buttons in a row or a column. Attached buttons share their borders; each stays a 44px target and its own tab stop." }
@@ -755,12 +851,27 @@ fn LaterElements() -> Element {
             }
             LongPageCode { snippet: snippets::BUTTON_GROUP }
         }
+    }
+}
+
+/// Pagination on page 4 of 12.
+#[component]
+fn PaginationDemo() -> Element {
+    let mut results_page = use_signal(|| 4);
+    rsx! {
         section { class: "container section-tight",
             h2 { class: "section-title", "Pagination" }
             p { class: "muted", "Previous, next and the pages around this one, with an ellipsis for each gap. On a phone it folds to previous, Page N of M and next." }
             Pagination { page: results_page(), total: 12, label: "Results pages", onchange: move |p| results_page.set(p) }
             LongPageCode { snippet: snippets::PAGINATION }
         }
+    }
+}
+
+/// A vertical and a horizontal scroll area.
+#[component]
+fn ScrollAreaDemo() -> Element {
+    rsx! {
         section { class: "container section-tight",
             h2 { class: "section-title", "Scroll area" }
             p { class: "muted", "A named scroll box. Tab to it and the arrow keys scroll it; a soft shadow marks each edge with more to see." }
@@ -782,6 +893,14 @@ fn LaterElements() -> Element {
             }
             LongPageCode { snippet: snippets::SCROLL_AREA }
         }
+    }
+}
+
+/// A table with a selected and a disabled row.
+#[component]
+fn TableDemo() -> Element {
+    let mut invoice = use_signal(|| "INV-002".to_string());
+    rsx! {
         section { class: "container section-tight",
             h2 { class: "section-title", "Table" }
             p { class: "muted", "A semantic table in a scroll region named by its caption. The header sticks while it scrolls; rows are 44px, and with onselect each enabled row is a tab stop that Enter or Space picks." }
@@ -810,6 +929,13 @@ fn LaterElements() -> Element {
             }
             LongPageCode { snippet: snippets::TABLE }
         }
+    }
+}
+
+/// Two tooltips, one placed below.
+#[component]
+fn TooltipDemo() -> Element {
+    rsx! {
         section { class: "container section-tight",
             h2 { class: "section-title", "Tooltip" }
             p { class: "muted", "A short hint that shows after a moment of hover or focus and hides as soon as you leave. Escape dismisses it; the trigger is described by it, so a screen reader reads both." }
@@ -823,6 +949,13 @@ fn LaterElements() -> Element {
             }
             LongPageCode { snippet: snippets::TOOLTIP }
         }
+    }
+}
+
+/// Two code blocks.
+#[component]
+fn CodeBlockDemo() -> Element {
+    rsx! {
         section { class: "container section-tight",
             h2 { class: "section-title", "Code block" }
             p { class: "muted", "Code with a language label and a copy button. After a copy the button reads Copied for two seconds and a screen reader hears it; the code itself is a tab stop, so the arrow keys scroll a long line." }
@@ -832,6 +965,21 @@ fn LaterElements() -> Element {
             }
             LongPageCode { snippet: snippets::CODE_BLOCK }
         }
+    }
+}
+
+/// The rest of the long page, split into own pages by DAU-149.
+#[component]
+fn LaterElements() -> Element {
+    let mut thinking = use_signal(|| true);
+    let mut draft = use_signal(String::new);
+    let mut sent = use_signal(Vec::<String>::new);
+    let mut picked_prompt = use_signal(|| None::<String>);
+    let mut replies = use_signal(|| 8usize);
+    let mut drawer_side = use_signal(|| None::<DrawerSide>);
+    let mut sheet_open = use_signal(|| false);
+    let mut files = use_signal(|| vec![("brief.pdf", Some(1_258_291u64)), ("photo.svg", Some(48_200)), ("site.zip", Some(73_400_320)), ("notes", None)]);
+    rsx! {
         section { class: "container section-tight",
             h2 { class: "section-title", "Message" }
             p { class: "muted", "One turn of a conversation. Your turns sit at the end in the accent colour, replies at the start on the surface; each is an article named by its author, and its actions are a named group of 44px buttons." }
@@ -1078,11 +1226,13 @@ mod tests {
     use crate::snippets;
     use crate::testing::render_at;
 
-    /// Part 1 (Buttons to Native select): each entry, a control its demo renders, and the snippet its
+    /// Parts 1 and 2 (Buttons to Code block): each entry, a control its demo renders, and the snippet its
     /// page must show. The snippets are listed by hand so the test does not trust `demo()`.
-    /// Spinner and Kbd share one demo, as do Field, Input, Textarea and Select, so within those groups
-    /// the demo marker only proves the slug's own control is there; the snippet tells the pages apart.
-    const OWN_PAGES: [(&str, &str, &str); 19] = [
+    /// Spinner and Kbd share one demo, as do Field, Input, Textarea and Select, Avatar and AvatarGroup,
+    /// and Toggle and ToggleGroup, so within those groups the demo marker only proves the slug's own
+    /// control is there. The snippet tells the part 1 pages apart; see `SHARED_SNIPPETS` for part 2.
+    fn own_pages() -> [(&'static str, &'static str, &'static str); 37] {
+        [
         ("button", r#"id="counter""#, snippets::BUTTON),
         ("badge", r#"class="pill pill--success""#, snippets::BADGE),
         ("spinner", r#"class="spinner"#, snippets::SPINNER),
@@ -1102,7 +1252,29 @@ mod tests {
         ("input-group", r#"class="input-group""#, snippets::INPUT_GROUP),
         ("otp-input", r#"class="otp""#, snippets::OTP_INPUT),
         ("native-select", r#"id="country""#, snippets::NATIVE_SELECT),
-    ];
+        ("hero", r#"class="hero hero--split"#, snippets::HERO),
+        ("card", r#"class="card card--highlight""#, snippets::CARD),
+        ("section", "section--accent", snippets::section()),
+        ("nav", r#"aria-label="Example navigation""#, snippets::NAV),
+        ("footer", r#"<footer class="footer">"#, snippets::FOOTER),
+        ("empty-state", r#"<h3 class="empty-state-title">No messages yet</h3>"#, snippets::EMPTY_STATE),
+        ("alert", r#"class="alert-close""#, snippets::ALERT),
+        ("breadcrumb", r#"aria-label="Show 2 more""#, snippets::BREADCRUMB),
+        ("avatar", r#"<span class="avatar-initials" aria-hidden="true">AT</span>"#, snippets::AVATAR),
+        ("avatar-group", r#"role="group" aria-label="Reviewers""#, snippets::AVATAR),
+        ("toggle", r#"aria-pressed="true" aria-label="Pin""#, snippets::TOGGLE),
+        ("toggle-group", r#"role="group" aria-label="Text style""#, snippets::TOGGLE),
+        ("button-group", r#"role="group" aria-label="Text alignment""#, snippets::BUTTON_GROUP),
+        ("pagination", r#"<li class="pagination-compact">Page 4 of 12</li>"#, snippets::PAGINATION),
+        ("scroll-area", r#"aria-label="Release notes" tabindex="0""#, snippets::SCROLL_AREA),
+        ("table", r#"<caption id="invoices-caption">Invoices</caption>"#, snippets::TABLE),
+        ("tooltip", r#"id="copy-tip-demo-tip""#, snippets::TOOLTIP),
+        ("code-block", r#"class="code-block""#, snippets::CODE_BLOCK),
+        ]
+    }
+
+    /// Pairs that intentionally show one snippet: each pair's single example builds both components.
+    const SHARED_SNIPPETS: [(&str, &str); 2] = [("avatar", "avatar-group"), ("toggle", "toggle-group")];
 
     /// The snippet as the code block writes it into the HTML.
     fn escaped(snippet: &str) -> String {
@@ -1110,17 +1282,18 @@ mod tests {
     }
 
     #[test]
-    fn every_part_one_page_shows_a_different_snippet() {
-        for (i, (a, _, x)) in OWN_PAGES.iter().enumerate() {
-            for (b, _, y) in &OWN_PAGES[i + 1..] {
-                assert_ne!(x, y, "{a} and {b} show the same snippet");
+    fn every_own_page_shows_a_different_snippet_unless_it_shares_one_on_purpose() {
+        for (i, (a, _, x)) in own_pages().iter().enumerate() {
+            for (b, _, y) in &own_pages()[i + 1..] {
+                let shared = SHARED_SNIPPETS.contains(&(*a, *b));
+                assert_eq!(x == y, shared, "{a} and {b}: same snippet is {}, shared on purpose is {shared}", x == y);
             }
         }
     }
 
     #[test]
-    fn every_part_one_element_has_its_own_page_with_its_demo_and_one_code_example() {
-        for (slug, marker, snippet) in OWN_PAGES {
+    fn every_split_element_has_its_own_page_with_its_demo_and_one_code_example() {
+        for (slug, marker, snippet) in own_pages() {
             let entry = registry::find("elements", slug).unwrap_or_else(|| panic!("no entry {slug}"));
             let html = render_at(&entry.route().to_string());
             let page = html.split(r#"class="component-page-demo""#).nth(1).unwrap_or_else(|| panic!("{slug} has no demo: {html}"));
@@ -1136,7 +1309,7 @@ mod tests {
 
     #[test]
     fn later_elements_still_link_to_the_long_page() {
-        let later = registry::all().iter().filter(|e| e.category == Category::Elements && !OWN_PAGES.iter().any(|(s, _, _)| *s == e.slug));
+        let later = registry::all().iter().filter(|e| e.category == Category::Elements && !own_pages().iter().any(|(s, _, _)| *s == e.slug));
         for entry in later {
             let html = render_at(&entry.route().to_string());
             assert!(html.contains("See it on the Elements page") && !html.contains("component-page-demo-fill"), "{}: {html}", entry.slug);
