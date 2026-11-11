@@ -548,6 +548,11 @@ html:has(dialog.modal[open]) { overflow: hidden; scrollbar-gutter: stable; }
 
 /* Badges: .pill is the neutral one. */
 .pill--accent { color: var(--color-accent-text); border-color: currentColor; }
+/* Badge fills. Outline is the base above; solid and soft are built only from theme tokens. */
+.pill--solid { background: var(--color-text); border-color: var(--color-text); color: var(--color-bg); }
+.pill--solid.pill--accent { background: var(--color-accent); border-color: var(--color-accent); color: var(--color-accent-contrast); }
+.pill--soft { background: var(--color-surface-alt); border-color: transparent; color: var(--color-text-muted); }
+.pill--soft.pill--accent { background: color-mix(in srgb, var(--color-accent) 16%, transparent); border-color: transparent; color: var(--color-accent-text); }
 
 /* Cards: the one accent card on a page. */
 .card--highlight { background: var(--color-accent); border-color: transparent; color: var(--color-accent-contrast); }
@@ -1290,4 +1295,114 @@ html:has(dialog.modal[open]) { overflow: hidden; scrollbar-gutter: stable; }
 }
 @media (prefers-reduced-motion: reduce) {
   .table-row { transition: none; }
+}
+
+/* OtpInput: one box per character of a one-time code. Each box is a 44px target with a large, centred,
+   tabular character; focus, error and disabled states follow .input. Tokens only, so it follows the
+   light and dark themes; the border colour change is stilled for reduced motion. */
+.otp { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.otp-cell {
+  width: 3rem;
+  min-width: 44px;
+  min-height: 44px;
+  padding: var(--space-2) 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--space-3);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-size: 1.25rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  caret-color: var(--color-accent-text);
+  transition: border-color var(--dur-fast) var(--ease-out);
+}
+.otp-cell:focus-visible { border-color: var(--color-accent-text); outline: 2px solid var(--color-accent-text); outline-offset: 2px; }
+.otp-cell[aria-invalid="true"] { border-color: var(--color-danger); }
+.otp-cell:disabled { background: var(--color-surface-alt); opacity: 0.6; cursor: not-allowed; }
+@media (hover: hover) and (pointer: fine) {
+  .otp-cell:hover:not(:disabled):not([aria-invalid="true"]) { border-color: var(--color-accent-text); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .otp-cell { transition: none; }
+}
+
+/* Tooltip: a short hint over (or under) its trigger. Hidden until hovered or focused; it waits
+   --tooltip-delay before showing and hides at once. Inverted from the tokens (text colour as the fill),
+   so it reads in the light and dark themes. A transparent bridge keeps it open while the pointer moves
+   onto it. Reduced motion drops the fade and slide but keeps the wait. */
+.tooltip { position: relative; display: inline-flex; }
+.tooltip-bubble {
+  position: absolute;
+  left: 50%;
+  translate: -50% 0;
+  z-index: 20;
+  width: max-content;
+  max-width: min(20rem, 80vw);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--space-2);
+  background: var(--color-text);
+  color: var(--color-bg);
+  font-family: var(--font-body);
+  font-size: 0.875rem;
+  line-height: 1.4;
+  text-align: center;
+  white-space: normal;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(var(--tooltip-shift, 4px));
+  transition: opacity var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out), visibility 0s linear;
+}
+.tooltip-bubble::before { content: ""; position: absolute; inset: calc(-1 * var(--space-2)) 0; }
+.tooltip--top .tooltip-bubble { bottom: calc(100% + var(--space-2)); }
+.tooltip--bottom .tooltip-bubble { top: calc(100% + var(--space-2)); --tooltip-shift: -4px; }
+.tooltip[data-state="open"] .tooltip-bubble {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+  transition-delay: var(--tooltip-delay);
+}
+@media (prefers-reduced-motion: reduce) {
+  .tooltip-bubble { transition: visibility 0s linear; transform: none; }
+}
+
+/* CodeBlock: a language label and a copy button over a scrollable, focusable <pre>. After a copy the button
+   reads "Copied" in the accent (or "Copy failed" in danger) and a live region announces it. The button is a
+   44px target; tokens only, so it follows the light and dark themes. */
+.code-block { border: 1px solid var(--color-border); border-radius: var(--space-3); background: var(--color-surface-alt); color: var(--color-text); overflow: hidden; }
+.code-block-header { display: flex; align-items: center; gap: var(--space-2); padding-inline-start: var(--space-4); border-bottom: 1px solid var(--color-border); background: var(--color-surface); }
+.code-block-language { font-size: var(--text-label); font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--color-text-muted); }
+.code-block-copy {
+  margin-inline-start: auto;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 var(--space-4);
+  border: none;
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  font-size: 0.875rem;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+.code-block-copy:focus-visible { outline: 2px solid var(--color-accent-text); outline-offset: -2px; }
+.code-block-copy[data-state="copied"] { color: var(--color-accent-text); font-weight: 600; }
+.code-block-copy[data-state="failed"] { color: var(--color-danger); }
+@media (hover: hover) and (pointer: fine) {
+  .code-block-copy:hover { background: var(--color-surface-alt); }
+}
+.code-block-pre {
+  margin: 0;
+  padding: var(--space-4);
+  overflow-x: auto;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.875rem;
+  line-height: 1.6;
+  tab-size: 4;
+}
+.code-block-pre:focus-visible { outline: 2px solid var(--color-accent-text); outline-offset: -2px; }
+.code-block-pre code { font: inherit; white-space: pre; }
+@media (prefers-reduced-motion: reduce) {
+  .code-block-copy { transition: none; }
 }

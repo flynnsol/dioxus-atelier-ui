@@ -32,8 +32,11 @@ mod input_group;
 mod pagination;
 mod scroll_area;
 mod table;
+mod otp_input;
+mod tooltip;
+mod code_block;
 
-pub use badge::{Badge, BadgeTone};
+pub use badge::{Badge, BadgeFill, BadgeTone};
 pub use button::{Button, ButtonSize, ButtonVariant};
 pub use card::Card;
 pub use checkbox::Checkbox;
@@ -65,6 +68,9 @@ pub use input_group::InputGroup;
 pub use pagination::{pagination_items, PageItem, Pagination};
 pub use scroll_area::{ScrollArea, ScrollAreaOrientation};
 pub use table::{Table, TableAlign, TableColumn, TableRow, TableRowState};
+pub use otp_input::{otp_backspace, otp_move, otp_type, OtpInput};
+pub use tooltip::{Tooltip, TooltipPlacement};
+pub use code_block::CodeBlock;
 
 #[cfg(test)]
 pub(crate) fn render(app: fn() -> dioxus::prelude::Element) -> String {

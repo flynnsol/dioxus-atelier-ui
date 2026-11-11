@@ -46,6 +46,8 @@ pub fn Elements() -> Element {
     let mut styles = use_signal(|| vec!["b".to_string()]);
     let mut country = use_signal(String::new);
     let mut site = use_signal(String::new);
+    let mut otp = use_signal(String::new);
+    let mut otp_done = use_signal(|| None::<String>);
     let mut results_page = use_signal(|| 4);
     let mut invoice = use_signal(|| "INV-002".to_string());
     rsx! {
@@ -80,6 +82,10 @@ pub fn Elements() -> Element {
             div { class: "element-row",
                 Badge { "Draft" }
                 Badge { tone: BadgeTone::Accent, "New" }
+                Badge { fill: BadgeFill::Soft, "Archived" }
+                Badge { tone: BadgeTone::Accent, fill: BadgeFill::Soft, "Beta" }
+                Badge { fill: BadgeFill::Solid, "Live" }
+                Badge { tone: BadgeTone::Accent, fill: BadgeFill::Solid, "Featured" }
             }
             Code { snippet: snippets::BADGE }
         }
@@ -281,6 +287,18 @@ pub fn Elements() -> Element {
                 }
             }
             Code { snippet: snippets::INPUT_GROUP }
+        }
+        section { class: "container section-tight",
+            h2 { class: "section-title", "One-time code" }
+            p { class: "muted", "One 44px box per digit. Typing moves on, Backspace steps back, the arrow keys move between boxes, and a pasted or autofilled code fills them all." }
+            div { class: "field",
+                label { class: "field-label", r#for: "otp-0", "Verification code" }
+                OtpInput { id: "otp", label: "Verification code", value: otp(), onchange: move |c| otp.set(c), oncomplete: move |c| otp_done.set(Some(c)) }
+                if let Some(code) = otp_done() {
+                    p { class: "field-hint", role: "status", "Checking {code}…" }
+                }
+            }
+            Code { snippet: snippets::OTP_INPUT }
         }
         section { class: "container section-tight",
             h2 { class: "section-title", "Native select" }
@@ -538,6 +556,28 @@ pub fn Elements() -> Element {
             }
             Code { snippet: snippets::TABLE }
         }
+        section { class: "container section-tight",
+            h2 { class: "section-title", "Tooltip" }
+            p { class: "muted", "A short hint that shows after a moment of hover or focus and hides as soon as you leave. Escape dismisses it; the trigger is described by it, so a screen reader reads both." }
+            div { style: "display: flex; flex-wrap: wrap; gap: var(--space-4); padding-block: var(--space-8);",
+                Tooltip { content: "Copy the link to this page", id: "copy-tip-demo",
+                    Button { variant: ButtonVariant::Secondary, "Copy link" }
+                }
+                Tooltip { content: "Opens in a new tab", placement: TooltipPlacement::Bottom, delay_ms: 600,
+                    Button { variant: ButtonVariant::Ghost, href: "https://dioxuslabs.com", "Dioxus" }
+                }
+            }
+            Code { snippet: snippets::TOOLTIP }
+        }
+        section { class: "container section-tight",
+            h2 { class: "section-title", "Code block" }
+            p { class: "muted", "Code with a language label and a copy button. After a copy the button reads Copied for two seconds and a screen reader hears it; the code itself is a tab stop, so the arrow keys scroll a long line." }
+            div { style: "display: grid; gap: var(--space-4); max-width: 40rem;",
+                CodeBlock { language: "Rust", code: "fn main() {{\n    println!(\"Hello from Atelier\");\n}}" }
+                CodeBlock { language: "Shell", label: "Install command", code: "cargo add atelier-ui" }
+            }
+            Code { snippet: snippets::CODE_BLOCK }
+        }
     }
 }
 
@@ -565,6 +605,16 @@ mod tests {
             assert!(snippets::EMPTY_STATE.contains(text), "the example leaves out {text:?}");
         }
         assert!(html.contains("When someone writes to you, it shows up here.") && html.contains("Write one"), "{html}");
+    }
+
+    #[test]
+    fn the_elements_page_demonstrates_an_otp_input_that_matches_its_example() {
+        let html = render_at("/elements");
+        assert!(html.contains(r#"<div class="otp" role="group" aria-label="Verification code" id="otp">"#), "{html}");
+        assert!(html.contains(r#"for="otp-0""#) && html.contains(r#"aria-label="Digit 6 of 6""#), "{html}");
+        for text in ["OtpInput {", "onchange", "oncomplete", "numeric: false"] {
+            assert!(snippets::OTP_INPUT.contains(text), "the example leaves out {text:?}");
+        }
     }
 
     #[test]
@@ -656,6 +706,17 @@ mod tests {
         assert!(html.contains(r#"<option value="" disabled="true" selected="true">Choose a country</option>"#), "{html}");
         for text in ["NativeSelect {", "placeholder: \"Choose a country\"", "oninput"] {
             assert!(snippets::NATIVE_SELECT.contains(text), "the example leaves out {text:?}");
+        }
+    }
+
+    #[test]
+    fn the_elements_page_demonstrates_tooltips_that_match_their_example() {
+        let html = render_at("/elements");
+        assert!(html.contains(r#"<span class="tooltip tooltip--top" id="copy-tip-demo" data-state="closed""#), "{html}");
+        assert!(html.contains(r#"<span class="tooltip-bubble" role="tooltip" id="copy-tip-demo-tip">Copy the link to this page</span>"#), "{html}");
+        assert!(html.contains(r#"class="tooltip tooltip--bottom""#), "{html}");
+        for text in ["Tooltip {", "content: \"Copy the link to this page\"", "TooltipPlacement::Bottom", "delay_ms"] {
+            assert!(snippets::TOOLTIP.contains(text), "the example leaves out {text:?}");
         }
     }
 

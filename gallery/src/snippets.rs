@@ -31,8 +31,12 @@ Button { href: "#main", "A link that looks like a button" }
 Button { href: "#main", disabled: true, "A disabled link" }   // no href is written, so it cannot be followed
 Button { variant: ButtonVariant::Primary, class: "btn--arrow", "With an arrow" Arrow {} }"##;
 
-pub const BADGE: &str = r#"Badge { "Draft" }
-Badge { tone: BadgeTone::Accent, "New" }"#;
+pub const BADGE: &str = r#"Badge { "Draft" }                                    // outline is the default fill
+Badge { tone: BadgeTone::Accent, "New" }
+Badge { fill: BadgeFill::Soft, "Archived" }
+Badge { tone: BadgeTone::Accent, fill: BadgeFill::Soft, "Beta" }
+Badge { fill: BadgeFill::Solid, "Live" }
+Badge { tone: BadgeTone::Accent, fill: BadgeFill::Solid, "Featured" }"#;
 
 pub const SPINNER: &str = r#"Spinner {}                                // announces "Loading"
 Spinner { label: "Saving your changes" }"#;
@@ -157,6 +161,12 @@ pub const SCROLL_AREA: &str = r#"ScrollArea { label: "Release notes", max_height
 ScrollArea { label: "Tags", orientation: ScrollAreaOrientation::Horizontal,
     div { style: "display: flex; gap: var(--space-2); width: max-content;", /* badges */ }
 }"#;
+pub const TOOLTIP: &str = r#"Tooltip { content: "Copy the link to this page",   // shows after 300ms of hover or focus; Escape hides it
+    Button { "Copy link" }                           // gets aria-describedby pointing at the tip
+}
+Tooltip { content: "Opens in a new tab", placement: TooltipPlacement::Bottom, delay_ms: 600,
+    Button { href: "https://dioxuslabs.com", "Dioxus" }
+}"#;
 pub const TABLE: &str = r#"let mut picked = use_signal(|| "INV-002".to_string());
 Table {
     caption: "Invoices",   // names the table and its scroll region
@@ -168,6 +178,10 @@ Table {
     ],
     onselect: move |key| picked.set(key),   // optional: rows become tab stops; Enter or Space picks
 }   // the header is sticky by default; cap the height with --table-max-height"#;
+pub const CODE_BLOCK: &str = r#"CodeBlock { language: "Rust", code: "let total = price * qty;" }   // the code region is named "Rust code"
+// In rsx a literal brace is written twice: code: "fn main() {{}}"
+CodeBlock { language: "Shell", label: "Install command", code: "cargo add atelier-ui" }
+// The copy button reads Copied for two seconds and a live region announces it."#;
 
 pub const CARD: &str = r#"Card { h3 { "Plain" } p { "A surface with a border." } }
 Card { highlight: true, h3 { "Highlighted" } }   // one per page
@@ -198,6 +212,17 @@ label { r#for: "q", "Search" }
 InputGroup { label: "Search", suffix: rsx! { Button { "Go" } },   // a button keeps its own tab stop
     Input { id: "q", input_type: InputType::Search }
 }"#;
+
+pub const OTP_INPUT: &str = r#"let mut code = use_signal(String::new);
+label { r#for: "otp-0", "Verification code" }   // the first box is {id}-0
+OtpInput {
+    id: "otp",
+    label: "Verification code",   // names the group; each box is "Digit N of 6"
+    value: code(),
+    onchange: move |c| code.set(c),   // typing, Backspace and paste all report the whole code
+    oncomplete: move |c| verify(c),   // once every box is full
+}
+OtpInput { id: "recovery", length: 8, numeric: false, name: "recovery" }   // letters too, submitted with a form"#;
 
 pub const TEXTAREA: &str = r#"Field {
     id: "message",
@@ -438,8 +463,11 @@ pub fn all() -> Vec<&'static str> {
 
     all.push(BUTTON_GROUP);
     all.push(INPUT_GROUP);
+    all.push(OTP_INPUT);
     all.push(PAGINATION);
     all.push(SCROLL_AREA);
     all.push(TABLE);
+    all.push(TOOLTIP);
+    all.push(CODE_BLOCK);
     all
 }
