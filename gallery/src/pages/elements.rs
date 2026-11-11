@@ -2,6 +2,7 @@ use crate::code::Code;
 use crate::snippets;
 use atelier_ui::elements::AspectRatio;
 use atelier_ui::prelude::*;
+use atelier_ui::elements::{Separator, SeparatorOrientation};
 use dioxus::prelude::*;
 
 const VARIANTS: [(ButtonVariant, &str); 3] = [
@@ -88,6 +89,18 @@ pub fn Elements() -> Element {
                 AspectRatio { p { class: "muted", "1 : 1" } }
             }
             Code { snippet: snippets::ASPECT_RATIO }
+        }
+        section { class: "container section-tight",
+            h2 { class: "section-title", "Separators" }
+            p { class: "muted", "A hairline between groups, with an optional centred label." }
+            Separator {}
+            Separator { label: "or" }
+            div { class: "element-row",
+                "Docs"
+                Separator { orientation: SeparatorOrientation::Vertical, decorative: true }
+                "Blog"
+            }
+            Code { snippet: snippets::SEPARATOR }
         }
         section { class: "container section-tight",
             h2 { class: "section-title", "Form fields" }

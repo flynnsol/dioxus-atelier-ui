@@ -41,6 +41,10 @@ Kbd { label: "Command", "⌘" }   // shows the symbol, reads out the name"#;
 pub const ASPECT_RATIO: &str = r#"AspectRatio { ratio: 16.0 / 9.0, img { src: "/photo.jpg", alt: "A view" } }
 AspectRatio { video { src: "/clip.mp4" } }        // a square by default"#;
 
+pub const SEPARATOR: &str = r#"Separator {}
+Separator { label: "or" }   // the label is also its accessible name
+Separator { orientation: SeparatorOrientation::Vertical, decorative: true }   // visual only"#;
+
 pub const CARD: &str = r#"Card { h3 { "Plain" } p { "A surface with a border." } }
 Card { highlight: true, h3 { "Highlighted" } }   // one per page
 Card { class: "glow", h3 { "With a hover effect" } }"#;
@@ -263,5 +267,7 @@ pub fn all() -> Vec<&'static str> {
     all.push(SPINNER);
     all.push(KBD);
     all.push(ASPECT_RATIO);
+
+    all.push(SEPARATOR);
     all
 }

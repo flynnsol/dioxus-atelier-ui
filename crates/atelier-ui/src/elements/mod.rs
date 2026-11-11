@@ -14,6 +14,7 @@ mod spinner;
 mod textarea;
 mod kbd;
 mod aspect_ratio;
+mod separator;
 
 pub use badge::{Badge, BadgeTone};
 pub use button::{Button, ButtonSize, ButtonVariant};
@@ -29,6 +30,7 @@ pub use spinner::Spinner;
 pub use textarea::Textarea;
 pub use kbd::Kbd;
 pub use aspect_ratio::AspectRatio;
+pub use separator::{Separator, SeparatorOrientation};
 
 #[cfg(test)]
 pub(crate) fn render(app: fn() -> dioxus::prelude::Element) -> String {

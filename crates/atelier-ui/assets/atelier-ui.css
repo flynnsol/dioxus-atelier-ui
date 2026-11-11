@@ -710,3 +710,13 @@ html:has(dialog.modal[open]) { overflow: hidden; scrollbar-gutter: stable; }
   background: var(--color-surface-alt);
 }
 .aspect-ratio > * { display: block; width: 100%; height: 100%; object-fit: cover; }
+
+/* Separator: a hairline drawn by ::before and ::after, so a label sits centred in the gap between them. */
+.separator { display: flex; align-items: center; gap: var(--space-3); color: var(--color-text-muted); font-size: 0.875rem; }
+.separator:empty { gap: 0; }
+.separator--horizontal { width: 100%; margin-block: var(--space-4); }
+.separator--vertical { flex-direction: column; align-self: stretch; min-height: 1em; margin-inline: var(--space-2); }
+.separator::before, .separator::after { content: ""; flex: 1; background: var(--color-border); }
+.separator--horizontal::before, .separator--horizontal::after { height: 1px; }
+.separator--vertical::before, .separator--vertical::after { width: 1px; }
+.separator-label { white-space: nowrap; }
