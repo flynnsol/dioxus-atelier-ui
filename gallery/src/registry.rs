@@ -7,7 +7,6 @@ use crate::routes::Route;
 pub enum Category { Foundations, Motion, Hover, Widgets, Elements }
 
 impl Category {
-    #[cfg_attr(not(test), expect(dead_code, reason = "read by the sidebar and index tickets"))]
     pub const ALL: [Category; 5] = [Category::Foundations, Category::Motion, Category::Hover, Category::Widgets, Category::Elements];
 
     /// Path segment (e.g. `elements` in `/elements/button`), display label, and the page with the live demos.
@@ -47,7 +46,6 @@ pub struct Entry {
 
 impl Entry {
     /// The component's own page, `/<category>/<slug>`.
-    #[cfg_attr(not(test), expect(dead_code, reason = "read by the sidebar and index tickets"))]
     pub fn route(&self) -> Route {
         Route::ComponentPage { category: self.category.slug().to_string(), slug: self.slug.to_string() }
     }
