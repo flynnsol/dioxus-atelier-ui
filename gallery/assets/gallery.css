@@ -150,7 +150,10 @@ main:focus { outline: none; }
 
 /* ---------- Command palette (DAU-134) ---------- */
 /* The header Search button and the Ctrl+K dialog. The dialog is the library .modal (atelier-ui.css), widened
-   and set just below the header; its open fade already stops for reduced motion there. Tokens only. */
+   and set just below the header; its open fade already stops for reduced motion there. Tokens only.
+   It overrides .modal width and its centring margin-block; max-width: none lifts the library's 440px cap,
+   which would otherwise clamp the width. The always-rendered host takes no grid cell in .shell-body. */
+.palette-host { display: contents; }
 .search-open { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 44px; }
 .search-open-keys { display: none; }
 .modal:has(.palette) { width: min(92vw, 36rem); max-width: none; margin-block: calc(var(--sidebar-top) + var(--space-4)) auto; }
