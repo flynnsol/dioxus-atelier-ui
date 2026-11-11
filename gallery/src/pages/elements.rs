@@ -38,6 +38,7 @@ pub fn Elements() -> Element {
     let mut done = use_signal(|| None::<String>);
     let mut toppings = use_signal(|| [true, false]);
     let mut size = use_signal(|| "m".to_string());
+    let mut alert_shown = use_signal(|| true);
     rsx! {
         section { class: "section container",
             span { class: "pill", "Elements" }
@@ -347,6 +348,51 @@ pub fn Elements() -> Element {
             }
             Code { snippet: snippets::EMPTY_STATE }
         }
+        section { class: "container section-tight",
+            h2 { class: "section-title", "Alert" }
+            p { class: "muted", "An inline message in four tones. Info and success are polite; warning and danger interrupt. The close button is a 44px target." }
+            div { style: "display: grid; gap: var(--space-3); max-width: 36rem;",
+                Alert { title: "Heads up", "The beta ends on Friday." }
+                Alert { tone: AlertTone::Success, "Your changes are live." }
+                Alert { tone: AlertTone::Warning, "Your card expires next month." }
+                if alert_shown() {
+                    Alert { tone: AlertTone::Danger, title: "Payment failed", onclose: move |_| alert_shown.set(false), "Check your card details." }
+                } else {
+                    Button { onclick: move |_| alert_shown.set(true), "Show the alert again" }
+                }
+            }
+            Code { snippet: snippets::ALERT }
+        }
+        section { class: "container section-tight",
+            h2 { class: "section-title", "Breadcrumb" }
+            p { class: "muted", "A trail from the top of the site to this page. The last item is the current page; a long trail folds its middle behind a button." }
+            Breadcrumb {
+                max_items: 3,
+                items: vec![
+                    BreadcrumbItem::link("Home", "/"),
+                    BreadcrumbItem::link("Docs", "/docs"),
+                    BreadcrumbItem::link("Components", "/docs/components"),
+                    BreadcrumbItem::link("Elements", "/elements"),
+                    BreadcrumbItem::text("Breadcrumb"),
+                ],
+            }
+            Code { snippet: snippets::BREADCRUMB }
+        }
+        section { class: "container section-tight",
+            h2 { class: "section-title", "Avatar" }
+            p { class: "muted", "A picture in a circle, or the initials when there is none. A group overlaps them and counts the rest." }
+            div { class: "element-row",
+                Avatar { name: "Alan Turing", size: AvatarSize::Small }
+                Avatar { name: "Alan Turing" }
+                Avatar { name: "Alan Turing", size: AvatarSize::Large }
+                AvatarGroup {
+                    people: vec![AvatarPerson::new("Ada Lovelace"), AvatarPerson::new("Alan Turing"), AvatarPerson::new("Grace Hopper")],
+                    max: 2,
+                    label: "Reviewers",
+                }
+            }
+            Code { snippet: snippets::AVATAR }
+        }
     }
 }
 
@@ -363,5 +409,35 @@ mod tests {
             assert!(snippets::EMPTY_STATE.contains(text), "the example leaves out {text:?}");
         }
         assert!(html.contains("When someone writes to you, it shows up here.") && html.contains("Write one"), "{html}");
+    }
+
+    #[test]
+    fn the_elements_page_demonstrates_every_alert_tone_and_a_close() {
+        let html = render_at("/elements");
+        for (tone, variant) in [("info", "Info"), ("success", "Success"), ("warning", "Warning"), ("danger", "Danger")] {
+            assert!(html.contains(&format!("alert alert--{tone}")), "no {tone} alert: {html}");
+            assert!(snippets::ALERT.contains(&format!("AlertTone::{variant}")), "the example leaves out {variant}");
+        }
+        assert!(html.contains(r#"class="alert-close""#), "{html}");
+        assert!(snippets::ALERT.contains("onclose"));
+    }
+
+    #[test]
+    fn the_elements_page_demonstrates_a_breadcrumb_that_matches_its_example() {
+        let html = render_at("/elements");
+        assert!(html.contains(r#"<nav class="breadcrumb" aria-label="Breadcrumb">"#), "{html}");
+        assert!(html.contains(r#"aria-current="page">Breadcrumb</span>"#), "{html}");
+        assert!(html.contains(r#"aria-label="Show 2 more""#), "{html}");
+        for text in ["BreadcrumbItem::link(\"Home\", \"/\")", "max_items: 3", "BreadcrumbItem::text(\"Breadcrumb\")"] {
+            assert!(snippets::BREADCRUMB.contains(text), "the example leaves out {text:?}");
+        }
+    }
+
+    #[test]
+    fn the_elements_page_demonstrates_avatars_and_a_group_with_a_count() {
+        let html = render_at("/elements");
+        assert!(html.contains(r#"<span class="avatar-initials" aria-hidden="true">AT</span>"#), "{html}");
+        assert!(html.contains(r#"role="group" aria-label="Reviewers""#), "{html}");
+        assert!(html.contains(r#"aria-label="1 more""#), "{html}");
     }
 }

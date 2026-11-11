@@ -884,3 +884,128 @@ html:has(dialog.modal[open]) { overflow: hidden; scrollbar-gutter: stable; }
 .empty-state-text { max-width: 36ch; color: var(--color-text-muted); }
 .empty-state-text:empty { display: none; }
 .empty-state-action { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-3); margin-top: var(--space-3); }
+
+/* Alert: an inline message. Each tone sets --alert-tone from an existing token (only --color-danger is a status
+   colour, so info uses the muted text, success the accent text, and warning the danger colour on a lighter tint);
+   the icon glyph tells the tone apart without colour. Tokens only, so it follows the light and dark themes. */
+.alert {
+  --alert-tone: var(--color-text-muted);
+  --alert-tint: 8%;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-inline-start: 4px solid var(--alert-tone);
+  border-radius: var(--radius-card);
+  background: color-mix(in srgb, var(--alert-tone) var(--alert-tint), var(--color-surface));
+  color: var(--color-text);
+  animation: alert-in var(--dur-base) var(--ease-out);
+}
+.alert--info { --alert-tone: var(--color-text-muted); }
+.alert--success { --alert-tone: var(--color-accent-text); }
+.alert--warning { --alert-tone: var(--color-danger); --alert-tint: 4%; }
+.alert--danger { --alert-tone: var(--color-danger); --alert-tint: 10%; }
+.alert-icon {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 1.5rem;
+  height: 1.5rem;
+  margin-top: 0.1rem;
+  border-radius: var(--radius-pill);
+  background: var(--alert-tone);
+  color: var(--color-surface);
+  font-weight: 700;
+  line-height: 1;
+}
+.alert-body { flex: 1; min-width: 0; }
+.alert-title { margin: 0 0 var(--space-1); font-weight: 600; }
+.alert-close {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  min-width: 44px;
+  min-height: 44px;
+  margin: calc(-1 * var(--space-2)) calc(-1 * var(--space-2)) calc(-1 * var(--space-2)) 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: none;
+  color: var(--color-text-muted);
+  font: inherit;
+  font-size: 1.25rem;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+@keyframes alert-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+@media (hover: hover) and (pointer: fine) {
+  .alert-close:hover { background: var(--color-surface-alt); color: var(--color-text); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .alert { animation: none; }
+  .alert-close { transition: none; }
+}
+
+/* Breadcrumb: a nav around an ordered list. Links and the collapse button are 44px targets; the
+   current page is plain text. Colours come from tokens, so it follows the light and dark themes. */
+.breadcrumb-list { display: flex; flex-wrap: wrap; align-items: center; margin: 0; padding: 0; list-style: none; font-size: 0.875rem; }
+.breadcrumb-item { display: inline-flex; align-items: center; }
+.breadcrumb-separator { padding-inline: var(--space-1); color: var(--color-text-muted); user-select: none; }
+.breadcrumb-link, .breadcrumb-more {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 var(--space-1);
+  border: 0;
+  border-radius: var(--space-1);
+  background: none;
+  color: var(--color-text-muted);
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+  transition: color var(--dur-fast) var(--ease-out);
+}
+.breadcrumb-text { color: var(--color-text-muted); }
+.breadcrumb-current { color: var(--color-text); font-weight: 600; }
+.breadcrumb-link:focus-visible, .breadcrumb-more:focus-visible { color: var(--color-accent-text); }
+@media (hover: hover) and (pointer: fine) {
+  .breadcrumb-link:hover, .breadcrumb-more:hover { color: var(--color-accent-text); text-decoration: underline; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .breadcrumb-link, .breadcrumb-more { transition: none; }
+}
+
+/* Avatar: a picture in a circle, or the name's initials on the alt surface. Tokens only, so it follows
+   the light and dark themes. In a group, each avatar overlaps the last and a ring of the page colour
+   keeps the edges apart; the +N count is drawn as one more circle. */
+.avatar {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: var(--avatar-size, 2.5rem);
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-alt);
+  color: var(--color-text);
+  font-family: var(--font-display);
+  font-size: calc(var(--avatar-size, 2.5rem) * 0.4);
+  font-weight: 600;
+  line-height: 1;
+  user-select: none;
+}
+.avatar--sm { --avatar-size: var(--space-8); }
+.avatar--md { --avatar-size: 2.5rem; }
+.avatar--lg { --avatar-size: var(--space-12); }
+.avatar-image { width: 100%; height: 100%; object-fit: cover; }
+.avatar-group { display: inline-flex; align-items: center; }
+.avatar-group > .avatar {
+  box-shadow: 0 0 0 2px var(--color-bg);
+}
+.avatar-group > .avatar + .avatar {
+  margin-inline-start: calc(var(--avatar-size) * -0.3);
+}
+.avatar-overflow { color: var(--color-text-muted); font-family: var(--font-body); }

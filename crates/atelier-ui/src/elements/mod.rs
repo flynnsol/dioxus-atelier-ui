@@ -21,6 +21,9 @@ mod switch;
 mod radio_group;
 mod progress;
 mod empty_state;
+mod alert;
+mod breadcrumb;
+mod avatar;
 
 pub use badge::{Badge, BadgeTone};
 pub use button::{Button, ButtonSize, ButtonVariant};
@@ -43,6 +46,9 @@ pub use switch::Switch;
 pub use radio_group::RadioGroup;
 pub use progress::Progress;
 pub use empty_state::EmptyState;
+pub use alert::{Alert, AlertTone};
+pub use breadcrumb::{Breadcrumb, BreadcrumbItem};
+pub use avatar::{Avatar, AvatarGroup, AvatarPerson, AvatarSize};
 
 #[cfg(test)]
 pub(crate) fn render(app: fn() -> dioxus::prelude::Element) -> String {

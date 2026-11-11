@@ -79,6 +79,33 @@ pub const EMPTY_STATE: &str = r#"EmptyState {
     "When someone writes to you, it shows up here."
 }"#;
 
+pub const ALERT: &str = r#"let mut shown = use_signal(|| true);
+Alert { title: "Heads up", "The beta ends on Friday." }   // AlertTone::Info by default, role="status"
+Alert { tone: AlertTone::Success, "Your changes are live." }
+Alert { tone: AlertTone::Warning, "Your card expires next month." }   // role="alert"
+if shown() {
+    Alert { tone: AlertTone::Danger, title: "Payment failed", onclose: move |_| shown.set(false), "Check your card details." }
+}"#;
+
+pub const BREADCRUMB: &str = r#"Breadcrumb {
+    max_items: 3,   // keeps the first and last two; a "…" button holds the rest
+    items: vec![
+        BreadcrumbItem::link("Home", "/"),
+        BreadcrumbItem::link("Docs", "/docs"),
+        BreadcrumbItem::link("Components", "/docs/components"),
+        BreadcrumbItem::link("Elements", "/elements"),
+        BreadcrumbItem::text("Breadcrumb"),   // the last item gets aria-current="page"
+    ],
+}"#;
+
+pub const AVATAR: &str = r#"Avatar { name: "Ada Lovelace", src: "/ada.jpg" }   // the name is the alt text
+Avatar { name: "Alan Turing", size: AvatarSize::Large }   // no picture: initials, read as the full name
+AvatarGroup {
+    people: vec![AvatarPerson::new("Ada Lovelace"), AvatarPerson::new("Alan Turing"), AvatarPerson::new("Grace Hopper")],
+    max: 2,   // the rest become "+1", read as "1 more"
+    label: "Reviewers",
+}"#;
+
 pub const CARD: &str = r#"Card { h3 { "Plain" } p { "A surface with a border." } }
 Card { highlight: true, h3 { "Highlighted" } }   // one per page
 Card { class: "glow", h3 { "With a hover effect" } }"#;
@@ -315,5 +342,10 @@ pub fn all() -> Vec<&'static str> {
     all.push(PROGRESS);
 
     all.push(EMPTY_STATE);
+
+    all.push(ALERT);
+
+    all.push(BREADCRUMB);
+    all.push(AVATAR);
     all
 }
