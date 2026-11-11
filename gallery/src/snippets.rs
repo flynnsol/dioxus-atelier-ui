@@ -58,6 +58,27 @@ pub const CHECKBOX: &str = r#"let mut updates = use_signal(|| false);
 Checkbox { label: "Email me updates", checked: updates(), onchange: move |on| updates.set(on) }
 Checkbox { label: "Select all", indeterminate: true }   // aria-checked="mixed""#;
 
+pub const RADIO_GROUP: &str = r#"let mut size = use_signal(|| "m".to_string());
+RadioGroup {
+    label: "Size",   // names the group
+    options: vec![SelectOption::new("s", "Small"), SelectOption::new("m", "Medium"), SelectOption::new("l", "Large")],
+    value: size(),
+    onchange: move |v| size.set(v),   // the arrow keys move and check, Home/End jump
+}"#;
+
+pub const PROGRESS: &str = r#"Progress { value: 40.0, label: "Uploading" }   // aria-valuenow="40" of 100
+Progress { value: 3.0, max: 4.0, label: "Step 3 of 4" }
+Progress { label: "Loading" }   // no value: indeterminate, still for reduced motion"#;
+
+
+pub const EMPTY_STATE: &str = r#"EmptyState {
+    icon: rsx! { "📭" },                 // decorative: hidden from screen readers
+    title: "No messages yet",            // an h2 by default
+    level: 3,                            // set `level` to change the heading
+    action: rsx! { Button { variant: ButtonVariant::Primary, "Write one" } },
+    "When someone writes to you, it shows up here."
+}"#;
+
 pub const CARD: &str = r#"Card { h3 { "Plain" } p { "A surface with a border." } }
 Card { highlight: true, h3 { "Highlighted" } }   // one per page
 Card { class: "glow", h3 { "With a hover effect" } }"#;
@@ -288,5 +309,11 @@ pub fn all() -> Vec<&'static str> {
     all.push(SWITCH);
 
     all.push(CHECKBOX);
+
+    all.push(RADIO_GROUP);
+
+    all.push(PROGRESS);
+
+    all.push(EMPTY_STATE);
     all
 }

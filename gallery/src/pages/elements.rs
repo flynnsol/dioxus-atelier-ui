@@ -6,6 +6,8 @@ use atelier_ui::prelude::*;
 use atelier_ui::elements::{Separator, SeparatorOrientation};
 use atelier_ui::elements::{Skeleton, SkeletonShape};
 use atelier_ui::elements::Switch;
+use atelier_ui::elements::RadioGroup;
+use atelier_ui::elements::Progress;
 use dioxus::prelude::*;
 
 const VARIANTS: [(ButtonVariant, &str); 3] = [
@@ -35,6 +37,7 @@ pub fn Elements() -> Element {
     let mut error = use_signal(String::new);
     let mut done = use_signal(|| None::<String>);
     let mut toppings = use_signal(|| [true, false]);
+    let mut size = use_signal(|| "m".to_string());
     rsx! {
         section { class: "section container",
             span { class: "pill", "Elements" }
@@ -142,6 +145,27 @@ pub fn Elements() -> Element {
                 }
             }
             Code { snippet: snippets::CHECKBOX }
+        }
+        section { class: "container section-tight",
+            h2 { class: "section-title", "Radio group" }
+            p { class: "muted", "Picks one option. Tab reaches the checked radio; the arrow keys move and check, and Home/End jump." }
+            RadioGroup {
+                label: "Size",
+                options: vec![SelectOption::new("s", "Small"), SelectOption::new("m", "Medium"), SelectOption::new("l", "Large")],
+                value: size(),
+                onchange: move |v| size.set(v),
+            }
+            Code { snippet: snippets::RADIO_GROUP }
+        }
+        section { class: "container section-tight",
+            h2 { class: "section-title", "Progress" }
+            p { class: "muted", "Fills to its value and reports it to screen readers. With no value it sweeps, and holds still for reduced motion." }
+            div { style: "display: grid; gap: var(--space-4); max-width: 24rem;",
+                Progress { value: 40.0, label: "Uploading" }
+                Progress { value: 3.0, max: 4.0, label: "Step 3 of 4" }
+                Progress { label: "Loading" }
+            }
+            Code { snippet: snippets::PROGRESS }
         }
         section { class: "container section-tight",
             h2 { class: "section-title", "Form fields" }
@@ -311,5 +335,33 @@ pub fn Elements() -> Element {
             }
             Code { snippet: snippets::FOOTER }
         }
+        section { class: "container section-tight",
+            h2 { class: "section-title", "Empty state" }
+            p { class: "muted", "For a screen with nothing to show yet: an icon, a headline, a line of text and one action." }
+            EmptyState {
+                icon: rsx! { "📭" },
+                title: "No messages yet",
+                level: 3,
+                action: rsx! { Button { variant: ButtonVariant::Primary, "Write one" } },
+                "When someone writes to you, it shows up here."
+            }
+            Code { snippet: snippets::EMPTY_STATE }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::snippets;
+    use crate::testing::render_at;
+
+    #[test]
+    fn the_elements_page_demonstrates_an_empty_state_that_matches_its_example() {
+        let html = render_at("/elements");
+        assert!(html.contains(r#"<h3 class="empty-state-title">No messages yet</h3>"#), "{html}");
+        for text in ["No messages yet", "When someone writes to you, it shows up here.", "Write one", "level: 3"] {
+            assert!(snippets::EMPTY_STATE.contains(text), "the example leaves out {text:?}");
+        }
+        assert!(html.contains("When someone writes to you, it shows up here.") && html.contains("Write one"), "{html}");
     }
 }

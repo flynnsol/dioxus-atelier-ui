@@ -812,3 +812,75 @@ html:has(dialog.modal[open]) { overflow: hidden; scrollbar-gutter: stable; }
 @media (prefers-reduced-motion: reduce) {
   .checkbox-box { transition: none; }
 }
+
+/* RadioGroup: <button role="radio">s in a role="radiogroup". Each row is the 44px target; the ring fills
+   with an accent dot when checked. Colours come from tokens, so it follows the light and dark themes. */
+.radio-group { display: flex; flex-direction: column; align-items: flex-start; }
+.radio {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.radio-dot {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  border: 2px solid var(--color-text-muted);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  transition: border-color var(--dur-fast) var(--ease-out);
+}
+.radio[aria-checked="true"] .radio-dot { border-color: var(--color-accent); }
+.radio[aria-checked="true"] .radio-dot::after { content: ""; width: 0.5rem; height: 0.5rem; border-radius: var(--radius-pill); background: var(--color-accent); }
+.radio:disabled { opacity: 0.6; cursor: not-allowed; }
+@media (hover: hover) and (pointer: fine) {
+  .radio:hover:not(:disabled) .radio-dot { border-color: var(--color-accent-text); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .radio-dot { transition: none; }
+}
+
+/* Progress: role="progressbar". The fill's width is the value; with no value a short bar sweeps across,
+   and holds still, part-filled, for reduced motion. Colours come from tokens, so it follows the themes. */
+.progress {
+  position: relative;
+  width: 100%;
+  height: var(--space-2);
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-alt);
+}
+.progress-bar {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--color-accent);
+  transition: width var(--dur-base) var(--ease-out);
+}
+.progress--indeterminate .progress-bar {
+  width: 40%;
+  animation: progress-sweep var(--dur-slower) var(--ease-in-out) infinite;
+}
+@keyframes progress-sweep { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+@media (prefers-reduced-motion: reduce) {
+  .progress-bar { transition: none; }
+  .progress--indeterminate .progress-bar { animation: none; }
+}
+
+/* EmptyState: a centred icon, headline, line of text and action for a screen with nothing to show. Colours
+   come from tokens, so it follows the light and dark themes. */
+.empty-state { display: grid; justify-items: center; gap: var(--space-3); padding: var(--space-12) var(--space-4); text-align: center; }
+.empty-state-icon { display: grid; place-items: center; font-size: 2.5rem; color: var(--color-text-muted); }
+.empty-state-title { font-size: 1.5rem; }
+.empty-state-text { max-width: 36ch; color: var(--color-text-muted); }
+.empty-state-text:empty { display: none; }
+.empty-state-action { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-3); margin-top: var(--space-3); }
