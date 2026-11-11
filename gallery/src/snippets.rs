@@ -556,8 +556,30 @@ pub fn hover(effect: atelier_ui::prelude::Hover) -> &'static str {
     }
 }
 
+/// The registry slug of a hover effect's page. Roll is shown by its component, so its slug is `roll-text`.
+pub fn hover_slug(effect: atelier_ui::prelude::Hover) -> &'static str {
+    use atelier_ui::prelude::Hover;
+    match effect {
+        Hover::Arrow => "arrow",
+        Hover::Underline => "underline",
+        Hover::Roll => "roll-text",
+        Hover::Zoom => "zoom",
+        Hover::IconPop => "icon-pop",
+        Hover::Glow => "glow",
+        Hover::Shine => "shine",
+        Hover::Row => "row",
+        Hover::Spotlight => "spotlight",
+        Hover::Tilt => "tilt",
+        Hover::Magnet => "magnet",
+    }
+}
+
 /// The code example for a registry entry, by its slug (slugs are unique across the registry).
-/// Entries that share a component's demo share its example too (Bubble is shown with Message, Sheet with Drawer).
+/// This is the only slug-to-example mapping: the category pages' demos take their code from here.
+///
+/// An entry with no example of its own points at the example of the component it is shown with
+/// (Bubble at Message's, Sheet at Drawer's, TabPanel at Tabs'). ThemeProvider, Styles and Fonts are
+/// set up together, so all three point at the one SETUP example.
 pub fn snippet(slug: &str) -> Option<&'static str> {
     use atelier_ui::prelude::Hover;
     Some(match slug {
@@ -565,7 +587,6 @@ pub fn snippet(slug: &str) -> Option<&'static str> {
         "count-up" => COUNT_UP,
         "reveal" => REVEAL,
         "pointer-vars" => SPOTLIGHT,
-        "roll-text" => hover(Hover::Roll),
         "accordion-group" | "accordion" => ACCORDION,
         "tabs" | "tab-panel" => TABS,
         "modal" => MODAL,
@@ -617,23 +638,12 @@ pub fn snippet(slug: &str) -> Option<&'static str> {
         "section" => section(),
         "nav" => NAV,
         "footer" => FOOTER,
-        // A hover effect, by its name in kebab case: `arrow`, `icon-pop` and so on.
-        _ => return Hover::ALL.into_iter().find(|h| kebab(&format!("{h:?}")) == slug).map(hover),
+        // A hover effect, by its slug: `arrow`, `icon-pop`, `roll-text` and so on.
+        _ => return Hover::ALL.into_iter().find(|h| hover_slug(*h) == slug).map(hover),
     })
 }
 
-/// `IconPop` to `icon-pop`.
-fn kebab(name: &str) -> String {
-    name.chars().enumerate().fold(String::new(), |mut out, (i, c)| {
-        if c.is_ascii_uppercase() && i > 0 {
-            out.push('-');
-        }
-        out.push(c.to_ascii_lowercase());
-        out
-    })
-}
-
-/// Every fixed example, for the test that checks each public component has one.
+/// Every fixed example, for the registry test that checks each public component has one. Test-only.
 #[cfg(test)]
 pub fn all() -> Vec<&'static str> {
     let mut all = vec![
@@ -696,12 +706,60 @@ pub fn all() -> Vec<&'static str> {
 mod tests {
     use super::*;
 
+    use atelier_ui::prelude::Hover;
+
+    /// The library's own components in the Hover category. Every other Hover entry is a CSS class, not a component.
+    const HOVER_COMPONENTS: [&str; 2] = ["Arrow", "RollText"];
+
+    /// Whether `code` writes `name {` as a whole name: `Input {` is not found in `PromptInput {`.
+    fn uses(code: &str, name: &str) -> bool {
+        let call = format!("{name} {{");
+        code.match_indices(&call).any(|(i, _)| code[..i].chars().next_back().is_none_or(|c| !c.is_alphanumeric() && c != '_'))
+    }
+
+    #[test]
+    fn a_name_is_only_found_whole() {
+        assert!(uses("Input { id }", "Input"));
+        assert!(uses("label {}\nInput { id }", "Input"));
+        assert!(!uses("PromptInput { id }", "Input"));
+        assert!(!uses("OtpInput { id }", "Input"));
+        assert!(!uses("NativeSelect { id }", "Select"));
+    }
+
     #[test]
     fn every_registry_entry_has_a_snippet_that_uses_it() {
         for entry in crate::registry::all() {
             let code = snippet(entry.slug).unwrap_or_else(|| panic!("{} ({}) has no snippet", entry.name, entry.slug));
-            assert!(code.contains(&format!("{} {{", entry.name)), "{}: the snippet does not use it: {code}", entry.name);
-            assert!(all().contains(&code), "{}: its snippet is not in all()", entry.name);
+            if entry.category == crate::registry::Category::Hover && !HOVER_COMPONENTS.contains(&entry.name) {
+                // A CSS-only effect: its example is markup with the effect's class names.
+                let effect = Hover::ALL.into_iter().find(|h| hover_slug(*h) == entry.slug).unwrap_or_else(|| panic!("{} is not a hover effect", entry.slug));
+                assert!(code.contains(effect.class()), "{}: the snippet does not use {:?}: {code}", entry.name, effect.class());
+            } else {
+                assert!(uses(code, entry.name), "{}: the snippet does not use it: {code}", entry.name);
+            }
+        }
+    }
+
+    #[test]
+    fn an_entry_shown_with_another_component_gets_that_components_example() {
+        let expected = [
+            ("bubble", MESSAGE),
+            ("sheet", DRAWER),
+            ("tab-panel", TABS),
+            ("avatar-group", AVATAR),
+            ("toggle-group", TOGGLE),
+            ("suggestion", SUGGESTIONS),
+            ("attachment", ATTACHMENTS),
+            ("sources", CITATIONS),
+            ("inline-citation", CITATIONS),
+            ("input", INPUT),
+            ("select", SELECT),
+            ("native-select", NATIVE_SELECT),
+            ("accordion-group", ACCORDION),
+            ("roll-text", hover(Hover::Roll)),
+        ];
+        for (slug, code) in expected {
+            assert_eq!(snippet(slug), Some(code), "{slug}");
         }
     }
 
@@ -709,12 +767,17 @@ mod tests {
     fn an_unknown_slug_has_no_snippet() {
         assert_eq!(snippet("nope"), None);
         assert_eq!(snippet(""), None);
+        assert_eq!(snippet("roll"), None, "Roll is reached by its component's slug, roll-text");
     }
 
     #[test]
-    fn a_hover_effect_is_found_by_its_kebab_case_name() {
-        use atelier_ui::prelude::Hover;
-        assert_eq!(snippet("icon-pop"), Some(hover(Hover::IconPop)));
-        assert_eq!(snippet("arrow"), Some(hover(Hover::Arrow)));
+    fn every_hover_effect_has_a_slug_and_an_example_with_its_class() {
+        let slugs = ["arrow", "underline", "roll-text", "zoom", "icon-pop", "glow", "shine", "row", "spotlight", "tilt", "magnet"];
+        assert_eq!(Hover::ALL.map(hover_slug), slugs);
+        for effect in Hover::ALL {
+            let code = snippet(hover_slug(effect)).unwrap_or_else(|| panic!("{effect:?} has no snippet"));
+            assert_eq!(code, hover(effect), "{effect:?}");
+            assert!(code.contains(effect.class()), "{effect:?}: {code}");
+        }
     }
 }

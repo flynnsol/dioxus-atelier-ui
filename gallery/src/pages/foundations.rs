@@ -54,6 +54,8 @@ pub fn Foundations() -> Element {
 
 /// The live demo and code for a foundation's own page, by registry slug.
 /// ThemeProvider and Styles show the colour tokens they supply, which follow the theme toggle; Fonts shows the type.
+/// The code is SETUP on all three, not COLOUR or TYPE: the page is about adding the component to an app, and
+/// SETUP is the only example that does; the demo only shows what it brings. The tokens' own examples stay on /foundations.
 pub fn demo(slug: &str) -> Option<Demo> {
     let view = match slug {
         "theme-provider" | "styles" => rsx! { Swatches {} },
@@ -96,17 +98,29 @@ mod tests {
 
     #[test]
     fn every_foundation_has_its_own_page_with_a_demo_and_its_code() {
-        for entry in all().iter().filter(|e| e.category == Category::Foundations) {
-            let html = render_at(&entry.route().to_string());
-            assert_eq!(html.matches("<h1").count(), 1, "{}", entry.name);
-            let demo = html.split(r#"class="component-page-demo""#).nth(1).unwrap_or_else(|| panic!("{} has no demo", entry.name));
-            let (demo, code) = demo.split_once(r#"class="component-page-code""#).unwrap_or_else(|| panic!("{} has no code", entry.name));
-            assert!(demo.contains(r#"class="component-page-demo-fill""#), "{}: the demo does not fill its slot: {demo}", entry.name);
-            let marker = if entry.slug == "fonts" { "type-specimen" } else { "swatch-chip" };
-            assert!(demo.contains(marker), "{}: the demo has no {marker}: {demo}", entry.name);
-            assert!(code.contains(&format!("{} {{", entry.name)), "{}: the code does not use it: {code}", entry.name);
-            assert!(!html.contains("See it on the"), "{}: a demo page still links to the long page", entry.name);
+        // (slug, a mark of its demo, a mark of its code)
+        let expected = [
+            ("theme-provider", "swatch-chip", "ThemeProvider {"),
+            ("styles", "swatch-chip", "Styles {"),
+            ("fonts", "type-specimen", "Fonts {"),
+        ];
+        let slugs: Vec<&str> = all().iter().filter(|e| e.category == Category::Foundations).map(|e| e.slug).collect();
+        assert_eq!(slugs, expected.map(|(slug, ..)| slug), "every foundation is in the table");
+        for (slug, demo_mark, code_mark) in expected {
+            let html = render_at(&format!("/foundations/{slug}"));
+            assert_eq!(html.matches("<h1").count(), 1, "{slug}");
+            let demo = html.split(r#"class="component-page-demo""#).nth(1).unwrap_or_else(|| panic!("{slug} has no demo"));
+            let (demo, code) = demo.split_once(r#"class="component-page-code""#).unwrap_or_else(|| panic!("{slug} has no code"));
+            assert!(demo.contains(r#"class="component-page-demo-fill""#), "{slug}: the demo does not fill its slot: {demo}");
+            assert!(demo.contains(demo_mark), "{slug}: the demo has no {demo_mark}: {demo}");
+            assert!(code.contains(code_mark), "{slug}: the code has no {code_mark}: {code}");
+            assert!(!html.contains("See it on the"), "{slug}: a demo page still links to the long page");
         }
+    }
+
+    #[test]
+    fn an_unknown_foundation_has_no_demo() {
+        assert!(super::demo("nope").is_none());
     }
 
     #[test]

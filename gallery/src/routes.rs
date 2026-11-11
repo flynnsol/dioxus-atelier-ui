@@ -42,6 +42,7 @@ fn ComponentPage(category: String, slug: String) -> Element {
         // The demo slot lays its children out in a wrapping row, so the demo takes the full width of it.
         Some(own) => (rsx! { div { class: "component-page-demo-fill", {own.view} } }, Some(own.code)),
         // Still shown on its category's long page; its code example is shown here already.
+        // Temporary: goes once every category has its own demos (DAU-147 to DAU-149).
         None => (rsx! {
             Link { class: "btn btn--ghost btn--arrow", to: entry.category.page(),
                 "See it on the {entry.category.label()} page"
