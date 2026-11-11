@@ -28,6 +28,10 @@ mod slider;
 mod toggle;
 mod native_select;
 mod button_group;
+mod input_group;
+mod pagination;
+mod scroll_area;
+mod table;
 
 pub use badge::{Badge, BadgeTone};
 pub use button::{Button, ButtonSize, ButtonVariant};
@@ -57,6 +61,10 @@ pub use slider::Slider;
 pub use toggle::{Toggle, ToggleGroup};
 pub use native_select::NativeSelect;
 pub use button_group::{ButtonGroup, ButtonGroupOrientation};
+pub use input_group::InputGroup;
+pub use pagination::{pagination_items, PageItem, Pagination};
+pub use scroll_area::{ScrollArea, ScrollAreaOrientation};
+pub use table::{Table, TableAlign, TableColumn, TableRow, TableRowState};
 
 #[cfg(test)]
 pub(crate) fn render(app: fn() -> dioxus::prelude::Element) -> String {

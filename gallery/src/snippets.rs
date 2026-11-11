@@ -143,6 +143,32 @@ ButtonGroup { label: "Zoom", orientation: ButtonGroupOrientation::Vertical,
     Button { size: ButtonSize::Small, "Zoom out" }
 }"#;
 
+pub const PAGINATION: &str = r#"let mut page = use_signal(|| 4);
+Pagination {   // a nav landmark; pages are 1-based
+    page: page(),
+    total: 12,
+    label: "Results pages",
+    onchange: move |p| page.set(p),   // buttons that call back
+}
+Pagination { page: 2, total: 12, href: "/posts?page=" }   // links to /posts?page=1, /posts?page=3 and so on"#;
+pub const SCROLL_AREA: &str = r#"ScrollArea { label: "Release notes", max_height: "12rem",   // a named region and a tab stop
+    for n in (1..=12).rev() { p { "Version 1.{n}" } }               // arrow keys scroll it once focused
+}
+ScrollArea { label: "Tags", orientation: ScrollAreaOrientation::Horizontal,
+    div { style: "display: flex; gap: var(--space-2); width: max-content;", /* badges */ }
+}"#;
+pub const TABLE: &str = r#"let mut picked = use_signal(|| "INV-002".to_string());
+Table {
+    caption: "Invoices",   // names the table and its scroll region
+    columns: vec![TableColumn::new("Invoice"), TableColumn::new("Client"), TableColumn::end("Amount")],
+    rows: vec![
+        TableRow::new("INV-001", ["INV-001", "Acme", "$120.00"]),
+        TableRow::new("INV-002", ["INV-002", "Globex", "$89.50"]).state(TableRowState::Selected),
+        TableRow::new("INV-004", ["INV-004", "Umbrella", "$45.00"]).state(TableRowState::Disabled),
+    ],
+    onselect: move |key| picked.set(key),   // optional: rows become tab stops; Enter or Space picks
+}   // the header is sticky by default; cap the height with --table-max-height"#;
+
 pub const CARD: &str = r#"Card { h3 { "Plain" } p { "A surface with a border." } }
 Card { highlight: true, h3 { "Highlighted" } }   // one per page
 Card { class: "glow", h3 { "With a hover effect" } }"#;
@@ -162,6 +188,16 @@ pub const FIELD: &str = r#"Field {
 pub const INPUT: &str = r#"// Without Field: lay the label out yourself and give the input an id for its `for`.
 label { r#for: "name", "Name" }
 Input { id: "name", value: name(), oninput: move |v: String| name.set(v) }"#;
+
+pub const INPUT_GROUP: &str = r#"let mut site = use_signal(String::new);
+label { r#for: "site", "Website" }
+InputGroup { prefix: rsx! { "https://" }, suffix: rsx! { ".com" },   // text addons are read with the input
+    Input { id: "site", value: site(), oninput: move |v: String| site.set(v) }
+}
+label { r#for: "q", "Search" }
+InputGroup { label: "Search", suffix: rsx! { Button { "Go" } },   // a button keeps its own tab stop
+    Input { id: "q", input_type: InputType::Search }
+}"#;
 
 pub const TEXTAREA: &str = r#"Field {
     id: "message",
@@ -401,5 +437,9 @@ pub fn all() -> Vec<&'static str> {
     all.push(NATIVE_SELECT);
 
     all.push(BUTTON_GROUP);
+    all.push(INPUT_GROUP);
+    all.push(PAGINATION);
+    all.push(SCROLL_AREA);
+    all.push(TABLE);
     all
 }

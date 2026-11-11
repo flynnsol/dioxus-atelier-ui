@@ -12,7 +12,7 @@ pub mod theme;
 
 pub mod prelude {
     //! Convenience re-exports for consumers.
-    pub use crate::elements::{Alert, AlertTone, AspectRatio, Avatar, AvatarGroup, AvatarPerson, AvatarSize, Badge, BadgeTone, Breadcrumb, BreadcrumbItem, Button, ButtonSize, ButtonVariant, Card, Checkbox, EmptyState, Field, FieldControl, Footer, Hero, HeroVariant, Input, InputType, Kbd, Nav, Progress, RadioGroup, Section, SectionTone, Select, SelectOption, Separator, SeparatorOrientation, Skeleton, SkeletonShape, Slider, Spinner, Switch, Textarea, Toggle, ToggleGroup, NativeSelect, ButtonGroup, ButtonGroupOrientation};
+    pub use crate::elements::{Alert, AlertTone, AspectRatio, Avatar, AvatarGroup, AvatarPerson, AvatarSize, Badge, BadgeTone, Breadcrumb, BreadcrumbItem, Button, ButtonSize, ButtonVariant, Card, Checkbox, EmptyState, Field, FieldControl, Footer, Hero, HeroVariant, Input, InputType, Kbd, Nav, Progress, RadioGroup, Section, SectionTone, Select, SelectOption, Separator, SeparatorOrientation, Skeleton, SkeletonShape, Slider, Spinner, Switch, Textarea, Toggle, ToggleGroup, NativeSelect, ButtonGroup, ButtonGroupOrientation, InputGroup, Pagination, ScrollArea, ScrollAreaOrientation, Table, TableAlign, TableColumn, TableRow, TableRowState};
     pub use crate::fonts::Fonts;
     pub use crate::motion::{prefers_reduced_motion, Arrow, CountUp, Hover, PointerVars, Reveal, RevealSpeed, RollText};
     pub use crate::styles::Styles;

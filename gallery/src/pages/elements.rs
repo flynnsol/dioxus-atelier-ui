@@ -45,6 +45,9 @@ pub fn Elements() -> Element {
     let mut align = use_signal(|| vec!["left".to_string()]);
     let mut styles = use_signal(|| vec!["b".to_string()]);
     let mut country = use_signal(String::new);
+    let mut site = use_signal(String::new);
+    let mut results_page = use_signal(|| 4);
+    let mut invoice = use_signal(|| "INV-002".to_string());
     rsx! {
         section { class: "section container",
             span { class: "pill", "Elements" }
@@ -261,6 +264,25 @@ pub fn Elements() -> Element {
             Code { snippet: snippets::SELECT }
         }
         section { class: "container section-tight",
+            h2 { class: "section-title", "Input group" }
+            p { class: "muted", "An input with a prefix or a suffix (text, an icon or a button) inside one border. The border lights up while anything inside has focus; a button keeps its own tab stop and its 44px target." }
+            div { style: "display: grid; gap: var(--space-4); max-width: 24rem;",
+                div { class: "field",
+                    label { class: "field-label", r#for: "site", "Website" }
+                    InputGroup { prefix: rsx! { "https://" }, suffix: rsx! { ".com" },
+                        Input { id: "site", value: site(), oninput: move |v: String| site.set(v) }
+                    }
+                }
+                div { class: "field",
+                    label { class: "field-label", r#for: "q", "Search" }
+                    InputGroup { label: "Search", suffix: rsx! { Button { "Go" } },
+                        Input { id: "q", input_type: InputType::Search }
+                    }
+                }
+            }
+            Code { snippet: snippets::INPUT_GROUP }
+        }
+        section { class: "container section-tight",
             h2 { class: "section-title", "Native select" }
             p { class: "muted", "The browser's own drop-down, drawn from the tokens: the phone's picker, typing to jump and form submission all come free." }
             div { class: "field", style: "max-width: 24rem;",
@@ -461,6 +483,61 @@ pub fn Elements() -> Element {
             }
             Code { snippet: snippets::BUTTON_GROUP }
         }
+        section { class: "container section-tight",
+            h2 { class: "section-title", "Pagination" }
+            p { class: "muted", "Previous, next and the pages around this one, with an ellipsis for each gap. On a phone it folds to previous, Page N of M and next." }
+            Pagination { page: results_page(), total: 12, label: "Results pages", onchange: move |p| results_page.set(p) }
+            Code { snippet: snippets::PAGINATION }
+        }
+        section { class: "container section-tight",
+            h2 { class: "section-title", "Scroll area" }
+            p { class: "muted", "A named scroll box. Tab to it and the arrow keys scroll it; a soft shadow marks each edge with more to see." }
+            div { style: "display: grid; gap: var(--space-4); max-width: 24rem;",
+                ScrollArea { label: "Release notes", max_height: "12rem",
+                    div { style: "padding: var(--space-4);",
+                        for n in (1..=12).rev() {
+                            p { key: "{n}", "Version 1.{n}" }
+                        }
+                    }
+                }
+                ScrollArea { label: "Tags", orientation: ScrollAreaOrientation::Horizontal,
+                    div { style: "display: flex; gap: var(--space-2); width: max-content; padding: var(--space-3);",
+                        for tag in ["Design", "Tokens", "Motion", "Access", "Dark mode", "Layout", "Forms", "Gallery"] {
+                            Badge { key: "{tag}", "{tag}" }
+                        }
+                    }
+                }
+            }
+            Code { snippet: snippets::SCROLL_AREA }
+        }
+        section { class: "container section-tight",
+            h2 { class: "section-title", "Table" }
+            p { class: "muted", "A semantic table in a scroll region named by its caption. The header sticks while it scrolls; rows are 44px, and with onselect each enabled row is a tab stop that Enter or Space picks." }
+            div { style: "--table-max-height: 16rem;",
+                Table {
+                    caption: "Invoices",
+                    id: "invoices",
+                    columns: vec![TableColumn::new("Invoice"), TableColumn::new("Client"), TableColumn::end("Amount")],
+                    rows: ["INV-001", "INV-002", "INV-003", "INV-004", "INV-005", "INV-006"]
+                        .iter()
+                        .zip(["Acme", "Globex", "Initech", "Umbrella", "Hooli", "Stark"])
+                        .zip(["$120.00", "$89.50", "$1,200.00", "$45.00", "$310.25", "$999.99"])
+                        .map(|((n, c), a)| {
+                            let state = if invoice() == *n {
+                                TableRowState::Selected
+                            } else if *n == "INV-004" {
+                                TableRowState::Disabled
+                            } else {
+                                TableRowState::Default
+                            };
+                            TableRow::new(*n, [*n, c, a]).state(state)
+                        })
+                        .collect(),
+                    onselect: move |k| invoice.set(k),
+                }
+            }
+            Code { snippet: snippets::TABLE }
+        }
     }
 }
 
@@ -470,6 +547,17 @@ mod tests {
     use crate::testing::render_at;
 
     #[test]
+    fn the_elements_page_demonstrates_a_table_with_row_states_that_matches_its_example() {
+        let html = render_at("/elements");
+        assert!(html.contains(r#"<table class="table table--sticky" id="invoices">"#), "{html}");
+        assert!(html.contains(r#"<caption id="invoices-caption">Invoices</caption>"#), "{html}");
+        assert!(html.contains(r#"aria-selected="true""#) && html.contains(r#"aria-disabled="true""#), "{html}");
+        for text in ["Table {", "caption: \"Invoices\"", "TableColumn::end", "TableRowState::Disabled", "onselect"] {
+            assert!(snippets::TABLE.contains(text), "the example leaves out {text:?}");
+        }
+    }
+
+    #[test]
     fn the_elements_page_demonstrates_an_empty_state_that_matches_its_example() {
         let html = render_at("/elements");
         assert!(html.contains(r#"<h3 class="empty-state-title">No messages yet</h3>"#), "{html}");
@@ -477,6 +565,16 @@ mod tests {
             assert!(snippets::EMPTY_STATE.contains(text), "the example leaves out {text:?}");
         }
         assert!(html.contains("When someone writes to you, it shows up here.") && html.contains("Write one"), "{html}");
+    }
+
+    #[test]
+    fn the_elements_page_demonstrates_input_groups_that_match_their_example() {
+        let html = render_at("/elements");
+        assert!(html.contains(r#"<span class="input-group-addon input-group-addon--prefix">https://</span>"#), "{html}");
+        assert!(html.contains(r#"class="input-group" role="group" aria-label="Search""#), "{html}");
+        for text in ["InputGroup {", "prefix: rsx!", "suffix: rsx! { Button"] {
+            assert!(snippets::INPUT_GROUP.contains(text), "the example leaves out {text:?}");
+        }
     }
 
     #[test]
@@ -498,6 +596,17 @@ mod tests {
         }
         assert!(html.contains(r#"class="alert-close""#), "{html}");
         assert!(snippets::ALERT.contains("onclose"));
+    }
+
+    #[test]
+    fn the_elements_page_demonstrates_pagination_that_matches_its_example() {
+        let html = render_at("/elements");
+        assert!(html.contains(r#"<nav class="pagination" aria-label="Results pages">"#), "{html}");
+        assert!(html.contains(r#"aria-label="Page 4" aria-current="page">4</button>"#), "{html}");
+        assert!(html.contains(r#"<li class="pagination-compact">Page 4 of 12</li>"#), "{html}");
+        for text in ["Pagination {", "total: 12", "onchange", "href: \"/posts?page=\""] {
+            assert!(snippets::PAGINATION.contains(text), "the example leaves out {text:?}");
+        }
     }
 
     #[test]
@@ -547,6 +656,16 @@ mod tests {
         assert!(html.contains(r#"<option value="" disabled="true" selected="true">Choose a country</option>"#), "{html}");
         for text in ["NativeSelect {", "placeholder: \"Choose a country\"", "oninput"] {
             assert!(snippets::NATIVE_SELECT.contains(text), "the example leaves out {text:?}");
+        }
+    }
+
+    #[test]
+    fn the_elements_page_demonstrates_both_scroll_areas_that_match_their_example() {
+        let html = render_at("/elements");
+        assert!(html.contains(r#"class="scroll-area scroll-area--vertical" role="region" aria-label="Release notes" tabindex="0""#), "{html}");
+        assert!(html.contains(r#"class="scroll-area scroll-area--horizontal" role="region" aria-label="Tags" tabindex="0""#), "{html}");
+        for text in ["ScrollArea {", "max_height: \"12rem\"", "ScrollAreaOrientation::Horizontal"] {
+            assert!(snippets::SCROLL_AREA.contains(text), "the example leaves out {text:?}");
         }
     }
 }

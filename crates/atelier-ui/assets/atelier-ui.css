@@ -1129,3 +1129,165 @@ html:has(dialog.modal[open]) { overflow: hidden; scrollbar-gutter: stable; }
 @media (hover: hover) and (pointer: fine) {
   .button-group--attached > .btn:hover { z-index: 1; }
 }
+
+/* InputGroup: an input with a prefix or suffix (text, an icon or a button) inside one shared border. The
+   group draws the border and the input drops its own; the border takes the focus colour while anything
+   inside is focused, and the focus ring is drawn on the box (overflow is clipped, so a button's ring sits
+   inside it). The box and each .btn keep their 44px touch target. Tokens only, so it follows the
+   light and dark themes; the border colour change is stilled for reduced motion. */
+.input-group {
+  display: flex;
+  align-items: stretch;
+  min-height: 44px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--space-3);
+  background: var(--color-surface);
+  color: var(--color-text);
+  overflow: hidden;
+  transition: border-color var(--dur-fast) var(--ease-out);
+}
+.input-group > .input { flex: 1 1 auto; min-width: 0; border: 0; border-radius: 0; background: transparent; outline: none; }
+.input-group-addon { display: inline-flex; align-items: center; flex: none; padding-inline: var(--space-3); color: var(--color-text-muted); background: var(--color-surface-alt); white-space: nowrap; }
+.input-group-addon:has(> .btn) { padding: 0; background: transparent; }
+.input-group-addon > .btn { align-self: stretch; border: 0; border-radius: 0; outline-offset: -3px; }
+.input-group-addon--prefix { border-inline-end: 1px solid var(--color-border); }
+.input-group-addon--suffix { border-inline-start: 1px solid var(--color-border); }
+.input-group:focus-within { border-color: var(--color-accent-text); }
+.input-group:has(> .input:focus-visible) { outline: 2px solid var(--color-accent-text); outline-offset: 3px; }
+.input-group:has(> .input[aria-invalid="true"]) { border-color: var(--color-danger); }
+.input-group:has(> .input:disabled) { background: var(--color-surface-alt); opacity: 0.6; }
+@media (hover: hover) and (pointer: fine) {
+  .input-group:hover:not(:focus-within):not(:has(> .input[aria-invalid="true"], > .input:disabled)) { border-color: var(--color-accent-text); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .input-group { transition: none; }
+}
+
+/* Pagination: a nav around an ordered list of page controls, each a 44px target. On a phone only
+   previous, "Page N of M" and next show; the numbers return from 48rem. Tokens only, so it follows the
+   light and dark themes. */
+.pagination-list { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
+.pagination-item { display: inline-flex; }
+.pagination-item--page { display: none; }
+.pagination-compact { padding-inline: var(--space-2); color: var(--color-text-muted); font-size: 0.875rem; }
+.pagination-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 var(--space-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius-pill);
+  background: none;
+  color: var(--color-text);
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
+}
+.pagination-step { border-color: var(--color-border); }
+.pagination-link[aria-current="page"] { background: var(--color-accent); color: var(--color-accent-contrast); font-weight: 600; }
+.pagination-link:disabled, .pagination-link[aria-disabled="true"] { color: var(--color-text-muted); cursor: not-allowed; opacity: 0.6; }
+.pagination-ellipsis { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; color: var(--color-text-muted); user-select: none; }
+@media (min-width: 48rem) {
+  .pagination-item--page { display: inline-flex; }
+  .pagination-compact { display: none; }
+}
+@media (hover: hover) and (pointer: fine) {
+  .pagination-link:not(:disabled):not([aria-disabled="true"]):not([aria-current="page"]):hover { background: var(--color-surface-alt); border-color: var(--color-border); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pagination-link { transition: none; }
+}
+
+/* ScrollArea: a focusable, named scroll region. The edge shadows are the "scrolling shadows" trick: two
+   covers in the area's background scroll with the content (local) and hide two shadows fixed to the edges
+   (scroll), so a shadow shows only where there is more to scroll. Tokens only, so it follows the light and
+   dark themes; it is at least 44px tall, so it is never too small to touch and drag. */
+.scroll-area {
+  --scroll-area-bg: var(--color-bg);
+  --scroll-area-shadow: color-mix(in srgb, var(--color-text) 18%, transparent);
+  position: relative;
+  min-height: 44px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--space-2);
+  background-color: var(--scroll-area-bg);
+  background-repeat: no-repeat;
+  color: var(--color-text);
+  scroll-behavior: smooth;
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-border) transparent;
+  overscroll-behavior: contain;
+}
+.scroll-area:focus-visible { outline: 2px solid var(--color-accent-text); outline-offset: 2px; }
+.scroll-area--vertical {
+  max-height: var(--scroll-area-max, 20rem);
+  overflow-x: hidden;
+  overflow-y: auto;
+  background-image:
+    linear-gradient(var(--scroll-area-bg) 30%, transparent),
+    linear-gradient(transparent, var(--scroll-area-bg) 70%),
+    radial-gradient(farthest-side at 50% 0, var(--scroll-area-shadow), transparent),
+    radial-gradient(farthest-side at 50% 100%, var(--scroll-area-shadow), transparent);
+  background-position: top, bottom, top, bottom;
+  background-size: 100% var(--space-8), 100% var(--space-8), 100% var(--space-3), 100% var(--space-3);
+  background-attachment: local, local, scroll, scroll;
+}
+.scroll-area--horizontal {
+  overflow-x: auto;
+  overflow-y: hidden;
+  background-image:
+    linear-gradient(to right, var(--scroll-area-bg) 30%, transparent),
+    linear-gradient(to left, var(--scroll-area-bg) 30%, transparent),
+    radial-gradient(farthest-side at 0 50%, var(--scroll-area-shadow), transparent),
+    radial-gradient(farthest-side at 100% 50%, var(--scroll-area-shadow), transparent);
+  background-position: left, right, left, right;
+  background-size: var(--space-8) 100%, var(--space-8) 100%, var(--space-3) 100%, var(--space-3) 100%;
+  background-attachment: local, local, scroll, scroll;
+}
+@media (prefers-reduced-motion: reduce) {
+  .scroll-area { scroll-behavior: auto; }
+}
+
+/* Table: a semantic <table> in a scroll region, so a narrow screen scrolls it sideways. The header sticks
+   to the top of the region (cap its height with --table-max-height). Rows are at least 44px; selected rows
+   take the accent, disabled rows fade. Tokens only, so it follows the light and dark themes. */
+.table-scroll {
+  overflow: auto;
+  max-height: var(--table-max-height, none);
+  border: 1px solid var(--color-border);
+  border-radius: var(--space-2);
+  background: var(--color-surface);
+}
+.table-scroll:focus-visible { outline: 2px solid var(--color-accent-text); outline-offset: 2px; }
+.table { width: 100%; border-collapse: separate; border-spacing: 0; color: var(--color-text); font-family: var(--font-body); }
+.table caption { padding: var(--space-3) var(--space-4); text-align: start; color: var(--color-text-muted); }
+.table th,
+.table td {
+  height: 44px;
+  padding: var(--space-2) var(--space-4);
+  border-bottom: 1px solid var(--color-border);
+  text-align: start;
+  white-space: nowrap;
+}
+.table thead th { background: var(--color-surface-alt); font-weight: 600; }
+.table tbody tr:last-child > * { border-bottom: none; }
+.table .table-cell--end { text-align: end; font-variant-numeric: tabular-nums; }
+.table--sticky thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--color-surface-alt);
+}
+.table-row { transition: background-color var(--dur-fast) var(--ease-out); }
+.table-row[aria-selected="true"] { background: var(--color-accent); color: var(--color-accent-contrast); }
+.table-row[aria-disabled="true"] { color: var(--color-text-muted); opacity: 0.6; }
+.table-row--selectable:not([aria-disabled="true"]) { cursor: pointer; }
+.table-row--selectable:focus-visible { outline: 2px solid var(--color-accent-text); outline-offset: -2px; }
+@media (hover: hover) and (pointer: fine) {
+  .table-row--selectable:not([aria-disabled="true"]):not([aria-selected="true"]):hover { background: var(--color-surface-alt); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .table-row { transition: none; }
+}
