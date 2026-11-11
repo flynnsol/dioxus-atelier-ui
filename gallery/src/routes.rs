@@ -50,7 +50,8 @@ fn ComponentPage(category: String, slug: String) -> Element {
             }
         }, crate::snippets::snippet(entry.slug)),
     };
-    let (prev, next) = crate::component_page::neighbours(entry);
+    let (prev, next) = registry::neighbours(entry);
+    let (prev, next) = (prev.map(crate::component_page::PageLink::of), next.map(crate::component_page::PageLink::of));
     rsx! { Template { title: entry.name, summary: entry.summary, demo, code, prev, next } }
 }
 

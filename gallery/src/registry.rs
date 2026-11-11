@@ -145,6 +145,16 @@ pub fn find(category: &str, slug: &str) -> Option<&'static Entry> {
     all().iter().find(|e| e.category.slug() == category && e.slug == slug)
 }
 
+/// The entries just before and after `entry`, for the previous and next links on its page. The order is the flat
+/// `all()` order, running straight on across categories (the last Foundations entry leads to the first Motion one),
+/// with no wrap-around: the first entry has no previous and the last no next.
+pub fn neighbours(entry: &Entry) -> (Option<&'static Entry>, Option<&'static Entry>) {
+    let all = all();
+    // Slugs are unique, so one scan finds the entry.
+    let Some(i) = all.iter().position(|e| e.slug == entry.slug) else { return (None, None) };
+    (i.checked_sub(1).map(|p| &all[p]), all.get(i + 1))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -222,6 +232,19 @@ mod tests {
             assert!(!html.contains("Page not found"), "{path} is not found");
             assert!(html.contains(&format!(">{}<", entry.name)) && html.contains(entry.summary), "{path}: {html}");
         }
+    }
+
+    #[test]
+    fn neighbours_run_straight_on_across_categories_and_stop_at_the_ends() {
+        let all = all();
+        let n = all.len();
+        assert_eq!(neighbours(&all[0]), (None, Some(&all[1])));
+        assert_eq!(neighbours(&all[n - 1]), (Some(&all[n - 2]), None));
+        for i in 1..n - 1 {
+            assert_eq!(neighbours(&all[i]), (Some(&all[i - 1]), Some(&all[i + 1])), "{}", all[i].name);
+        }
+        let fonts = find("foundations", "fonts").unwrap();
+        assert_eq!(neighbours(fonts).1.map(|e| e.category), Some(Category::Motion), "the last Foundations entry leads on to Motion");
     }
 
     #[test]
