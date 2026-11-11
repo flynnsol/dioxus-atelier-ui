@@ -51,7 +51,6 @@ pub fn demo(slug: &str) -> Option<Demo> {
         "button" => rsx! { ButtonsDemo {} },
         "badge" => rsx! { BadgesDemo {} },
         // The `|` arms share a demo on purpose; each page still shows the snippet for its own slug.
-        // BUTTON_IN_USE and FORM stay on the long page only.
         "spinner" | "kbd" => rsx! { SpinnerDemo {} },
         "aspect-ratio" => rsx! { AspectRatioDemo {} },
         "separator" => rsx! { SeparatorDemo {} },
@@ -94,103 +93,12 @@ pub fn demo(slug: &str) -> Option<Demo> {
         "message-scroller" => rsx! { MessageScrollerDemo {} },
         "popover" => rsx! { PopoverDemo {} },
         "drawer" | "sheet" => rsx! { DrawerDemo {} },
+        "typography" => rsx! { TypographyDemo {} },
         _ => return None,
     };
     // Loud on purpose: None means "no such element", so a known slug with no snippet is a bug, not that.
     let code = snippets::snippet(slug).unwrap_or_else(|| panic!("elements::demo splits out {slug:?}, but snippets::snippet has no code for it"));
-    Some(Demo { view: rsx! { OwnPage { {view} } }, code })
-}
-
-/// Marks a demo shown on its own page, where the page already shows the code once below it.
-#[derive(Clone, Copy)]
-struct OnOwnPage;
-
-/// Wraps a demo for its own page and turns off every `LongPageCode` inside it. Used only in `demo()`.
-#[component]
-fn OwnPage(children: Element) -> Element {
-    use_context_provider(|| OnOwnPage);
-    children
-}
-
-/// A code example, under an optional subtitle, that renders only on the long /elements page. Inside
-/// `OwnPage` (set only in `demo()`) it renders nothing, so an own page shows the code once, in the
-/// template's Code section. It wraps `crate::code::Code`, which always renders.
-///
-/// `own_section` puts the code in a page section of its own, for a demo that ends in a full-width
-/// block (the hero), so the long page gets its section and an own page gets no empty one.
-#[component]
-fn LongPageCode(snippet: &'static str, #[props(default)] title: &'static str, #[props(default)] own_section: bool) -> Element {
-    if try_use_context::<OnOwnPage>().is_some() {
-        return rsx! {};
-    }
-    let code = rsx! {
-        if !title.is_empty() {
-            h3 { class: "element-subtitle", "{title}" }
-        }
-        crate::code::Code { snippet }
-    };
-    if own_section {
-        rsx! { section { class: "container section-tight", {code} } }
-    } else {
-        code
-    }
-}
-
-/// The long /elements page: every element's demo with its code, in page order. Each element also has
-/// its own page through `demo()`; only Typography, which has no registry entry, is here alone.
-#[component]
-pub fn Elements() -> Element {
-    rsx! {
-        section { class: "section container",
-            span { class: "pill", "Elements" }
-            h1 { class: "page-title", "Core elements" }
-            p { class: "hero-lede", "Buttons, badges and cards: everyday building blocks, all driven by the design tokens." }
-        }
-        ButtonsDemo {}
-        BadgesDemo {}
-        SpinnerDemo {}
-        AspectRatioDemo {}
-        SeparatorDemo {}
-        SkeletonDemo {}
-        SwitchDemo {}
-        CheckboxDemo {}
-        RadioGroupDemo {}
-        ProgressDemo {}
-        SliderDemo {}
-        FormDemo {}
-        InputGroupDemo {}
-        OtpInputDemo {}
-        NativeSelectDemo {}
-        HeroDemo {}
-        CardsDemo {}
-        SectionsDemo {}
-        NavDemo {}
-        FooterDemo {}
-        EmptyStateDemo {}
-        AlertDemo {}
-        BreadcrumbDemo {}
-        AvatarDemo {}
-        ToggleDemo {}
-        ButtonGroupDemo {}
-        PaginationDemo {}
-        ScrollAreaDemo {}
-        TableDemo {}
-        TooltipDemo {}
-        CodeBlockDemo {}
-        MessageDemo {}
-        PromptInputDemo {}
-        SuggestionsDemo {}
-        ReasoningDemo {}
-        AttachmentsDemo {}
-        CitationsDemo {}
-        StreamingDemo {}
-        ToolCallDemo {}
-        ToastRegionDemo {}
-        MessageScrollerDemo {}
-        PopoverDemo {}
-        DrawerDemo {}
-        TypographyDemo {}
-    }
+    Some(Demo { view, code })
 }
 
 #[component]
@@ -207,7 +115,6 @@ fn ButtonsDemo() -> Element {
                     }
                 }
             }
-            LongPageCode { snippet: snippets::BUTTON }
             h3 { class: "element-subtitle", "In use" }
             div { class: "element-row",
                 Button { id: "counter", variant: ButtonVariant::Primary, onclick: move |_| clicks += 1, "Clicked {clicks} times" }
@@ -216,7 +123,6 @@ fn ButtonsDemo() -> Element {
                 Button { id: "disabled-link", href: "#main", disabled: true, "A disabled link" }
                 Button { variant: ButtonVariant::Primary, class: "btn--arrow", "With an arrow" Arrow {} }
             }
-            LongPageCode { snippet: snippets::BUTTON_IN_USE }
         }
     }
 }
@@ -245,7 +151,6 @@ fn BadgesDemo() -> Element {
                 Badge { "Medium" }
                 Badge { size: BadgeSize::Large, tone: BadgeTone::Accent, "Large" }
             }
-            LongPageCode { snippet: snippets::BADGE }
         }
     }
 }
@@ -261,13 +166,11 @@ fn SpinnerDemo() -> Element {
                 Spinner {}
                 Spinner { label: "Saving your changes" }
             }
-            LongPageCode { snippet: snippets::SPINNER }
             h2 { class: "section-title", "Keyboard keys" }
             p { class: "muted",
                 "Press " Kbd { "Ctrl" } " + " Kbd { "K" } " to search, or "
                 Kbd { label: "Command", "⌘" } " + " Kbd { "K" } " on a Mac."
             }
-            LongPageCode { snippet: snippets::KBD }
         }
     }
 }
@@ -283,7 +186,6 @@ fn AspectRatioDemo() -> Element {
                 AspectRatio { ratio: 4.0 / 3.0, p { class: "muted", "4 : 3" } }
                 AspectRatio { p { class: "muted", "1 : 1" } }
             }
-            LongPageCode { snippet: snippets::ASPECT_RATIO }
         }
     }
 }
@@ -301,7 +203,6 @@ fn SeparatorDemo() -> Element {
                 Separator { orientation: SeparatorOrientation::Vertical, decorative: true }
                 "Blog"
             }
-            LongPageCode { snippet: snippets::SEPARATOR }
         }
     }
 }
@@ -318,7 +219,6 @@ fn SkeletonDemo() -> Element {
                 Skeleton {}
                 Skeleton { shape: SkeletonShape::Block, height: "6rem" }
             }
-            LongPageCode { snippet: snippets::SKELETON }
         }
     }
 }
@@ -334,7 +234,6 @@ fn SwitchDemo() -> Element {
                 Switch { checked: updates(), label: "Email me updates", onchange: move |on| updates.set(on) }
                 Switch { checked: true, label: "Locked on", disabled: true }
             }
-            LongPageCode { snippet: snippets::SWITCH }
         }
     }
 }
@@ -357,7 +256,6 @@ fn CheckboxDemo() -> Element {
                     Checkbox { key: "{name}", label: name, checked: toppings()[i], onchange: move |on| toppings.write()[i] = on }
                 }
             }
-            LongPageCode { snippet: snippets::CHECKBOX }
         }
     }
 }
@@ -375,7 +273,6 @@ fn RadioGroupDemo() -> Element {
                 value: size(),
                 onchange: move |v| size.set(v),
             }
-            LongPageCode { snippet: snippets::RADIO_GROUP }
         }
     }
 }
@@ -391,7 +288,6 @@ fn ProgressDemo() -> Element {
                 Progress { value: 3.0, max: 4.0, label: "Step 3 of 4" }
                 Progress { label: "Loading" }
             }
-            LongPageCode { snippet: snippets::PROGRESS }
         }
     }
 }
@@ -407,7 +303,6 @@ fn SliderDemo() -> Element {
                 Slider { value: volume(), label: "Volume", step: 5.0, onchange: move |v| volume.set(v) }
                 Slider { value: 70.0, label: "Locked", disabled: true }
             }
-            LongPageCode { snippet: snippets::SLIDER }
         }
     }
 }
@@ -488,11 +383,6 @@ fn FormDemo() -> Element {
                     }
                 }
             }
-            LongPageCode { title: "The form above", snippet: snippets::FORM }
-            LongPageCode { title: "Field", snippet: snippets::FIELD }
-            LongPageCode { title: "Input on its own", snippet: snippets::INPUT }
-            LongPageCode { title: "Textarea", snippet: snippets::TEXTAREA }
-            LongPageCode { title: "Select", snippet: snippets::SELECT }
         }
     }
 }
@@ -518,7 +408,6 @@ fn InputGroupDemo() -> Element {
                     }
                 }
             }
-            LongPageCode { snippet: snippets::INPUT_GROUP }
         }
     }
 }
@@ -538,7 +427,6 @@ fn OtpInputDemo() -> Element {
                     p { class: "field-hint", role: "status", "Checking {code}…" }
                 }
             }
-            LongPageCode { snippet: snippets::OTP_INPUT }
         }
     }
 }
@@ -561,7 +449,6 @@ fn NativeSelectDemo() -> Element {
                     oninput: move |v: String| country.set(v),
                 }
             }
-            LongPageCode { snippet: snippets::NATIVE_SELECT }
         }
     }
 }
@@ -634,7 +521,6 @@ fn HeroDemo() -> Element {
             },
             media: rsx! { div { class: "demo-image", role: "img", aria_label: "A placeholder for product media" } },
         }
-        LongPageCode { snippet: snippets::HERO, own_section: true }
     }
 }
 
@@ -659,7 +545,6 @@ fn CardsDemo() -> Element {
                     p { class: "muted", "Extra classes add a hover effect." }
                 }
             }
-            LongPageCode { snippet: snippets::CARD }
         }
     }
 }
@@ -688,7 +573,6 @@ fn SectionsDemo() -> Element {
                     }
                 }
             }
-            LongPageCode { snippet: snippets::section() }
         }
     }
 }
@@ -710,7 +594,6 @@ fn NavDemo() -> Element {
                     li { a { class: "link-draw", href: "#main", "About" } }
                 }
             }
-            LongPageCode { snippet: snippets::NAV }
         }
     }
 }
@@ -733,7 +616,6 @@ fn FooterDemo() -> Element {
                     a { class: "link-draw", href: "#main", "Terms" }
                 }
             }
-            LongPageCode { snippet: snippets::FOOTER }
         }
     }
 }
@@ -752,7 +634,6 @@ fn EmptyStateDemo() -> Element {
                 action: rsx! { Button { variant: ButtonVariant::Primary, "Write one" } },
                 "When someone writes to you, it shows up here."
             }
-            LongPageCode { snippet: snippets::EMPTY_STATE }
         }
     }
 }
@@ -775,7 +656,6 @@ fn AlertDemo() -> Element {
                     Button { onclick: move |_| alert_shown.set(true), "Show the alert again" }
                 }
             }
-            LongPageCode { snippet: snippets::ALERT }
         }
     }
 }
@@ -797,7 +677,6 @@ fn BreadcrumbDemo() -> Element {
                     BreadcrumbItem::text("Breadcrumb"),
                 ],
             }
-            LongPageCode { snippet: snippets::BREADCRUMB }
         }
     }
 }
@@ -819,7 +698,6 @@ fn AvatarDemo() -> Element {
                     label: "Reviewers",
                 }
             }
-            LongPageCode { snippet: snippets::AVATAR }
         }
     }
 }
@@ -850,7 +728,6 @@ fn ToggleDemo() -> Element {
                     onchange: move |v| styles.set(v),
                 }
             }
-            LongPageCode { snippet: snippets::TOGGLE }
         }
     }
 }
@@ -873,7 +750,6 @@ fn ButtonGroupDemo() -> Element {
                     Button { size: ButtonSize::Small, "Zoom out" }
                 }
             }
-            LongPageCode { snippet: snippets::BUTTON_GROUP }
         }
     }
 }
@@ -887,7 +763,6 @@ fn PaginationDemo() -> Element {
             h2 { class: "section-title", "Pagination" }
             p { class: "muted", "Previous, next and the pages around this one, with an ellipsis for each gap. On a phone it folds to previous, Page N of M and next." }
             Pagination { page: results_page(), total: 12, label: "Results pages", onchange: move |p| results_page.set(p) }
-            LongPageCode { snippet: snippets::PAGINATION }
         }
     }
 }
@@ -915,7 +790,6 @@ fn ScrollAreaDemo() -> Element {
                     }
                 }
             }
-            LongPageCode { snippet: snippets::SCROLL_AREA }
         }
     }
 }
@@ -951,7 +825,6 @@ fn TableDemo() -> Element {
                     onselect: move |k| invoice.set(k),
                 }
             }
-            LongPageCode { snippet: snippets::TABLE }
         }
     }
 }
@@ -971,7 +844,6 @@ fn TooltipDemo() -> Element {
                     Button { variant: ButtonVariant::Ghost, href: "https://dioxuslabs.com", "Dioxus" }
                 }
             }
-            LongPageCode { snippet: snippets::TOOLTIP }
         }
     }
 }
@@ -987,7 +859,6 @@ fn CodeBlockDemo() -> Element {
                 CodeBlock { language: "Rust", code: "fn main() {{\n    println!(\"Hello from Atelier\");\n}}" }
                 CodeBlock { language: "Shell", label: "Install command", code: "cargo add atelier-ui" }
             }
-            LongPageCode { snippet: snippets::CODE_BLOCK }
         }
     }
 }
@@ -1010,7 +881,6 @@ fn MessageDemo() -> Element {
                 }
                 Bubble { role: MessageRole::Assistant, "A bubble on its own, without the article around it." }
             }
-            LongPageCode { snippet: snippets::MESSAGE }
         }
     }
 }
@@ -1037,7 +907,6 @@ fn PromptInputDemo() -> Element {
                     onsubmit: move |t: String| { sent.write().push(t); draft.set(String::new()); },
                 }
             }
-            LongPageCode { snippet: snippets::PROMPT_INPUT }
         }
     }
 }
@@ -1066,7 +935,6 @@ fn SuggestionsDemo() -> Element {
                     if let Some(s) = picked_prompt() { "Sent: {s}" } else { "Pick a prompt." }
                 }
             }
-            LongPageCode { snippet: snippets::SUGGESTIONS }
         }
     }
 }
@@ -1088,7 +956,6 @@ fn ReasoningDemo() -> Element {
                 Reasoning { streaming: thinking(), "Reading the thread, then counting who agreed to ship on Friday." }
                 Reasoning { "This one finished earlier, so it starts closed." }
             }
-            LongPageCode { snippet: snippets::REASONING }
         }
     }
 }
@@ -1112,7 +979,6 @@ fn AttachmentsDemo() -> Element {
                     }
                 }
             }
-            LongPageCode { snippet: snippets::ATTACHMENTS }
         }
     }
 }
@@ -1138,7 +1004,6 @@ fn CitationsDemo() -> Element {
                     Source::unlinked("Atelier tokens"),
                 ],
             }
-            LongPageCode { snippet: snippets::CITATIONS }
         }
     }
 }
@@ -1155,7 +1020,6 @@ fn StreamingDemo() -> Element {
                 p { Streaming { active: true, style: StreamingMarker::Pulse, label: "Writing", "Drafting the summary" } }
                 p { Streaming { "This reply has finished, so the marker is gone." } }
             }
-            LongPageCode { snippet: snippets::STREAMING }
         }
     }
 }
@@ -1172,7 +1036,6 @@ fn ToolCallDemo() -> Element {
                 ToolCall { name: "read_file", state: ToolCallState::Done, input: "src/main.rs", output: "fn main() {{ launch(app); }}", open: Some(true) }
                 ToolCall { name: "run_tests", state: ToolCallState::Failed, input: "cargo test", output: "1 test failed" }
             }
-            LongPageCode { snippet: snippets::TOOL_CALL }
         }
     }
 }
@@ -1185,7 +1048,6 @@ fn ToastRegionDemo() -> Element {
             h2 { class: "section-title", "Toast" }
             p { class: "muted", "A polite live region in the corner that shows up to three toasts and queues the rest. Each goes after its time unless the pointer or focus is on it; the action and dismiss buttons are 44px targets." }
             ToastRegion { label: "Notifications", ToastDemo {} }
-            LongPageCode { snippet: snippets::TOAST }
         }
     }
 }
@@ -1206,7 +1068,6 @@ fn MessageScrollerDemo() -> Element {
                 }
                 div { Button { variant: ButtonVariant::Secondary, onclick: move |_| replies += 1, "Add a reply" } }
             }
-            LongPageCode { snippet: snippets::MESSAGE_SCROLLER }
         }
     }
 }
@@ -1229,7 +1090,6 @@ fn PopoverDemo() -> Element {
                     p { style: "margin: 0;", "A named value, such as a colour or a space, that every component reads from the theme." }
                 }
             }
-            LongPageCode { snippet: snippets::POPOVER }
         }
     }
 }
@@ -1260,13 +1120,11 @@ fn DrawerDemo() -> Element {
             Sheet { open: sheet_open(), onclose: move |_| sheet_open.set(false), label: "Share",
                 p { "Send a link to this page." }
             }
-            LongPageCode { snippet: snippets::DRAWER }
         }
     }
 }
 
-/// The typography classes and a prose block. Long page only: Typography is CSS classes, not a
-/// component, so it has no registry entry and no own page.
+/// The typography classes and a prose block. Typography is CSS classes, not a component.
 #[component]
 fn TypographyDemo() -> Element {
     rsx! {
@@ -1297,7 +1155,6 @@ fn TypographyDemo() -> Element {
                 hr {}
                 p { "Everything above follows the theme and the palette." }
             }
-            LongPageCode { snippet: snippets::TYPOGRAPHY }
         }
     }
 }
@@ -1398,6 +1255,7 @@ mod tests {
         ("popover", r#"id="share-popover""#, snippets::POPOVER),
         ("drawer", r#"<dialog class="drawer drawer--end""#, snippets::DRAWER),
         ("sheet", "drawer--sheet", snippets::DRAWER),
+        ("typography", r#"<article class="prose">"#, snippets::TYPOGRAPHY),
         ]
     }
 
@@ -1439,7 +1297,9 @@ mod tests {
             assert!(!demo.contains(r#"<pre class="code""#), "{slug}: the demo repeats the code the page shows below it: {demo}");
             assert!(!demo.contains(r#"section-tight"></section>"#), "{slug}: the demo leaves an empty section where the code was: {demo}");
             assert_eq!(code.matches(r#"<pre class="code" tabindex="0" aria-label="Code example">"#).count(), 1, "{slug}: {code}");
-            assert!(code.contains(&format!("{} {{", entry.name)), "{slug}: the code does not use it: {code}");
+            // Typography is classes, so its code uses the prose class rather than a component.
+            let uses = if slug == "typography" { r#"class: &#34;prose&#34;"#.to_string() } else { format!("{} {{", entry.name) };
+            assert!(code.contains(&uses), "{slug}: the code does not use it: {code}");
             assert!(code.contains(&format!("<code>{}</code>", escaped(snippet))), "{slug}: the code is not its own snippet: {code}");
         }
     }
@@ -1466,8 +1326,8 @@ mod tests {
     }
 
     #[test]
-    fn the_elements_page_demonstrates_toasts_that_match_their_example() {
-        let html = render_at("/elements");
+    fn its_page_demonstrates_toasts_that_match_their_example() {
+        let html = render_at("/elements/toast-region");
         assert!(html.contains(r#"<div class="toast-region" role="region" aria-live="polite" aria-label="Notifications">"#), "{html}");
         assert!(html.contains(">Show a toast</button>") && html.contains(">Show one with Undo</button>"), "{html}");
         for text in ["ToastRegion {", "use_toasts()", "Toast::new", ".action(", ".duration_ms(", "max_visible"] {
@@ -1477,8 +1337,8 @@ mod tests {
     }
 
     #[test]
-    fn the_elements_page_demonstrates_a_message_scroller_that_matches_its_example() {
-        let html = render_at("/elements");
+    fn its_page_demonstrates_a_message_scroller_that_matches_its_example() {
+        let html = render_at("/elements/message-scroller");
         assert!(html.contains(r#"<div class="message-scroller" id="transcript-wrap">"#), "{html}");
         assert!(html.contains(r#"id="transcript" role="region" aria-label="Conversation" tabindex="0" data-pinned="true""#), "{html}");
         assert!(html.contains(r#"<button class="message-scroller-jump" type="button" aria-controls="transcript" hidden"#), "{html}");
@@ -1489,8 +1349,8 @@ mod tests {
     }
 
     #[test]
-    fn the_elements_page_demonstrates_popovers_that_match_their_example() {
-        let html = render_at("/elements");
+    fn its_page_demonstrates_popovers_that_match_their_example() {
+        let html = render_at("/elements/popover");
         assert!(html.contains(r#"<div class="popover popover--bottom" id="share-popover" data-state="closed">"#), "{html}");
         assert!(html.contains(r#"aria-haspopup="dialog" aria-expanded="false" aria-controls="share-popover-panel""#), "{html}");
         assert!(html.contains(r#"role="dialog" aria-label="Share this page""#), "{html}");
@@ -1502,8 +1362,8 @@ mod tests {
     }
 
     #[test]
-    fn the_elements_page_demonstrates_drawers_and_sheets_that_match_their_example() {
-        let html = render_at("/elements");
+    fn its_page_demonstrates_drawers_and_sheets_that_match_their_example() {
+        let html = render_at("/elements/drawer");
         assert!(html.contains(r#"<dialog class="drawer drawer--end""#), "{html}");
         assert!(html.contains(r#"<dialog class="drawer drawer--bottom drawer--sheet""#), "{html}");
         for text in ["Drawer {", "Sheet {", "DrawerSide::", "onclose", "label"] {
@@ -1513,8 +1373,8 @@ mod tests {
     }
 
     #[test]
-    fn the_elements_page_demonstrates_tool_calls_that_match_their_example() {
-        let html = render_at("/elements");
+    fn its_page_demonstrates_tool_calls_that_match_their_example() {
+        let html = render_at("/elements/tool-call");
         for class in ["tool-call tool-call--running", "tool-call tool-call--done open", "tool-call tool-call--failed"] {
             assert!(html.contains(&format!(r#"class="{class}""#)), "{class}: {html}");
         }
@@ -1525,8 +1385,8 @@ mod tests {
     }
 
     #[test]
-    fn the_elements_page_demonstrates_reasoning_that_matches_its_example() {
-        let html = render_at("/elements");
+    fn its_page_demonstrates_reasoning_that_matches_its_example() {
+        let html = render_at("/elements/reasoning");
         assert!(html.contains(r#"class="reasoning reasoning--streaming open""#), "{html}");
         assert!(html.contains(r#"class="reasoning""#) && html.contains(">Thought<"), "{html}");
         for text in ["Reasoning {", "streaming", "label", "open: Some"] {
@@ -1536,8 +1396,8 @@ mod tests {
     }
 
     #[test]
-    fn the_elements_page_demonstrates_attachments_that_match_their_example() {
-        let html = render_at("/elements");
+    fn its_page_demonstrates_attachments_that_match_their_example() {
+        let html = render_at("/elements/attachments");
         assert!(html.contains(r#"<div class="attachments" role="list" aria-label="Files to send">"#), "{html}");
         assert!(html.contains(r#"aria-label="Remove brief.pdf""#) && html.contains(">Document, 1.2 MB<"), "{html}");
         assert!(html.contains(r#"<img class="attachment-preview""#), "{html}");
@@ -1548,8 +1408,8 @@ mod tests {
     }
 
     #[test]
-    fn the_elements_page_demonstrates_citations_that_match_their_example() {
-        let html = render_at("/elements");
+    fn its_page_demonstrates_citations_that_match_their_example() {
+        let html = render_at("/elements/inline-citation");
         assert!(html.contains(r#"<span class="citation" id="cite-1" data-state="closed">"#), "{html}");
         assert!(html.contains(r#"rel="noopener noreferrer" aria-label="Source 1: Dioxus guide" aria-describedby="cite-1-card">1</a>"#), "{html}");
         assert!(html.contains(r#"<ol class="sources-list" aria-labelledby="sources-label">"#), "{html}");
@@ -1560,8 +1420,8 @@ mod tests {
     }
 
     #[test]
-    fn the_elements_page_demonstrates_streaming_markers_that_match_their_example() {
-        let html = render_at("/elements");
+    fn its_page_demonstrates_streaming_markers_that_match_their_example() {
+        let html = render_at("/elements/streaming");
         assert!(html.contains(r#"<span class="streaming-marker streaming-marker--caret" aria-hidden="true"></span>"#), "{html}");
         assert!(html.contains(r#"<span class="streaming-marker streaming-marker--pulse" aria-hidden="true"></span>"#), "{html}");
         assert!(html.contains(r#"<span class="sr-only" role="status" aria-live="polite">Typing</span>"#), "{html}");
@@ -1572,8 +1432,8 @@ mod tests {
     }
 
     #[test]
-    fn the_elements_page_demonstrates_messages_that_match_their_example() {
-        let html = render_at("/elements");
+    fn its_page_demonstrates_messages_that_match_their_example() {
+        let html = render_at("/elements/message");
         assert!(html.contains(r#"<article class="message message--user" aria-label="You">"#), "{html}");
         assert!(html.contains(r#"<article class="message message--assistant" aria-label="Atelier">"#), "{html}");
         assert!(html.contains(r#"class="message-actions" role="group" aria-label="Message actions""#), "{html}");
@@ -1583,8 +1443,8 @@ mod tests {
     }
 
     #[test]
-    fn the_elements_page_demonstrates_a_prompt_input_that_matches_its_example() {
-        let html = render_at("/elements");
+    fn its_page_demonstrates_a_prompt_input_that_matches_its_example() {
+        let html = render_at("/elements/prompt-input");
         assert!(html.contains(r#"<div class="prompt-input" id="prompt-wrap">"#), "{html}");
         assert!(html.contains(r#"<textarea class="prompt-input-field" id="prompt" rows="1""#), "{html}");
         assert!(html.contains(r#"aria-label="Message the assistant""#), "{html}");
@@ -1594,8 +1454,8 @@ mod tests {
     }
 
     #[test]
-    fn the_elements_page_demonstrates_suggestions_that_match_their_example() {
-        let html = render_at("/elements");
+    fn its_page_demonstrates_suggestions_that_match_their_example() {
+        let html = render_at("/elements/suggestions");
         assert!(html.contains(r#"<div class="suggestions" role="group" aria-label="Try asking">"#), "{html}");
         assert!(html.contains(r#"<div class="suggestions suggestions--scroll" role="group" aria-label="More prompts">"#), "{html}");
         assert!(html.contains(r#"<button class="suggestion" type="button">Draft a reply</button>"#), "{html}");
@@ -1605,8 +1465,8 @@ mod tests {
     }
 
     #[test]
-    fn the_elements_page_demonstrates_typography_classes_that_match_its_example() {
-        let html = render_at("/elements");
+    fn its_page_demonstrates_typography_classes_that_match_its_example() {
+        let html = render_at("/elements/typography");
         for class in [r#"class="prose""#, r#"class="h3""#, r#"class="lead""#] {
             assert!(html.contains(class), "the page leaves out {class}");
         }
@@ -1620,8 +1480,8 @@ mod tests {
     }
 
     #[test]
-    fn the_elements_page_demonstrates_a_table_with_row_states_that_matches_its_example() {
-        let html = render_at("/elements");
+    fn its_page_demonstrates_a_table_with_row_states_that_matches_its_example() {
+        let html = render_at("/elements/table");
         assert!(html.contains(r#"<table class="table table--sticky" id="invoices">"#), "{html}");
         assert!(html.contains(r#"<caption id="invoices-caption">Invoices</caption>"#), "{html}");
         assert!(html.contains(r#"aria-selected="true""#) && html.contains(r#"aria-disabled="true""#), "{html}");
@@ -1631,8 +1491,8 @@ mod tests {
     }
 
     #[test]
-    fn the_elements_page_demonstrates_an_empty_state_that_matches_its_example() {
-        let html = render_at("/elements");
+    fn its_page_demonstrates_an_empty_state_that_matches_its_example() {
+        let html = render_at("/elements/empty-state");
         assert!(html.contains(r#"<h3 class="empty-state-title">No messages yet</h3>"#), "{html}");
         for text in ["No messages yet", "When someone writes to you, it shows up here.", "Write one", "level: 3"] {
             assert!(snippets::EMPTY_STATE.contains(text), "the example leaves out {text:?}");
@@ -1641,8 +1501,8 @@ mod tests {
     }
 
     #[test]
-    fn the_elements_page_demonstrates_an_otp_input_that_matches_its_example() {
-        let html = render_at("/elements");
+    fn its_page_demonstrates_an_otp_input_that_matches_its_example() {
+        let html = render_at("/elements/otp-input");
         assert!(html.contains(r#"<div class="otp" role="group" aria-label="Verification code" id="otp">"#), "{html}");
         assert!(html.contains(r#"for="otp-0""#) && html.contains(r#"aria-label="Digit 6 of 6""#), "{html}");
         for text in ["OtpInput {", "onchange", "oncomplete", "numeric: false"] {
@@ -1651,8 +1511,8 @@ mod tests {
     }
 
     #[test]
-    fn the_elements_page_demonstrates_input_groups_that_match_their_example() {
-        let html = render_at("/elements");
+    fn its_page_demonstrates_input_groups_that_match_their_example() {
+        let html = render_at("/elements/input-group");
         assert!(html.contains(r#"<span class="input-group-addon input-group-addon--prefix">https://</span>"#), "{html}");
         assert!(html.contains(r#"class="input-group" role="group" aria-label="Search""#), "{html}");
         for text in ["InputGroup {", "prefix: rsx!", "suffix: rsx! { Button"] {
@@ -1661,8 +1521,8 @@ mod tests {
     }
 
     #[test]
-    fn the_elements_page_demonstrates_button_groups_that_match_their_example() {
-        let html = render_at("/elements");
+    fn its_page_demonstrates_button_groups_that_match_their_example() {
+        let html = render_at("/elements/button-group");
         assert!(html.contains(r#"class="button-group button-group--horizontal button-group--attached" role="group" aria-label="Text alignment""#), "{html}");
         assert!(html.contains(r#"class="button-group button-group--vertical" role="group" aria-label="Zoom""#), "{html}");
         for text in ["label: \"Text alignment\"", "attached: true", "ButtonGroupOrientation::Vertical"] {
@@ -1671,8 +1531,8 @@ mod tests {
     }
 
     #[test]
-    fn the_elements_page_demonstrates_every_alert_tone_and_a_close() {
-        let html = render_at("/elements");
+    fn its_page_demonstrates_every_alert_tone_and_a_close() {
+        let html = render_at("/elements/alert");
         for (tone, variant) in [("info", "Info"), ("success", "Success"), ("warning", "Warning"), ("danger", "Danger")] {
             assert!(html.contains(&format!("alert alert--{tone}")), "no {tone} alert: {html}");
             assert!(snippets::ALERT.contains(&format!("AlertTone::{variant}")), "the example leaves out {variant}");
@@ -1682,8 +1542,8 @@ mod tests {
     }
 
     #[test]
-    fn the_elements_page_demonstrates_pagination_that_matches_its_example() {
-        let html = render_at("/elements");
+    fn its_page_demonstrates_pagination_that_matches_its_example() {
+        let html = render_at("/elements/pagination");
         assert!(html.contains(r#"<nav class="pagination" aria-label="Results pages">"#), "{html}");
         assert!(html.contains(r#"aria-label="Page 4" aria-current="page">4</button>"#), "{html}");
         assert!(html.contains(r#"<li class="pagination-compact">Page 4 of 12</li>"#), "{html}");
@@ -1693,8 +1553,8 @@ mod tests {
     }
 
     #[test]
-    fn the_elements_page_demonstrates_a_breadcrumb_that_matches_its_example() {
-        let html = render_at("/elements");
+    fn its_page_demonstrates_a_breadcrumb_that_matches_its_example() {
+        let html = render_at("/elements/breadcrumb");
         assert!(html.contains(r#"<nav class="breadcrumb" aria-label="Breadcrumb">"#), "{html}");
         assert!(html.contains(r#"aria-current="page">Breadcrumb</span>"#), "{html}");
         assert!(html.contains(r#"aria-label="Show 2 more""#), "{html}");
@@ -1704,16 +1564,16 @@ mod tests {
     }
 
     #[test]
-    fn the_elements_page_demonstrates_avatars_and_a_group_with_a_count() {
-        let html = render_at("/elements");
+    fn its_page_demonstrates_avatars_and_a_group_with_a_count() {
+        let html = render_at("/elements/avatar");
         assert!(html.contains(r#"<span class="avatar-initials" aria-hidden="true">AT</span>"#), "{html}");
         assert!(html.contains(r#"role="group" aria-label="Reviewers""#), "{html}");
         assert!(html.contains(r#"aria-label="1 more""#), "{html}");
     }
 
     #[test]
-    fn the_elements_page_demonstrates_a_slider_that_matches_its_example() {
-        let html = render_at("/elements");
+    fn its_page_demonstrates_a_slider_that_matches_its_example() {
+        let html = render_at("/elements/slider");
         assert!(html.contains(r#"<span class="slider-label">Volume</span>"#), "{html}");
         assert!(html.contains(r#"type="range""#) && html.contains(r#"step="5""#), "{html}");
         for text in ["Slider {", "label: \"Volume\"", "step: 5.0", "onchange"] {
@@ -1722,8 +1582,8 @@ mod tests {
     }
 
     #[test]
-    fn the_elements_page_demonstrates_a_toggle_and_both_kinds_of_group() {
-        let html = render_at("/elements");
+    fn its_page_demonstrates_a_toggle_and_both_kinds_of_group() {
+        let html = render_at("/elements/toggle");
         assert!(html.contains(r#"class="toggle" type="button" aria-pressed="true" aria-label="Pin""#), "{html}");
         assert!(html.contains(r#"role="group" aria-label="Alignment""#), "{html}");
         assert!(html.contains(r#"role="group" aria-label="Text style""#), "{html}");
@@ -1733,8 +1593,8 @@ mod tests {
     }
 
     #[test]
-    fn the_elements_page_demonstrates_a_labelled_native_select_that_matches_its_example() {
-        let html = render_at("/elements");
+    fn its_page_demonstrates_a_labelled_native_select_that_matches_its_example() {
+        let html = render_at("/elements/native-select");
         assert!(html.contains(r#"for="country""#) && html.contains(r#"<select class="input native-select-control" id="country""#), "{html}");
         assert!(html.contains(r#"<option value="" disabled="true" selected="true">Choose a country</option>"#), "{html}");
         for text in ["NativeSelect {", "placeholder: \"Choose a country\"", "oninput"] {
@@ -1743,8 +1603,8 @@ mod tests {
     }
 
     #[test]
-    fn the_elements_page_demonstrates_tooltips_that_match_their_example() {
-        let html = render_at("/elements");
+    fn its_page_demonstrates_tooltips_that_match_their_example() {
+        let html = render_at("/elements/tooltip");
         assert!(html.contains(r#"<span class="tooltip tooltip--top" id="copy-tip-demo" data-state="closed""#), "{html}");
         assert!(html.contains(r#"<span class="tooltip-bubble" role="tooltip" id="copy-tip-demo-tip">Copy the link to this page</span>"#), "{html}");
         assert!(html.contains(r#"class="tooltip tooltip--bottom""#), "{html}");
@@ -1754,8 +1614,8 @@ mod tests {
     }
 
     #[test]
-    fn the_elements_page_demonstrates_both_scroll_areas_that_match_their_example() {
-        let html = render_at("/elements");
+    fn its_page_demonstrates_both_scroll_areas_that_match_their_example() {
+        let html = render_at("/elements/scroll-area");
         assert!(html.contains(r#"class="scroll-area scroll-area--vertical" role="region" aria-label="Release notes" tabindex="0""#), "{html}");
         assert!(html.contains(r#"class="scroll-area scroll-area--horizontal" role="region" aria-label="Tags" tabindex="0""#), "{html}");
         for text in ["ScrollArea {", "max_height: \"12rem\"", "ScrollAreaOrientation::Horizontal"] {

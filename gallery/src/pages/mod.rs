@@ -6,13 +6,8 @@ mod motion;
 mod not_found;
 mod widgets;
 
-pub use elements::Elements;
-pub use foundations::Foundations;
 pub use home::Home;
-pub use hover::HoverPage;
-pub use motion::Motion;
 pub use not_found::NotFound;
-pub use widgets::Widgets;
 
 use crate::registry::Category;
 use dioxus::prelude::*;
@@ -30,7 +25,6 @@ pub fn demo(category: Category, slug: &str) -> Option<Demo> {
         Category::Foundations => foundations::demo(slug),
         Category::Motion => motion::demo(slug),
         Category::Hover => hover::demo(slug),
-        // All categories are split out: every Elements entry has its own demo too.
         Category::Elements => elements::demo(slug),
     }
 }

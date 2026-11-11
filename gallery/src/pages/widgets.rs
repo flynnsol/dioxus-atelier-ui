@@ -1,6 +1,4 @@
 use super::Demo;
-use crate::registry::Category;
-use crate::routes::CategoryIndex;
 use crate::snippets;
 use atelier_ui::prelude::*;
 use dioxus::prelude::*;
@@ -18,12 +16,6 @@ const STORIES: [(&str, &str); 5] = [
     ("Parcel", "One theme, light and dark."),
     ("Quill", "Keyboard-first from day one."),
 ];
-
-/// The old long page, now an index of the widgets' own pages.
-#[component]
-pub fn Widgets() -> Element {
-    rsx! { CategoryIndex { category: Category::Widgets } }
-}
 
 /// The live demo and code for a widget's own page, by registry slug.
 pub fn demo(slug: &str) -> Option<Demo> {

@@ -9,14 +9,14 @@ pub enum Category { Foundations, Motion, Hover, Widgets, Elements }
 impl Category {
     pub const ALL: [Category; 5] = [Category::Foundations, Category::Motion, Category::Hover, Category::Widgets, Category::Elements];
 
-    /// Path segment (e.g. `elements` in `/elements/button`), display label, and the page with the live demos.
-    fn parts(self) -> (&'static str, &'static str, Route) {
+    /// Path segment (e.g. `elements` in `/elements/button`) and display label.
+    fn parts(self) -> (&'static str, &'static str) {
         match self {
-            Category::Foundations => ("foundations", "Foundations", Route::Foundations {}),
-            Category::Motion => ("motion", "Motion", Route::Motion {}),
-            Category::Hover => ("hover", "Hover", Route::HoverPage {}),
-            Category::Widgets => ("widgets", "Widgets", Route::Widgets {}),
-            Category::Elements => ("elements", "Elements", Route::Elements {}),
+            Category::Foundations => ("foundations", "Foundations"),
+            Category::Motion => ("motion", "Motion"),
+            Category::Hover => ("hover", "Hover"),
+            Category::Widgets => ("widgets", "Widgets"),
+            Category::Elements => ("elements", "Elements"),
         }
     }
 
@@ -27,16 +27,13 @@ impl Category {
     pub fn label(self) -> &'static str {
         self.parts().1
     }
-
-    pub fn page(self) -> Route {
-        self.parts().2
-    }
 }
 
 /// One component in the gallery.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Entry {
     /// The component's Rust name, as written in `rsx!`, or for a CSS hover effect its `Hover` variant's Debug name.
+    /// `Typography` is the one other CSS-only entry: classes, not a component (see `CSS_CLASSES`).
     pub name: &'static str,
     pub category: Category,
     /// The last path segment of its page, unique across the registry.
@@ -136,9 +133,14 @@ pub fn all() -> &'static [Entry] {
         e("Section", Elements, "section", "A full-width page band in a base, surface or accent tone."),
         e("Nav", Elements, "nav", "The site header with brand, links and actions, collapsing on a phone."),
         e("Footer", Elements, "footer", "The site footer with brand and links."),
+        e("Typography", Elements, "typography", "Heading, lead and muted classes, and a prose wrapper that styles long-form text."),
     ];
     ENTRIES
 }
+
+/// Entries that are CSS classes outside the hover effects, by name, each with a class its example must use.
+#[cfg(test)]
+pub const CSS_CLASSES: [(&str, &str); 1] = [("Typography", "prose")];
 
 /// The entry at `/<category>/<slug>`, if there is one.
 pub fn find(category: &str, slug: &str) -> Option<&'static Entry> {
@@ -195,6 +197,11 @@ mod tests {
         }
         use atelier_ui::prelude::Hover;
         for entry in effects {
+            if let Some((_, class)) = CSS_CLASSES.iter().find(|(name, _)| *name == entry.name) {
+                let code = crate::snippets::snippet(entry.slug).unwrap_or_else(|| panic!("{} has no example", entry.name));
+                assert!(code.contains(&format!(r#"class: "{class}""#)), "{} has no example in the gallery", entry.name);
+                continue;
+            }
             let hover = Hover::ALL.into_iter().find(|h| format!("{h:?}") == entry.name);
             let hover = hover.filter(|_| entry.category == Category::Hover).unwrap_or_else(|| panic!("{} is neither a component nor a hover effect", entry.name));
             assert!(crate::snippets::hover(hover).contains(hover.class()), "{} has no example in the gallery", entry.name);

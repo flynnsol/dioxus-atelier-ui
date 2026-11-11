@@ -26,7 +26,6 @@ pub fn render_at(path: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::pages::foundations::COLOR_TOKENS;
     use crate::registry::{Category, Entry};
 
     fn count(html: &str, needle: &str) -> usize {
@@ -58,8 +57,8 @@ mod tests {
     }
 
     #[test]
-    fn elements_page_shows_a_split_hero_with_a_second_level_headline() {
-        let html = render_at("/elements");
+    fn the_hero_page_shows_a_split_hero_with_a_second_level_headline() {
+        let html = render_at("/elements/hero");
         assert_eq!(count(&html, "<h1"), 1, "still one h1");
         assert_eq!(count(&html, "hero--split"), 1);
         assert!(html.contains("hero-media"));
@@ -74,33 +73,14 @@ mod tests {
     }
 
     #[test]
-    fn nav_marks_only_the_current_page() {
-        let html = render_at("/foundations");
-        assert_eq!(count(&html, r#"aria-current="page""#), 1);
-        assert!(html.contains(r#"aria-current="page""#) && html.contains("Foundations"));
-    }
-
-    #[test]
-    fn foundations_shows_every_colour_token_that_tokens_css_defines() {
+    fn the_colour_swatches_show_every_colour_token_that_tokens_css_defines() {
         // Defined in the light block (the dark block repeats the same names).
         let light = atelier_ui::styles::TOKENS_SRC.split(":root[data-theme=\"dark\"]").next().unwrap();
         let defined: Vec<&str> = light.lines().filter_map(|l| l.trim_start().strip_prefix("--color-")).filter_map(|l| l.split(':').next()).collect();
         assert!(defined.len() >= 10, "{defined:?}");
-        let html = render_at("/foundations");
+        let html = render_at("/foundations/theme-provider");
         for name in defined {
-            assert!(html.contains(&format!("--color-{name}")), "the Foundations page is missing --color-{name}");
-        }
-    }
-
-    #[test]
-    fn foundations_shows_every_colour_token_and_each_exists() {
-        let html = render_at("/foundations");
-        for t in COLOR_TOKENS {
-            assert!(html.contains(t), "page is missing {t}");
-            assert!(
-                atelier_ui::styles::TOKENS_SRC.contains(t),
-                "{t} is not defined in atelier-tokens.css"
-            );
+            assert!(html.contains(&format!("--color-{name}")), "the swatches are missing --color-{name}");
         }
     }
 
@@ -121,9 +101,11 @@ mod tests {
     }
 
     #[test]
-    fn motion_page_shows_stats_and_staggered_reveals() {
-        let html = render_at("/motion");
+    fn the_count_up_and_reveal_pages_show_stats_and_staggered_reveals() {
+        let html = render_at("/motion/count-up");
         assert_eq!(count(&html, "data-target"), 3, "three count-up stats");
+        assert_eq!(count(&html, "<h1"), 1);
+        let html = render_at("/motion/reveal");
         assert!(count(&html, r#"class="reveal""#) >= 3, "revealed cards");
         for i in 0..3 {
             assert!(html.contains(&format!("--i: {i}")), "stagger index {i}");
@@ -132,8 +114,8 @@ mod tests {
     }
 
     #[test]
-    fn motion_page_demos_the_pointer_effects() {
-        let html = render_at("/motion");
+    fn the_pointer_vars_page_demos_the_pointer_effects() {
+        let html = render_at("/motion/pointer-vars");
         for class in ["spotlight", "pointer-zone", "tilt", "magnet"] {
             assert!(html.contains(class), "missing {class}");
         }
@@ -142,39 +124,22 @@ mod tests {
     }
 
     #[test]
-    fn hover_page_demos_every_effect_with_its_role() {
+    fn each_hover_page_demos_its_effect_with_its_role() {
         use atelier_ui::prelude::Hover;
-        let html = render_at("/hover");
         for h in Hover::ALL {
+            let html = render_at(&format!("/hover/{}", crate::snippets::hover_slug(h)));
             for class in h.class().split_whitespace() {
                 assert!(html.contains(class), "{h:?} demo is missing class {class}");
             }
             assert!(html.contains(h.role()), "{h:?} role not shown");
+            assert_eq!(count(&html, "<h1"), 1);
         }
-        assert!(html.contains("row-list"), "the Row demo is a spaced list");
-        assert_eq!(count(&html, "<h1"), 1);
+        assert!(render_at("/hover/row").contains("row-list"), "the Row demo is a spaced list");
     }
 
     #[test]
-    fn motion_page_has_a_replay_button_in_each_animated_section_and_says_whether_reduced_motion_is_on() {
-        let html = render_at("/motion");
-        // One per animated section, named for what it replays; none in the page intro.
-        assert_eq!(count(&html, r#"aria-label="Replay the count-up""#), 1, "{html}");
-        assert_eq!(count(&html, r#"aria-label="Replay the reveal""#), 1, "{html}");
-        assert_eq!(count(&html, ">Replay<"), 2, "two buttons in all");
-        let count_up = html.find("Count-up").unwrap();
-        let reveal = html.find(r#"class="section-title">Reveal"#).unwrap();
-        let first = html.find(r#"aria-label="Replay the count-up""#).unwrap();
-        let second = html.find(r#"aria-label="Replay the reveal""#).unwrap();
-        assert!(count_up < first && first < reveal, "the count-up button sits in the count-up section");
-        assert!(reveal < second, "the reveal button sits in the reveal section");
-        assert!(html.contains("Reduced motion: off"), "status line");
-        assert_eq!(count(&html, r#"data-testid="motion-status""#), 1);
-    }
-
-    #[test]
-    fn motion_page_compares_slow_normal_and_fast_reveals() {
-        let html = render_at("/motion");
+    fn the_reveal_page_compares_slow_normal_and_fast_reveals() {
+        let html = render_at("/motion/reveal");
         assert_eq!(count(&html, "reveal--slow"), 3, "three slow cards");
         assert_eq!(count(&html, "reveal--fast"), 3, "three fast cards");
         assert_eq!(count(&html, r#"class="reveal""#), 3, "three normal cards");
@@ -222,15 +187,6 @@ mod tests {
     }
 
     #[test]
-    fn motion_controls_have_space_above_them() {
-        // The status pill used to sit directly under the intro paragraph (0px).
-        let css = include_str!("../assets/gallery.css");
-        let at = css.find(".motion-controls {").expect("rule");
-        let rule = &css[at..at + css[at..].find('}').unwrap()];
-        assert!(rule.contains("margin-top: var(--space-6)"), "{rule}");
-    }
-
-    #[test]
     fn a_section_heading_and_its_replay_button_sit_in_a_wrapping_row_with_a_gap() {
         let css = include_str!("../assets/gallery.css");
         let at = css.find(".demo-head {").expect("rule");
@@ -239,33 +195,28 @@ mod tests {
     }
 
     #[test]
-    fn elements_page_shows_buttons_badges_and_one_highlighted_card() {
-        let html = render_at("/elements");
+    fn the_button_badge_and_card_pages_show_buttons_badges_and_one_highlighted_card() {
+        let html = render_at("/elements/button");
         assert_eq!(count(&html, "<h1"), 1);
         for class in ["btn btn--primary", "btn btn--ghost", "btn--sm", "btn--lg"] {
             assert!(html.contains(class), "missing {class}");
         }
-        assert!(html.contains("pill pill--accent"));
-        assert_eq!(count(&html, "card--highlight"), 1, "one accent card per page");
         assert!(html.contains("Clicked 0 times"));
+        assert!(render_at("/elements/badge").contains("pill pill--accent"));
+        assert_eq!(count(&render_at("/elements/card"), "card--highlight"), 1, "one accent card per page");
     }
 
     #[test]
-    fn the_nav_lists_elements() {
-        assert!(render_at("/").contains(r#"href="/elements""#));
-    }
-
-    #[test]
-    fn elements_page_form_has_a_message_textarea_and_a_topic_select_with_labels() {
-        let html = render_at("/elements");
+    fn the_field_page_form_has_a_message_textarea_and_a_topic_select_with_labels() {
+        let html = render_at("/elements/field");
         assert!(html.contains(r#"for="message""#) && html.contains("<textarea"), "{html}");
         assert!(html.contains(r#"for="topic""#) && html.contains(r#"role="combobox""#) && html.contains(r#"role="listbox""#), "{html}");
         assert!(html.contains("A bug") && html.contains("Choose a topic"), "{html}");
     }
 
     #[test]
-    fn elements_page_has_a_sign_up_form_with_labelled_fields() {
-        let html = render_at("/elements");
+    fn the_field_page_has_a_sign_up_form_with_labelled_fields() {
+        let html = render_at("/elements/field");
         assert_eq!(count(&html, "<form"), 1);
         assert!(html.contains(r#"for="email""#) && html.contains("We never share it."));
         assert!(html.contains(r#"id="email-error""#), "the live region for the error is in the page from the start");
@@ -353,28 +304,23 @@ mod tests {
     }
 
     #[test]
-    fn code_examples_are_keyboard_scrollable_regions_on_every_demo_page() {
-        for (path, at_least) in [("/foundations", 3), ("/motion", 5), ("/motion/count-up", 1), ("/motion/reveal", 1), ("/motion/pointer-vars", 3), ("/hover", 11), ("/widgets/accordion-group", 1), ("/widgets/accordion", 1), ("/widgets/tabs", 1), ("/widgets/tab-panel", 1), ("/widgets/modal", 1), ("/widgets/carousel", 1), ("/elements", 13)] {
-            let html = render_at(path);
+    fn code_examples_are_keyboard_scrollable_regions_on_every_component_page() {
+        let pages = crate::registry::all().iter().map(|e| (e.route().to_string(), 1));
+        for (path, at_least) in pages.chain([("/motion/pointer-vars".to_string(), 3)]) {
+            let html = render_at(&path);
             let found = count(&html, r#"<pre class="code" tabindex="0" aria-label="Code example">"#);
             assert!(found >= at_least, "{path} has {found} code examples, expected at least {at_least}");
         }
     }
 
     #[test]
-    fn the_elements_page_demonstrates_section_tones_a_nav_and_a_footer() {
-        let html = render_at("/elements");
+    fn the_section_nav_and_footer_pages_demonstrate_tones_a_nav_and_a_footer() {
+        let html = render_at("/elements/section");
         for tone in ["section--base", "section--surface", "section--accent"] {
             assert_eq!(count(&html, tone), 1, "one {tone} demo");
         }
-        assert_eq!(count(&html, r#"aria-label="Example navigation""#), 1, "a demo nav");
-        assert_eq!(count(&html, r#"<footer class="footer">"#), 2, "the page footer and a demo footer");
-    }
-
-    #[test]
-    fn the_foundations_page_says_how_to_set_the_library_up() {
-        let html = render_at("/foundations");
-        assert!(html.contains("Setup") && html.contains("ThemeProvider"), "{html}");
+        assert_eq!(count(&render_at("/elements/nav"), r#"aria-label="Example navigation""#), 1, "a demo nav");
+        assert_eq!(count(&render_at("/elements/footer"), r#"<footer class="footer">"#), 2, "the page footer and a demo footer");
     }
 
     fn code_blocks(html: &str) -> usize {
@@ -382,29 +328,22 @@ mod tests {
     }
 
     #[test]
-    fn every_hover_effect_has_its_own_code_example_in_its_cell() {
-        let html = render_at("/hover");
-        let cells = count(&html, r#"class="hover-cell""#);
-        assert_eq!(cells, 11);
-        // Each cell holds exactly one example: split the page at the cells and look inside every one.
-        for (i, cell) in html.split(r#"class="hover-cell""#).skip(1).enumerate() {
-            let cell = cell.split(r#"class="hover-cell""#).next().unwrap();
-            assert!(code_blocks(cell) >= 1, "hover cell {i} has no code example");
-        }
+    fn every_hover_effect_page_has_one_code_example_with_its_class() {
         use atelier_ui::prelude::Hover;
         for hover in Hover::ALL {
+            let html = render_at(&format!("/hover/{}", crate::snippets::hover_slug(hover)));
+            assert_eq!(code_blocks(&html), 1, "{hover:?}");
             let code = crate::snippets::hover(hover);
             assert!(code.contains(hover.class()), "the {hover:?} example must show its class {}: {code}", hover.class());
         }
     }
 
     #[test]
-    fn every_pointer_effect_on_the_motion_page_has_its_own_example() {
+    fn every_pointer_effect_on_the_pointer_vars_page_has_its_own_example() {
         let (spotlight, tilt, magnet) = (crate::snippets::SPOTLIGHT, crate::snippets::TILT, crate::snippets::MAGNET);
         assert!(spotlight.contains("spotlight") && tilt.contains("tilt") && magnet.contains("magnet"));
-        let html = render_at("/motion");
-        // Count-up, reveal and one for each of the three pointer effects.
-        assert!(code_blocks(&html) >= 5, "{} code examples", code_blocks(&html));
+        let html = render_at("/motion/pointer-vars");
+        assert_eq!(code_blocks(&html), 3, "one for each of the three pointer effects");
     }
 
     fn entries_of(category: Category) -> impl Iterator<Item = &'static Entry> {
@@ -446,16 +385,6 @@ mod tests {
     }
 
     #[test]
-    fn the_old_widgets_url_is_an_index_that_links_every_widget() {
-        let html = render_at("/widgets");
-        assert_eq!(count(&html, "<h1"), 1, "{html}");
-        assert!(!html.contains("component-page-demo") && !html.contains("<dialog"), "an index, not a long demo page: {html}");
-        for entry in entries_of(Category::Widgets) {
-            assert!(html.contains(&format!(r#"href="{}""#, entry.route())) && html.contains(entry.summary), "{} not linked: {html}", entry.name);
-        }
-    }
-
-    #[test]
     fn every_component_page_shows_its_own_demo_and_no_long_page_link() {
         for entry in crate::registry::all() {
             let html = render_at(&entry.route().to_string());
@@ -466,7 +395,7 @@ mod tests {
 
     #[test]
     fn the_section_demo_and_its_code_are_built_from_the_same_data() {
-        let html = render_at("/elements");
+        let html = render_at("/elements/section");
         let code = crate::snippets::section();
         for (tone, tag, title, _) in crate::snippets::SECTION_DEMOS {
             assert!(html.contains(&format!(">{title}<")), "the demo shows the title {title}");
@@ -484,24 +413,16 @@ mod tests {
     #[test]
     fn each_example_shows_everything_its_demo_shows() {
         use crate::snippets as s;
-        let html = render_at("/elements");
         for (name, code, shown) in [
             ("nav", s::NAV, vec!["Docs", "Pricing", "About", "Sign up", "Brand"]),
             ("footer", s::FOOTER, vec!["Brand", "A short line about the brand.", "© 2026 Brand", "Privacy", "Terms"]),
             ("hero", s::HERO, vec!["Split hero", "Text on one side, the product on the other", "The media can be a screenshot, a device or any block.", "Get started", "Learn more"]),
-            ("buttons in use", s::BUTTON_IN_USE, vec!["Disabled", "A link that looks like a button", "A disabled link", "With an arrow"]),
-            ("sign-up form", s::FORM, vec!["Email", "Nickname", "Topic", "Message", "Plan", "Sign up", "We never share it.", "Choose a topic", "A question", "A bug", "An idea"]),
         ] {
+            let html = render_at(&format!("/elements/{name}"));
             for text in shown {
                 assert!(html.contains(text), "{name}: the demo no longer shows {text:?}");
                 assert!(code.contains(text), "{name}: the code leaves out {text:?}");
             }
-        }
-        // Every field in the demo form, by id.
-        let form = html.split(r#"<form id="signup""#).nth(1).unwrap().split("</form>").next().unwrap();
-        for part in form.split(r#"<label class="field-label" for=""#).skip(1) {
-            let id = part.split('"').next().unwrap();
-            assert!(s::FORM.contains(&format!(r#"id: "{id}""#)), "the form example has no field with id {id}");
         }
     }
 }

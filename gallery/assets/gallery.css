@@ -41,12 +41,7 @@ main:focus { outline: none; }
 .demo-zone { display: grid; align-items: center; justify-items: start; }
 .demo-zone .pointer-zone { display: block; width: 100%; }
 
-/* ---------- Hover gallery ---------- */
-.hover-grid { display: grid; gap: var(--space-6); grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
-.hover-cell { display: grid; align-content: start; gap: var(--space-3); padding: var(--space-6); border: 1px solid var(--color-border); border-radius: var(--radius-card); }
-.hover-cell p { margin: 0; }
-.hover-cell-head { display: flex; align-items: center; gap: var(--space-3); }
-.hover-cell-head h3 { font-size: 1.25rem; }
+/* ---------- Hover demos ---------- */
 .hover-demo { display: grid; align-items: center; justify-items: start; min-height: 140px; padding-top: var(--space-3); }
 .hover-demo > .pointer-zone, .hover-demo > .spotlight, .hover-demo > .zoom-frame { width: 100%; }
 /* An image with hard edges and fine detail: scaling a smooth gradient by 8% is nearly invisible. */
@@ -75,16 +70,14 @@ main:focus { outline: none; }
   tab-size: 4;
 }
 .code code { font: inherit; white-space: pre; }
-/* One pointer effect and its example, stacked. Code inside the narrow hover cells is a little tighter. */
+/* One pointer effect and its example, stacked. */
 .pointer-demo { display: grid; align-content: start; gap: var(--space-4); min-width: 0; }
 .pointer-demo .code { margin-top: 0; }
-.hover-cell .code { margin-top: var(--space-3); padding: var(--space-3) var(--space-4); font-size: 0.8125rem; }
-.hover-cell .code code, .pointer-demo .code code { white-space: pre-wrap; overflow-wrap: anywhere; }
+.pointer-demo .code code { white-space: pre-wrap; overflow-wrap: anywhere; }
 /* A framed live example of a layout component (Section, Nav, Footer). */
 .demo-frame { margin-block: var(--space-6) 0; border: 1px solid var(--color-border); border-radius: var(--radius-card); overflow: hidden; }
 .demo-frame .section { padding-block: var(--space-8); }
 .demo-frame .footer { border-top: 0; }
-.motion-controls { display: flex; align-items: center; gap: var(--space-4); flex-wrap: wrap; margin-top: var(--space-6); }
 
 .reveal-row { margin-block-end: var(--space-8); }
 .reveal-row-label { font-size: 1.25rem; margin-block-end: var(--space-4); }

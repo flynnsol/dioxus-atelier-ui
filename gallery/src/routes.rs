@@ -1,7 +1,7 @@
 // The template shares its name with the route, so it goes by an alias here.
 use crate::component_page::ComponentPage as Template;
 use crate::layout::Shell;
-use crate::pages::{Elements, Foundations, Home, HoverPage, Motion, NotFound, Widgets};
+use crate::pages::{Home, NotFound};
 use crate::registry::{self, Category};
 use dioxus::prelude::*;
 
@@ -11,21 +11,17 @@ pub enum Route {
     #[layout(Shell)]
         #[route("/")]
         Home {},
-        #[route("/foundations")]
-        Foundations {},
-        #[route("/motion")]
-        Motion {},
-        #[route("/hover")]
-        HoverPage {},
-        #[route("/widgets")]
-        Widgets {},
-        #[route("/elements")]
-        Elements {},
         // The components section's front door is its first entry, so the sidebar and the nav mark that page.
         // On load the router replaces `/components` with the entry's URL. In-app links target
         // `Route::components()` itself: a pushed `/components` would keep that URL, and the router marks
         // links current by URL. The macro takes a closure only.
         #[redirect("/components", || Route::components())]
+        // The old long category pages are gone: each URL opens its category's first entry the same way.
+        #[redirect("/foundations", || Route::first_of(Category::Foundations))]
+        #[redirect("/motion", || Route::first_of(Category::Motion))]
+        #[redirect("/hover", || Route::first_of(Category::Hover))]
+        #[redirect("/widgets", || Route::first_of(Category::Widgets))]
+        #[redirect("/elements", || Route::first_of(Category::Elements))]
         #[route("/:category/:slug")]
         ComponentPage { category: String, slug: String },
         #[route("/:..segments")]
@@ -42,6 +38,14 @@ impl Route {
         }
     }
 
+    /// Where a category's old long-page URL goes: its first registry entry's page. With none, the not-found page.
+    pub fn first_of(category: Category) -> Route {
+        match registry::all().iter().find(|e| e.category == category) {
+            Some(first) => first.route(),
+            None => Route::NotFound { segments: vec![category.slug().to_string()] },
+        }
+    }
+
     /// Whether this route is in the components section: a registry entry's own page, found the same way
     /// `ComponentPage` finds it. An unknown `/<category>/<slug>` is a not-found page, outside it.
     pub fn in_components(&self) -> bool {
@@ -54,7 +58,7 @@ impl Route {
 
 /// Primary navigation: label and destination.
 pub fn nav() -> Vec<(&'static str, Route)> {
-    vec![("Components", Route::components()), ("Foundations", Route::Foundations {}), ("Motion", Route::Motion {}), ("Hover", Route::HoverPage {}), ("Widgets", Route::Widgets {}), ("Elements", Route::Elements {})]
+    vec![("Home", Route::Home {}), ("Components", Route::components())]
 }
 
 /// A component's own page, from the registry, with its live demo and code. Unknown paths show the not-found page.
@@ -63,40 +67,13 @@ fn ComponentPage(category: String, slug: String) -> Element {
     let Some(entry) = registry::find(&category, &slug) else {
         return rsx! { NotFound { segments: vec![category, slug] } };
     };
-    let (demo, code) = match crate::pages::demo(entry.category, entry.slug) {
-        // The demo slot lays its children out in a wrapping row, so the demo takes the full width of it.
-        Some(own) => (rsx! { div { class: "component-page-demo-fill", {own.view} } }, Some(own.code)),
-        // Still shown on its category's long page; its code example is shown here already.
-        // Temporary: goes once every category has its own demos (DAU-147 to DAU-149).
-        None => (rsx! {
-            Link { class: "btn btn--ghost btn--arrow", to: entry.category.page(),
-                "See it on the {entry.category.label()} page"
-                span { class: "arrow", aria_hidden: "true", "→" }
-            }
-        }, crate::snippets::snippet(entry.slug)),
-    };
+    let own = crate::pages::demo(entry.category, entry.slug);
+    let code = own.as_ref().map(|o| o.code);
+    // The demo slot lays its children out in a wrapping row, so the demo takes the full width of it.
+    let demo = own.map(|o| rsx! { div { class: "component-page-demo-fill", {o.view} } });
     let (prev, next) = registry::neighbours(entry);
     let (prev, next) = (prev.map(crate::component_page::PageLink::of), next.map(crate::component_page::PageLink::of));
     rsx! { Template { title: entry.name, summary: entry.summary, demo, code, prev, next } }
-}
-
-/// A category's components, each linked to its own page. Served at the category's old long-page URL.
-#[component]
-pub fn CategoryIndex(category: Category) -> Element {
-    let entries = registry::all().iter().filter(move |e| e.category == category);
-    rsx! {
-        section { class: "section container",
-            h1 { class: "page-title", "{category.label()}" }
-            div { class: "grid-3",
-                for entry in entries {
-                    Link { key: "{entry.slug}", class: "card", to: entry.route(),
-                        h3 { "{entry.name}" }
-                        p { class: "muted", "{entry.summary}" }
-                    }
-                }
-            }
-        }
-    }
 }
 
 #[cfg(test)]
@@ -108,6 +85,39 @@ mod tests {
     fn components_redirects_to_the_first_entry() {
         assert_eq!("/components".parse::<Route>().ok(), all().first().map(|e| e.route()));
         assert_eq!(Some(Route::components()), all().first().map(|e| e.route()));
+    }
+
+    #[test]
+    fn each_old_category_url_redirects_to_its_first_entry() {
+        use crate::registry::Category;
+        let old = ["/foundations", "/motion", "/hover", "/widgets", "/elements"];
+        for (url, category) in old.into_iter().zip(Category::ALL) {
+            assert_eq!(url, format!("/{}", category.slug()));
+            let first = all().iter().find(|e| e.category == category).expect("a non-empty category");
+            assert_eq!(url.parse::<Route>().ok(), Some(first.route()), "{url}");
+            let html = crate::testing::render_at(url);
+            assert_eq!(html.matches("<h1").count(), 1, "{url}");
+            assert!(html.contains(&format!(">{}</h1>", first.name)), "{url} does not show {}: {html}", first.name);
+            assert!(html.contains(r#"id="sidebar-panel""#), "{url} has no sidebar");
+        }
+    }
+
+    #[test]
+    fn the_nav_lists_only_home_and_components() {
+        assert_eq!(super::nav(), vec![("Home", Route::Home {}), ("Components", Route::components())]);
+        let html = crate::testing::render_at("/");
+        let header = html.split("</header>").next().unwrap();
+        for old in ["/foundations", "/motion", "/hover", "/widgets", "/elements"] {
+            assert!(!header.contains(&format!(r#"href="{old}""#)), "the nav still links {old}");
+        }
+    }
+
+    #[test]
+    fn typography_has_its_own_page() {
+        let entry = crate::registry::find("elements", "typography").expect("a Typography entry");
+        assert_eq!(entry.name, "Typography");
+        let html = crate::testing::render_at("/elements/typography");
+        assert!(html.contains(">Typography</h1>") && html.contains(r#"class="prose""#), "{html}");
     }
 
     #[test]

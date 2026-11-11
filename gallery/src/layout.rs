@@ -256,8 +256,10 @@ mod tests {
     /// Home, every primary nav destination outside the components section, and not-found paths.
     fn other_pages() -> Vec<String> {
         let nav = nav().into_iter().map(|(_, to)| to).filter(|to| !to.in_components()).map(|to| to.to_string());
-        let pages: Vec<String> = ["/", "/nope", "/nope/nothing"].into_iter().map(String::from).chain(nav).collect();
-        assert!(pages.len() >= 8, "{pages:?}");
+        let mut pages: Vec<String> = ["/", "/nope", "/nope/nothing"].into_iter().map(String::from).chain(nav).collect();
+        pages.sort();
+        pages.dedup();
+        assert_eq!(pages, ["/", "/nope", "/nope/nothing"], "Home is the only nav destination outside the components section");
         pages
     }
 

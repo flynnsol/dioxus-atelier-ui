@@ -25,12 +25,6 @@ pub const BUTTON: &str = r#"for (variant, name) in [(ButtonVariant::Primary, "Pr
 }
 Button { submit: true, "Submit a form" }"#;
 
-pub const BUTTON_IN_USE: &str = r##"Button { variant: ButtonVariant::Primary, onclick: move |_| clicks += 1, "Clicked {clicks} times" }
-Button { disabled: true, "Disabled" }
-Button { href: "#main", "A link that looks like a button" }
-Button { href: "#main", disabled: true, "A disabled link" }   // no href is written, so it cannot be followed
-Button { variant: ButtonVariant::Primary, class: "btn--arrow", "With an arrow" Arrow {} }"##;
-
 pub const BADGE: &str = r#"Badge { "Draft" }                                    // outline is the default fill
 Badge { tone: BadgeTone::Accent, "New" }
 Badge { fill: BadgeFill::Soft, "Archived" }
@@ -449,45 +443,6 @@ pub const REVEAL: &str = r#"for (i, card) in cards.iter().enumerate() {
     }
 }"#;
 
-pub const FORM: &str = r#"form { onsubmit: move |e| { e.prevent_default(); /* check the fields, set `error`, or finish */ }, novalidate: "true",
-    Field {
-        id: "email",
-        label: "Email",
-        input_type: InputType::Email,
-        autocomplete: "email",
-        required: true,
-        hint: "We never share it.",
-        value: email(),
-        error: error(),
-        oninput: move |v: String| email.set(v),
-    }
-    Field { id: "nickname", label: "Nickname", hint: "Optional.", value: nickname(), oninput: move |v: String| nickname.set(v) }
-    Field {
-        id: "topic",
-        label: "Topic",
-        control: FieldControl::Select,
-        options: vec![SelectOption::new("question", "A question"), SelectOption::new("bug", "A bug"), SelectOption::new("idea", "An idea")],
-        placeholder: "Choose a topic",
-        value: topic(),
-        oninput: move |v: String| topic.set(v),
-    }
-    Field { id: "message", label: "Message", control: FieldControl::Textarea, hint: "Optional.", value: message(), oninput: move |v: String| message.set(v) }
-    Field { id: "plan", label: "Plan", value: "Free", disabled: true }      // a disabled field is skipped by the keyboard
-    Button { submit: true, variant: ButtonVariant::Primary, "Sign up" }
-    if let Some(address) = done() { p { role: "status", "Thanks, {address}." } }
-}"#;
-
-pub const COLOUR: &str = r#"/* Components read these variables. Override them in a stylesheet loaded after atelier-tokens.css. */
-.my-panel { background: var(--color-surface); color: var(--color-text); border: 1px solid var(--color-border); }
-.my-panel a { color: var(--color-accent-text); }   /* the accent as text: 4.5:1 or more on the page */
-.my-panel .note { color: var(--color-text-muted); }
-.my-panel .error { color: var(--color-danger); }
-/* A custom accent also needs --color-accent-hover, --color-accent-text and --color-accent-contrast. */"#;
-
-pub const TYPE: &str = r#"h1 { font-family: var(--font-display); font-size: var(--text-display); }
-h2 { font-family: var(--font-display); font-size: var(--text-h2); }
-body { font-family: var(--font-body); font-size: var(--text-body); }"#;
-
 /// The Section demo: (tone, tag, title, lede). The page and the example are both built from this, so they agree.
 pub const SECTION_DEMOS: [(&str, &str, &str, &str); 3] = [
     ("SectionTone::Base", "", "Base", "The page background."),
@@ -575,7 +530,7 @@ pub fn hover_slug(effect: atelier_ui::prelude::Hover) -> &'static str {
 }
 
 /// The code example for a registry entry, by its slug (slugs are unique across the registry).
-/// This is the only slug-to-example mapping: the category pages' demos take their code from here.
+/// This is the only slug-to-example mapping: the component pages' demos take their code from here.
 ///
 /// An entry with no example of its own points at the example of the component it is shown with
 /// (Bubble at Message's, Sheet at Drawer's, TabPanel at Tabs'). ThemeProvider, Styles and Fonts are
@@ -638,6 +593,7 @@ pub fn snippet(slug: &str) -> Option<&'static str> {
         "section" => section(),
         "nav" => NAV,
         "footer" => FOOTER,
+        "typography" => TYPOGRAPHY,
         // A hover effect, by its slug: `arrow`, `icon-pop`, `roll-text` and so on.
         _ => return Hover::ALL.into_iter().find(|h| hover_slug(*h) == slug).map(hover),
     })
@@ -647,8 +603,8 @@ pub fn snippet(slug: &str) -> Option<&'static str> {
 #[cfg(test)]
 pub fn all() -> Vec<&'static str> {
     let mut all = vec![
-        SETUP, BUTTON, BUTTON_IN_USE, BADGE, CARD, FIELD, INPUT, TEXTAREA, SELECT, FORM, HERO, NAV, FOOTER, ACCORDION, TABS, MODAL,
-        CAROUSEL, COUNT_UP, REVEAL, SPOTLIGHT, TILT, MAGNET, COLOUR, TYPE, section(),
+        SETUP, BUTTON, BADGE, CARD, FIELD, INPUT, TEXTAREA, SELECT, HERO, NAV, FOOTER, ACCORDION, TABS, MODAL,
+        CAROUSEL, COUNT_UP, REVEAL, SPOTLIGHT, TILT, MAGNET, section(),
     ];
     all.extend(atelier_ui::prelude::Hover::ALL.map(hover));
     all.push(SPINNER);
@@ -730,7 +686,10 @@ mod tests {
     fn every_registry_entry_has_a_snippet_that_uses_it() {
         for entry in crate::registry::all() {
             let code = snippet(entry.slug).unwrap_or_else(|| panic!("{} ({}) has no snippet", entry.name, entry.slug));
-            if entry.category == crate::registry::Category::Hover && !HOVER_COMPONENTS.contains(&entry.name) {
+            if let Some((_, class)) = crate::registry::CSS_CLASSES.iter().find(|(name, _)| *name == entry.name) {
+                // Typography is classes: its example is markup that uses them.
+                assert!(code.contains(&format!(r#"class: "{class}""#)), "{}: the snippet does not use {class}: {code}", entry.name);
+            } else if entry.category == crate::registry::Category::Hover && !HOVER_COMPONENTS.contains(&entry.name) {
                 // A CSS-only effect: its example is markup with the effect's class names.
                 let effect = Hover::ALL.into_iter().find(|h| hover_slug(*h) == entry.slug).unwrap_or_else(|| panic!("{} is not a hover effect", entry.slug));
                 assert!(code.contains(effect.class()), "{}: the snippet does not use {:?}: {code}", entry.name, effect.class());
