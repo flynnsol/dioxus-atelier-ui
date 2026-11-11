@@ -1,5 +1,4 @@
 //! The layout every component page shares, so a new component needs only its data.
-#![cfg_attr(not(test), expect(dead_code, reason = "used by the component page tickets"))]
 
 use crate::code::Code;
 use atelier_ui::prelude::*;
