@@ -18,12 +18,20 @@ fn Head() -> Element {
     }
 }"#;
 
-pub const BUTTON: &str = r#"for (variant, name) in [(ButtonVariant::Primary, "Primary"), (ButtonVariant::Secondary, "Secondary"), (ButtonVariant::Ghost, "Ghost")] {
+pub const BUTTON: &str = r##"for (variant, name) in [(ButtonVariant::Primary, "Primary"), (ButtonVariant::Secondary, "Secondary"), (ButtonVariant::Ghost, "Ghost")] {
     for (size, label) in [(ButtonSize::Small, "Small"), (ButtonSize::Medium, "Medium"), (ButtonSize::Large, "Large")] {
         Button { variant, size, "{name} {label}" }
     }
 }
-Button { submit: true, "Submit a form" }"#;
+Button { submit: true, "Submit a form" }
+
+// In use
+let mut clicks = use_signal(|| 0);
+Button { variant: ButtonVariant::Primary, onclick: move |_| clicks += 1, "Clicked {clicks} times" }
+Button { disabled: true, "Disabled" }
+Button { href: "#main", "A link that looks like a button" }
+Button { href: "#main", disabled: true, "A disabled link" }   // no href is written, so it cannot be followed
+Button { variant: ButtonVariant::Primary, class: "btn--arrow", "With an arrow" Arrow {} }"##;
 
 pub const BADGE: &str = r#"Badge { "Draft" }                                    // outline is the default fill
 Badge { tone: BadgeTone::Accent, "New" }
@@ -305,16 +313,32 @@ pub const CARD: &str = r#"Card { h3 { "Plain" } p { "A surface with a border." }
 Card { highlight: true, h3 { "Highlighted" } }   // one per page
 Card { class: "glow", h3 { "With a hover effect" } }"#;
 
-pub const FIELD: &str = r#"Field {
-    id: "email",
-    label: "Email",
-    input_type: InputType::Email,
-    autocomplete: "email",
-    required: true,
-    hint: "We never share it.",
-    value: email(),
-    error: error(),            // empty means no error; set it to announce one
-    oninput: move |v: String| email.set(v),
+pub const FIELD: &str = r#"form { onsubmit: move |e| { e.prevent_default(); /* check the fields, set `error`, or finish */ }, novalidate: "true",
+    Field {
+        id: "email",
+        label: "Email",
+        input_type: InputType::Email,
+        autocomplete: "email",
+        required: true,
+        hint: "We never share it.",
+        value: email(),
+        error: error(),            // empty means no error; set it to announce one
+        oninput: move |v: String| email.set(v),
+    }
+    Field { id: "nickname", label: "Nickname", hint: "Optional.", value: nickname(), oninput: move |v: String| nickname.set(v) }
+    Field {
+        id: "topic",
+        label: "Topic",
+        control: FieldControl::Select,
+        options: vec![SelectOption::new("question", "A question"), SelectOption::new("bug", "A bug"), SelectOption::new("idea", "An idea")],
+        placeholder: "Choose a topic",
+        value: topic(),
+        oninput: move |v: String| topic.set(v),
+    }
+    Field { id: "message", label: "Message", control: FieldControl::Textarea, hint: "Optional.", value: message(), oninput: move |v: String| message.set(v) }
+    Field { id: "plan", label: "Plan", value: "Free", disabled: true }      // a disabled field is skipped by the keyboard
+    Button { submit: true, variant: ButtonVariant::Primary, "Sign up" }
+    if let Some(address) = done() { p { role: "status", "Thanks, {address}." } }
 }"#;
 
 pub const INPUT: &str = r#"// Without Field: lay the label out yourself and give the input an id for its `for`.
@@ -662,10 +686,8 @@ pub fn all() -> Vec<&'static str> {
 mod tests {
     use super::*;
 
+    use crate::registry::EntryKind;
     use atelier_ui::prelude::Hover;
-
-    /// The library's own components in the Hover category. Every other Hover entry is a CSS class, not a component.
-    const HOVER_COMPONENTS: [&str; 2] = ["Arrow", "RollText"];
 
     /// Whether `code` writes `name {` as a whole name: `Input {` is not found in `PromptInput {`.
     fn uses(code: &str, name: &str) -> bool {
@@ -686,15 +708,19 @@ mod tests {
     fn every_registry_entry_has_a_snippet_that_uses_it() {
         for entry in crate::registry::all() {
             let code = snippet(entry.slug).unwrap_or_else(|| panic!("{} ({}) has no snippet", entry.name, entry.slug));
-            if let Some((_, class)) = crate::registry::CSS_CLASSES.iter().find(|(name, _)| *name == entry.name) {
-                // Typography is classes: its example is markup that uses them.
-                assert!(code.contains(&format!(r#"class: "{class}""#)), "{}: the snippet does not use {class}: {code}", entry.name);
-            } else if entry.category == crate::registry::Category::Hover && !HOVER_COMPONENTS.contains(&entry.name) {
+            match entry.kind {
+                // Classes, not a component: the example is markup that uses each of them.
+                EntryKind::CssClasses(classes) => {
+                    for class in classes {
+                        assert!(code.contains(&format!(r#"class: "{class}""#)), "{}: the snippet does not use {class}: {code}", entry.name);
+                    }
+                }
                 // A CSS-only effect: its example is markup with the effect's class names.
-                let effect = Hover::ALL.into_iter().find(|h| hover_slug(*h) == entry.slug).unwrap_or_else(|| panic!("{} is not a hover effect", entry.slug));
-                assert!(code.contains(effect.class()), "{}: the snippet does not use {:?}: {code}", entry.name, effect.class());
-            } else {
-                assert!(uses(code, entry.name), "{}: the snippet does not use it: {code}", entry.name);
+                EntryKind::HoverEffect => {
+                    let effect = Hover::ALL.into_iter().find(|h| hover_slug(*h) == entry.slug).unwrap_or_else(|| panic!("{} is not a hover effect", entry.slug));
+                    assert!(code.contains(effect.class()), "{}: the snippet does not use {:?}: {code}", entry.name, effect.class());
+                }
+                EntryKind::Component => assert!(uses(code, entry.name), "{}: the snippet does not use it: {code}", entry.name),
             }
         }
     }

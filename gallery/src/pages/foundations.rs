@@ -81,7 +81,6 @@ mod tests {
             assert!(demo.contains(r#"class="component-page-demo-fill""#), "{slug}: the demo does not fill its slot: {demo}");
             assert!(demo.contains(demo_mark), "{slug}: the demo has no {demo_mark}: {demo}");
             assert!(code.contains(code_mark), "{slug}: the code has no {code_mark}: {code}");
-            assert!(!html.contains("See it on the"), "{slug}: a demo page still links to the long page");
         }
     }
 

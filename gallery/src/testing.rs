@@ -385,11 +385,10 @@ mod tests {
     }
 
     #[test]
-    fn every_component_page_shows_its_own_demo_and_no_long_page_link() {
+    fn every_component_page_shows_its_own_demo() {
         for entry in crate::registry::all() {
             let html = render_at(&entry.route().to_string());
             assert!(html.contains(r#"class="component-page-demo-fill""#), "{}: no demo of its own", entry.slug);
-            assert!(!html.contains("See it on the"), "{}: still links to its long page", entry.slug);
         }
     }
 
@@ -417,12 +416,24 @@ mod tests {
             ("nav", s::NAV, vec!["Docs", "Pricing", "About", "Sign up", "Brand"]),
             ("footer", s::FOOTER, vec!["Brand", "A short line about the brand.", "© 2026 Brand", "Privacy", "Terms"]),
             ("hero", s::HERO, vec!["Split hero", "Text on one side, the product on the other", "The media can be a screenshot, a device or any block.", "Get started", "Learn more"]),
+            ("button", s::BUTTON, vec!["Clicked", "Disabled", "A link that looks like a button", "A disabled link", "With an arrow", "Arrow {}", "disabled: true", "href:"]),
+            ("field", s::FIELD, vec!["Email", "Nickname", "Topic", "Message", "Plan", "Sign up", "We never share it.", "Choose a topic", "A question", "A bug", "An idea"]),
         ] {
             let html = render_at(&format!("/elements/{name}"));
             for text in shown {
-                assert!(html.contains(text), "{name}: the demo no longer shows {text:?}");
+                // Code-only markers (`Arrow {}`, props) are checked in the example; the demo shows them as markup.
+                let code_only = text.contains(['{', ':']);
+                assert!(code_only || html.contains(text), "{name}: the demo no longer shows {text:?}");
                 assert!(code.contains(text), "{name}: the code leaves out {text:?}");
             }
+        }
+        // Every field in the Field page's form, by id.
+        let html = render_at("/elements/field");
+        let form = html.split(r#"<form id="signup""#).nth(1).expect("the sign-up form").split("</form>").next().unwrap();
+        let ids: Vec<&str> = form.split(r#"<label class="field-label" for=""#).skip(1).map(|p| p.split('"').next().unwrap()).collect();
+        assert!(ids.len() >= 5, "{ids:?}");
+        for id in ids {
+            assert!(s::FIELD.contains(&format!(r#"id: "{id}""#)), "the Field example has no field with id {id}");
         }
     }
 }

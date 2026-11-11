@@ -1188,7 +1188,7 @@ fn ToastDemo() -> Element {
 
 #[cfg(test)]
 mod tests {
-    use crate::registry::{self, Category};
+    use crate::registry::{self, Category, EntryKind};
     use crate::snippets;
     use crate::testing::render_at;
 
@@ -1297,9 +1297,14 @@ mod tests {
             assert!(!demo.contains(r#"<pre class="code""#), "{slug}: the demo repeats the code the page shows below it: {demo}");
             assert!(!demo.contains(r#"section-tight"></section>"#), "{slug}: the demo leaves an empty section where the code was: {demo}");
             assert_eq!(code.matches(r#"<pre class="code" tabindex="0" aria-label="Code example">"#).count(), 1, "{slug}: {code}");
-            // Typography is classes, so its code uses the prose class rather than a component.
-            let uses = if slug == "typography" { r#"class: &#34;prose&#34;"#.to_string() } else { format!("{} {{", entry.name) };
-            assert!(code.contains(&uses), "{slug}: the code does not use it: {code}");
+            // A component is written `Name {`; a set of CSS classes is used as `class: "…"` for each class.
+            let uses: Vec<String> = match entry.kind {
+                EntryKind::CssClasses(classes) => classes.iter().map(|c| format!("class: &#34;{c}&#34;")).collect(),
+                _ => vec![format!("{} {{", entry.name)],
+            };
+            for u in uses {
+                assert!(code.contains(&u), "{slug}: the code does not use {u}: {code}");
+            }
             assert!(code.contains(&format!("<code>{}</code>", escaped(snippet))), "{slug}: the code is not its own snippet: {code}");
         }
     }

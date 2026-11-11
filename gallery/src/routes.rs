@@ -32,17 +32,19 @@ impl Route {
     /// Where `/components` and the Components links go: the first registry entry's page.
     /// With no entries, the not-found page.
     pub fn components() -> Route {
-        match registry::all().first() {
-            Some(first) => first.route(),
-            None => Route::NotFound { segments: vec!["components".to_string()] },
-        }
+        Self::first_where(|_| true, "components")
     }
 
-    /// Where a category's old long-page URL goes: its first registry entry's page. With none, the not-found page.
+    /// Where a category's URL (`/<category>`) goes: its first registry entry's page. With none, the not-found page.
     pub fn first_of(category: Category) -> Route {
-        match registry::all().iter().find(|e| e.category == category) {
+        Self::first_where(|e| e.category == category, category.slug())
+    }
+
+    /// The page of the first registry entry that `matches`, or the not-found page for `/<path>`.
+    fn first_where(matches: impl Fn(&registry::Entry) -> bool, path: &str) -> Route {
+        match registry::all().iter().find(|e| matches(e)) {
             Some(first) => first.route(),
-            None => Route::NotFound { segments: vec![category.slug().to_string()] },
+            None => Route::NotFound { segments: vec![path.to_string()] },
         }
     }
 
@@ -88,14 +90,15 @@ mod tests {
     }
 
     #[test]
-    fn each_old_category_url_redirects_to_its_first_entry() {
+    fn every_category_url_redirects_to_its_first_entry() {
         use crate::registry::Category;
-        let old = ["/foundations", "/motion", "/hover", "/widgets", "/elements"];
-        for (url, category) in old.into_iter().zip(Category::ALL) {
-            assert_eq!(url, format!("/{}", category.slug()));
+        // Built from Category::ALL, so a new category without a redirect fails here.
+        for category in Category::ALL {
+            let url = format!("/{}", category.slug());
             let first = all().iter().find(|e| e.category == category).expect("a non-empty category");
             assert_eq!(url.parse::<Route>().ok(), Some(first.route()), "{url}");
-            let html = crate::testing::render_at(url);
+            assert_eq!(Route::first_of(category), first.route(), "{url}");
+            let html = crate::testing::render_at(&url);
             assert_eq!(html.matches("<h1").count(), 1, "{url}");
             assert!(html.contains(&format!(">{}</h1>", first.name)), "{url} does not show {}: {html}", first.name);
             assert!(html.contains(r#"id="sidebar-panel""#), "{url} has no sidebar");
@@ -103,10 +106,18 @@ mod tests {
     }
 
     #[test]
+    fn with_no_matching_entry_the_first_entry_route_is_not_found() {
+        assert_eq!(Route::first_where(|_| false, "gone"), Route::NotFound { segments: vec!["gone".to_string()] });
+    }
+
+    #[test]
     fn the_nav_lists_only_home_and_components() {
         assert_eq!(super::nav(), vec![("Home", Route::Home {}), ("Components", Route::components())]);
         let html = crate::testing::render_at("/");
         let header = html.split("</header>").next().unwrap();
+        let link = |href: String, label: &str| header.split("<a ").any(|a| a.contains(&format!(r#"href="{href}""#)) && a.contains(&format!(">{label}</a>")));
+        assert!(link("/".into(), "Home"), "no Home link: {header}");
+        assert!(link(Route::components().to_string(), "Components"), "no Components link: {header}");
         for old in ["/foundations", "/motion", "/hover", "/widgets", "/elements"] {
             assert!(!header.contains(&format!(r#"href="{old}""#)), "the nav still links {old}");
         }
