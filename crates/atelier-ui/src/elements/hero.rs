@@ -26,6 +26,39 @@ pub enum HeroBackground {
     Mesh,
 }
 
+/// Where the hero's text lines up. Left unset, the variant decides: centred for
+/// [`HeroVariant::Centered`], start for [`HeroVariant::Split`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HeroAlign {
+    Start,
+    Centre,
+    End,
+}
+
+/// How much room the hero takes: its padding and headline size.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum HeroSize {
+    /// Tighter padding and an h2-sized headline, for an inner page.
+    Small,
+    /// The current look.
+    #[default]
+    Medium,
+    /// More padding, for a landing page that wants the hero to fill the first screen.
+    Large,
+}
+
+/// A cap on the width of the hero's text, inside the page container.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum HeroWidth {
+    /// No cap beyond the container (the current look).
+    #[default]
+    Full,
+    /// About 64rem: room for a wide headline.
+    Wide,
+    /// About 40rem: a single readable column.
+    Narrow,
+}
+
 impl HeroBackground {
     fn class(&self) -> &'static str {
         match self {
@@ -59,12 +92,16 @@ pub(crate) fn css_url(url: &str) -> String {
 ///
 /// The headline is the page's `h1`. Pass `level: 2` when a hero sits inside a page that already has one
 /// (a demo, a second landing section). Empty `tag` and `lede` are left out. `media` is shown in the
-/// split variant only. `background` picks what sits behind it (see [`HeroBackground`]).
+/// split variant only. `background` picks what sits behind it (see [`HeroBackground`]); `align`,
+/// `size` and `width` line up, scale and cap the text (see [`HeroAlign`], [`HeroSize`], [`HeroWidth`]).
 #[component]
 pub fn Hero(
     title: String,
     #[props(default)] variant: HeroVariant,
     #[props(default)] background: HeroBackground,
+    #[props(default)] align: Option<HeroAlign>,
+    #[props(default)] size: HeroSize,
+    #[props(default)] width: HeroWidth,
     #[props(default)] tag: String,
     #[props(default)] lede: String,
     #[props(default = 1)] level: u8,
@@ -75,7 +112,23 @@ pub fn Hero(
         HeroVariant::Centered => "hero--centered",
         HeroVariant::Split => "hero--split",
     };
-    let class = format!("hero {layout}{} container", background.class());
+    let align = match align {
+        None => "",
+        Some(HeroAlign::Start) => " hero--align-start",
+        Some(HeroAlign::Centre) => " hero--align-centre",
+        Some(HeroAlign::End) => " hero--align-end",
+    };
+    let size = match size {
+        HeroSize::Small => " hero--sm",
+        HeroSize::Medium => "",
+        HeroSize::Large => " hero--lg",
+    };
+    let width = match width {
+        HeroWidth::Full => "",
+        HeroWidth::Wide => " hero--wide",
+        HeroWidth::Narrow => " hero--narrow",
+    };
+    let class = format!("hero {layout}{}{align}{size}{width} container", background.class());
     let style = match &background {
         HeroBackground::Image(url) if !url.is_empty() => Some(format!("--hero-image:{}", css_url(url))),
         _ => None,
@@ -205,6 +258,34 @@ mod tests {
         }
         assert_eq!(css_url("a\\b\nc"), r#"url("a%5Cb%0Ac")"#);
         assert_eq!(css_url("https://x.dev/a.png?w=1&h=2#f"), r#"url("https://x.dev/a.png?w=1&h=2#f")"#);
+    }
+
+    #[test]
+    fn the_default_alignment_size_and_width_add_no_class() {
+        fn app() -> Element {
+            rsx! { Hero { title: "D", size: HeroSize::Medium, width: HeroWidth::Full } }
+        }
+        let html = render(app);
+        assert!(html.contains(r#"class="hero hero--centered container""#), "{html}");
+    }
+
+    #[test]
+    fn alignment_size_and_width_each_add_a_class() {
+        fn start() -> Element {
+            rsx! { Hero { title: "S", align: HeroAlign::Start, size: HeroSize::Small, width: HeroWidth::Narrow } }
+        }
+        fn centre() -> Element {
+            rsx! { Hero { title: "C", variant: HeroVariant::Split, align: HeroAlign::Centre, size: HeroSize::Large, width: HeroWidth::Wide } }
+        }
+        fn end() -> Element {
+            rsx! { Hero { title: "E", background: HeroBackground::Mesh, align: HeroAlign::End } }
+        }
+        let s = render(start);
+        assert!(s.contains(r#"class="hero hero--centered hero--align-start hero--sm hero--narrow container""#), "{s}");
+        let c = render(centre);
+        assert!(c.contains(r#"class="hero hero--split hero--align-centre hero--lg hero--wide container""#), "{c}");
+        let e = render(end);
+        assert!(e.contains(r#"class="hero hero--centered hero--bg-mesh hero--align-end container""#), "{e}");
     }
 
     #[test]

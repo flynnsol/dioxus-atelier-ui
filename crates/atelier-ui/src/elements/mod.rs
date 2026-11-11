@@ -36,6 +36,9 @@ mod otp_input;
 mod tooltip;
 mod code_block;
 mod message;
+mod prompt_input;
+mod suggestion;
+mod reasoning;
 
 pub use badge::{Badge, BadgeFill, BadgeSize, BadgeTone};
 pub use button::{Button, ButtonSize, ButtonVariant};
@@ -43,7 +46,7 @@ pub use card::Card;
 pub use checkbox::Checkbox;
 pub use field::{Field, FieldControl};
 pub use footer::Footer;
-pub use hero::{Hero, HeroBackground, HeroVariant};
+pub use hero::{Hero, HeroAlign, HeroBackground, HeroSize, HeroVariant, HeroWidth};
 pub use input::{Input, InputType};
 pub use nav::Nav;
 pub use section::{Section, SectionTone};
@@ -73,6 +76,9 @@ pub use otp_input::{otp_backspace, otp_move, otp_type, OtpInput};
 pub use tooltip::{Tooltip, TooltipPlacement};
 pub use code_block::CodeBlock;
 pub use message::{Bubble, Message, MessageRole};
+pub use prompt_input::{prompt_can_send, prompt_rows, prompt_sends_on, PromptInput};
+pub use suggestion::{Suggestion, Suggestions};
+pub use reasoning::Reasoning;
 
 #[cfg(test)]
 pub(crate) fn render(app: fn() -> dioxus::prelude::Element) -> String {

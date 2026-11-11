@@ -265,6 +265,30 @@ html:has(dialog.modal[open]) { overflow: hidden; scrollbar-gutter: stable; }
   .hero { padding-block: var(--space-32) var(--space-24); }
   .hero--split { grid-template-columns: 1.1fr 0.9fr; align-items: center; gap: var(--space-12); }
 }
+/* Alignment overrides the variant's own (centred or start). */
+.hero.hero--align-start .hero-copy { justify-items: start; text-align: start; }
+.hero.hero--align-centre .hero-copy { justify-items: center; text-align: center; }
+.hero.hero--align-end .hero-copy { justify-items: end; text-align: end; }
+.hero.hero--align-start .hero-actions { justify-content: flex-start; }
+.hero.hero--align-centre .hero-actions { justify-content: center; }
+.hero.hero--align-end .hero-actions { justify-content: flex-end; }
+/* Width cap on the text column; the column sits where the text is aligned. */
+.hero--wide .hero-copy, .hero--narrow .hero-copy { width: 100%; margin-inline: 0 auto; }
+.hero--wide .hero-copy { max-width: 64rem; }
+.hero--narrow .hero-copy { max-width: 40rem; }
+.hero--centered:is(.hero--wide, .hero--narrow) .hero-copy { margin-inline: auto; }
+.hero--align-start:is(.hero--wide, .hero--narrow) .hero-copy { margin-inline: 0 auto; }
+.hero--align-centre:is(.hero--wide, .hero--narrow) .hero-copy { margin-inline: auto; }
+.hero--align-end:is(.hero--wide, .hero--narrow) .hero-copy { margin-inline: auto 0; }
+/* Sizes: Medium is the plain .hero above. */
+.hero--sm { gap: var(--space-6); padding-block: var(--space-8); }
+.hero--sm h1, .hero--sm .hero-title { font-size: var(--text-h2); }
+.hero--sm .hero-copy { gap: var(--space-4); }
+.hero--lg { padding-block: var(--space-16); }
+@media (min-width: 48rem) {
+  .hero--sm { padding-block: var(--space-16) var(--space-12); }
+  .hero--lg { padding-block: var(--space-32); }
+}
 
 .section-head { display: grid; gap: var(--space-4); justify-items: start; margin-bottom: var(--space-8); }
 .section-head .section-title { margin: 0; }
@@ -1556,3 +1580,150 @@ html:has(dialog.modal[open]) { overflow: hidden; scrollbar-gutter: stable; }
 .section--accent .prose li::marker { color: inherit; }
 .section--accent .prose blockquote { border-color: currentColor; }
 /* end Typography */
+
+/* PromptInput: a chat message box with a send button inside one border. The box grows with its text
+   (field-sizing where supported, the rows attribute elsewhere) up to --prompt-max-rows, then scrolls. The
+   send button is a 44px accent target. Tokens only, so it follows the light and dark themes; the border
+   and button transitions are stilled for reduced motion. */
+.prompt-input {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  transition: border-color var(--dur-fast) var(--ease-out);
+}
+.prompt-input:focus-within { border-color: var(--color-accent-text); outline: 2px solid var(--color-accent-text); outline-offset: 2px; }
+.prompt-input-field {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  max-height: calc(var(--prompt-max-rows, 6) * 1.5em + 2 * var(--space-2));
+  padding: var(--space-2);
+  border: 0;
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  line-height: 1.5;
+  resize: none;
+  overflow-y: auto;
+  field-sizing: content;
+}
+.prompt-input-field:focus { outline: none; }
+.prompt-input-field::placeholder { color: var(--color-text-muted); }
+.prompt-input-field:disabled { cursor: not-allowed; }
+.prompt-input-send {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  min-width: 44px;
+  min-height: 44px;
+  border: 0;
+  border-radius: var(--radius-card);
+  background: var(--color-accent);
+  color: var(--color-accent-contrast);
+  cursor: pointer;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+.prompt-input-send:focus-visible { outline: 2px solid var(--color-accent-text); outline-offset: 2px; }
+.prompt-input-send:disabled { opacity: 0.4; cursor: not-allowed; }
+@media (hover: hover) and (pointer: fine) {
+  .prompt-input-send:hover:not(:disabled) { opacity: 0.85; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .prompt-input, .prompt-input-send { transition: none; }
+}
+
+/* ---------- Suggestion ---------- */
+/* Prompt chips that send in one click. A wrapping row by default; --scroll keeps one line that
+   scrolls sideways, with the scrollbar hidden but the row still reachable by keyboard focus. */
+.suggestions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.suggestions--scroll {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  padding-block: var(--space-1);
+}
+.suggestions--scroll::-webkit-scrollbar { display: none; }
+.suggestion {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
+}
+.suggestion:active:not(:disabled) { background: var(--color-surface-alt); }
+.suggestion:disabled { opacity: 0.6; cursor: not-allowed; }
+@media (hover: hover) and (pointer: fine) {
+  .suggestion:hover:not(:disabled) { border-color: var(--color-accent-text); background: var(--color-surface-alt); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .suggestion { transition: none; }
+}
+
+/* Reasoning: the thinking behind a reply. Rust toggles .open and aria-expanded; the height
+   animates with grid rows like the accordion, and the dot pulses while streaming. */
+.reasoning { border-inline-start: 2px solid var(--color-border); padding-inline-start: var(--space-3); }
+.reasoning-head {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  padding-inline: var(--space-2);
+  border: 0;
+  border-radius: var(--space-2);
+  background: none;
+  color: var(--color-text-muted);
+  font: inherit;
+  font-size: 0.875rem;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+@media (hover: hover) and (pointer: fine) {
+  .reasoning-head:hover { background: var(--color-surface-alt); color: var(--color-text); }
+}
+.reasoning-head:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+.reasoning-dot { width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--color-border); }
+.reasoning--streaming .reasoning-dot { background: var(--color-accent); animation: reasoning-pulse 1.2s var(--ease-in-out) infinite; }
+@keyframes reasoning-pulse { 50% { opacity: 0.3; } }
+.reasoning-chevron {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform var(--dur-base) var(--ease-in-out);
+}
+.reasoning.open .reasoning-chevron { transform: rotate(45deg); }
+.reasoning-body {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows var(--dur-base) var(--ease-in-out);
+}
+.reasoning.open .reasoning-body { grid-template-rows: 1fr; }
+.reasoning-inner {
+  overflow: hidden;
+  visibility: hidden;
+  padding-inline: var(--space-2);
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+  line-height: 1.6;
+  transition: visibility 0s linear var(--dur-base);
+}
+.reasoning.open .reasoning-inner { visibility: visible; transition-delay: 0s; }
+@media (prefers-reduced-motion: reduce) {
+  .reasoning-head, .reasoning-chevron, .reasoning-body, .reasoning-inner { transition: none; }
+  .reasoning--streaming .reasoning-dot { animation: none; }
+}
+/* end Reasoning */

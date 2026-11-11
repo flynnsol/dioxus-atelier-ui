@@ -29,6 +29,9 @@ fn hero_backgrounds() -> [(HeroBackground, &'static str); 4] {
         ),
     ]
 }
+const HERO_ALIGNS: [(HeroAlign, &str); 3] = [(HeroAlign::Start, "Start"), (HeroAlign::Centre, "Centre"), (HeroAlign::End, "End")];
+const HERO_SIZES: [(HeroSize, &str); 3] = [(HeroSize::Small, "Small"), (HeroSize::Medium, "Medium"), (HeroSize::Large, "Large")];
+const HERO_WIDTHS: [(HeroWidth, &str); 3] = [(HeroWidth::Full, "Full"), (HeroWidth::Wide, "Wide"), (HeroWidth::Narrow, "Narrow")];
 const SIZES: [(ButtonSize, &str); 3] = [(ButtonSize::Small, "Small"), (ButtonSize::Medium, "Medium"), (ButtonSize::Large, "Large")];
 
 /// Good enough for a demo: something before an @, and a dot after it.
@@ -44,6 +47,10 @@ fn looks_like_an_email(s: &str) -> bool {
 pub fn Elements() -> Element {
     let mut clicks = use_signal(|| 0u32);
     let mut hero_bg = use_signal(|| HeroBackground::Mesh);
+    let mut hero_align = use_signal(|| HeroAlign::Start);
+    let mut hero_size = use_signal(|| HeroSize::Medium);
+    let mut hero_width = use_signal(|| HeroWidth::Full);
+    let mut thinking = use_signal(|| true);
     let mut updates = use_signal(|| false);
     let mut email = use_signal(String::new);
     let mut nickname = use_signal(String::new);
@@ -64,6 +71,9 @@ pub fn Elements() -> Element {
     let mut otp_done = use_signal(|| None::<String>);
     let mut results_page = use_signal(|| 4);
     let mut invoice = use_signal(|| "INV-002".to_string());
+    let mut draft = use_signal(String::new);
+    let mut sent = use_signal(Vec::<String>::new);
+    let mut picked_prompt = use_signal(|| None::<String>);
     rsx! {
         section { class: "section container",
             span { class: "pill", "Elements" }
@@ -343,7 +353,7 @@ pub fn Elements() -> Element {
         }
         section { class: "container section-tight",
             h2 { class: "section-title", "Hero" }
-            p { class: "muted", "The split hero stacks on a phone and sits side by side from tablet up. This one is an h2 because the page already has an h1. Pick a background: each is drawn from the palette tokens, and the image sits under a scrim, so the text stays readable in every palette." }
+            p { class: "muted", "The split hero stacks on a phone and sits side by side from tablet up. This one is an h2 because the page already has an h1. Pick a background: each is drawn from the palette tokens, and the image sits under a scrim, so the text stays readable in every palette. Then line the text up, size the hero and cap the width of its text." }
             div { class: "element-row", role: "group", aria_label: "Hero background",
                 for (bg, label) in hero_backgrounds() {
                     Button {
@@ -354,10 +364,43 @@ pub fn Elements() -> Element {
                     }
                 }
             }
+            div { class: "element-row", role: "group", aria_label: "Hero alignment",
+                for (a, label) in HERO_ALIGNS {
+                    Button {
+                        size: ButtonSize::Small,
+                        variant: if hero_align() == a { ButtonVariant::Primary } else { ButtonVariant::Secondary },
+                        onclick: move |_| hero_align.set(a),
+                        "{label}"
+                    }
+                }
+            }
+            div { class: "element-row", role: "group", aria_label: "Hero size",
+                for (s, label) in HERO_SIZES {
+                    Button {
+                        size: ButtonSize::Small,
+                        variant: if hero_size() == s { ButtonVariant::Primary } else { ButtonVariant::Secondary },
+                        onclick: move |_| hero_size.set(s),
+                        "{label}"
+                    }
+                }
+            }
+            div { class: "element-row", role: "group", aria_label: "Hero text width",
+                for (w, label) in HERO_WIDTHS {
+                    Button {
+                        size: ButtonSize::Small,
+                        variant: if hero_width() == w { ButtonVariant::Primary } else { ButtonVariant::Secondary },
+                        onclick: move |_| hero_width.set(w),
+                        "{label}"
+                    }
+                }
+            }
         }
         Hero {
             variant: HeroVariant::Split,
             background: hero_bg(),
+            align: hero_align(),
+            size: hero_size(),
+            width: hero_width(),
             level: 2,
             tag: "Split hero",
             title: "Text on one side, the product on the other",
@@ -631,6 +674,59 @@ pub fn Elements() -> Element {
             Code { snippet: snippets::MESSAGE }
         }
         section { class: "container section-tight",
+            h2 { class: "section-title", "Prompt input" }
+            p { class: "muted", "A message box that grows with its text. Enter sends, Shift+Enter adds a line, and Enter while an input method is composing only confirms the word. Blank text is never sent; the send button is a 44px target." }
+            div { style: "display: grid; gap: var(--space-4); max-width: 40rem;",
+                for (i, text) in sent().into_iter().enumerate() {
+                    Message { key: "{i}", "{text}" }
+                }
+                PromptInput {
+                    id: "prompt",
+                    label: "Message the assistant",
+                    placeholder: "Ask anything",
+                    value: draft(),
+                    onchange: move |t| draft.set(t),
+                    onsubmit: move |t: String| { sent.write().push(t); draft.set(String::new()); },
+                }
+            }
+            Code { snippet: snippets::PROMPT_INPUT }
+        }
+        section { class: "container section-tight",
+            h2 { class: "section-title", "Suggestions" }
+            p { class: "muted", "Short prompts that send in one click, such as ideas under an empty chat. A named group of 44px chips that wraps, or keeps to one line that scrolls sideways on a phone." }
+            div { style: "display: grid; gap: var(--space-4); max-width: 40rem;",
+                Suggestions {
+                    label: "Try asking",
+                    items: vec!["Summarise this thread".into(), "Draft a reply".into(), "List the open questions".into()],
+                    onselect: move |s| picked_prompt.set(Some(s)),
+                }
+                Suggestions {
+                    label: "More prompts",
+                    scroll: true,
+                    items: vec!["Plan a trip to Lisbon".into(), "Explain this error".into(), "Write a haiku about rain".into(), "Compare two laptops".into()],
+                    onselect: move |s| picked_prompt.set(Some(s)),
+                }
+                p { class: "field-hint", role: "status",
+                    if let Some(s) = picked_prompt() { "Sent: {s}" } else { "Pick a prompt." }
+                }
+            }
+            Code { snippet: snippets::SUGGESTIONS }
+        }
+        section { class: "container section-tight",
+            h2 { class: "section-title", "Reasoning" }
+            p { class: "muted", "The thinking behind a reply. It opens while the reply streams and closes when it is done, unless you opened or closed it yourself. The toggle is a native button with a 44px target." }
+            div { class: "element-row",
+                Button { size: ButtonSize::Small, variant: ButtonVariant::Secondary, onclick: move |_| thinking.toggle(),
+                    if thinking() { "Finish streaming" } else { "Stream again" }
+                }
+            }
+            div { style: "display: grid; gap: var(--space-4); max-width: 40rem;",
+                Reasoning { streaming: thinking(), "Reading the thread, then counting who agreed to ship on Friday." }
+                Reasoning { "This one finished earlier, so it starts closed." }
+            }
+            Code { snippet: snippets::REASONING }
+        }
+        section { class: "container section-tight",
             h2 { class: "section-title", "Typography" }
             p { class: "muted", "Heading, lead and muted classes for any element, and a prose wrapper that styles the plain tags of long-form text: headings, lists, quotes, inline code, links and rules." }
             div { class: "card", style: "display: grid; gap: var(--space-3); margin-bottom: var(--space-6);",
@@ -668,6 +764,17 @@ mod tests {
     use crate::testing::render_at;
 
     #[test]
+    fn the_elements_page_demonstrates_reasoning_that_matches_its_example() {
+        let html = render_at("/elements");
+        assert!(html.contains(r#"class="reasoning reasoning--streaming open""#), "{html}");
+        assert!(html.contains(r#"class="reasoning""#) && html.contains(">Thought<"), "{html}");
+        for text in ["Reasoning {", "streaming", "label", "open: Some"] {
+            assert!(snippets::REASONING.contains(text), "the example leaves out {text:?}");
+        }
+        assert!(snippets::all().contains(&snippets::REASONING));
+    }
+
+    #[test]
     fn the_elements_page_demonstrates_messages_that_match_their_example() {
         let html = render_at("/elements");
         assert!(html.contains(r#"<article class="message message--user" aria-label="You">"#), "{html}");
@@ -675,6 +782,28 @@ mod tests {
         assert!(html.contains(r#"class="message-actions" role="group" aria-label="Message actions""#), "{html}");
         for text in ["Message {", "Bubble {", "MessageRole::Assistant", "actions: rsx!", "avatar"] {
             assert!(snippets::MESSAGE.contains(text), "the example leaves out {text:?}");
+        }
+    }
+
+    #[test]
+    fn the_elements_page_demonstrates_a_prompt_input_that_matches_its_example() {
+        let html = render_at("/elements");
+        assert!(html.contains(r#"<div class="prompt-input" id="prompt-wrap">"#), "{html}");
+        assert!(html.contains(r#"<textarea class="prompt-input-field" id="prompt" rows="1""#), "{html}");
+        assert!(html.contains(r#"aria-label="Message the assistant""#), "{html}");
+        for text in ["PromptInput {", "onchange", "onsubmit", "max_rows", "placeholder"] {
+            assert!(snippets::PROMPT_INPUT.contains(text), "the example leaves out {text:?}");
+        }
+    }
+
+    #[test]
+    fn the_elements_page_demonstrates_suggestions_that_match_their_example() {
+        let html = render_at("/elements");
+        assert!(html.contains(r#"<div class="suggestions" role="group" aria-label="Try asking">"#), "{html}");
+        assert!(html.contains(r#"<div class="suggestions suggestions--scroll" role="group" aria-label="More prompts">"#), "{html}");
+        assert!(html.contains(r#"<button class="suggestion" type="button">Draft a reply</button>"#), "{html}");
+        for text in ["Suggestions {", "items:", "onselect", "scroll: true", "Suggestion {"] {
+            assert!(snippets::SUGGESTIONS.contains(text), "the example leaves out {text:?}");
         }
     }
 

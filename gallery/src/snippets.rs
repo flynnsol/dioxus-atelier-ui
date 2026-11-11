@@ -186,7 +186,14 @@ pub const CODE_BLOCK: &str = r#"CodeBlock { language: "Rust", code: "let total =
 CodeBlock { language: "Shell", label: "Install command", code: "cargo add atelier-ui" }
 // The copy button reads Copied for two seconds and a live region announces it."#;
 
-pub const MESSAGE: &str = r#"Message { time: "09:41", "Can you summarise this thread?" }   // MessageRole::User is the default; read as "You"
+pub const SUGGESTIONS: &str = r#"Suggestions {
+    label: "Try asking",   // names the group for a screen reader
+    items: vec!["Summarise this thread".into(), "Draft a reply".into()],
+    onselect: move |prompt: String| send(prompt),   // one click sends it
+}
+Suggestions { label: "More prompts", scroll: true, items, onselect }   // one line that scrolls sideways
+Suggestion { text: "Explain this error", onselect }   // a single chip on its own"#;
+pub const MESSAGE: &str =r#"Message { time: "09:41", "Can you summarise this thread?" }   // MessageRole::User is the default; read as "You"
 Message {
     role: MessageRole::Assistant,
     author: "Atelier",   // names the article; without it the role is the name
@@ -196,6 +203,25 @@ Message {
     "Three people agreed to ship on Friday."
 }
 Bubble { role: MessageRole::Assistant, "Just the bubble, without the article." }"#;
+pub const PROMPT_INPUT: &str = r#"let mut draft = use_signal(String::new);
+PromptInput {
+    id: "prompt",
+    label: "Message the assistant",   // names the box; the button is named by send_label ("Send")
+    placeholder: "Ask anything",
+    value: draft(),
+    onchange: move |t| draft.set(t),
+    onsubmit: move |t: String| { send(t); draft.set(String::new()); },   // trimmed; never blank
+    max_rows: 6,   // grows one row per line, then scrolls
+}   // Enter sends, Shift+Enter adds a line, Enter while composing (IME) only confirms the word"#;
+pub const REASONING: &str = r#"Reasoning { streaming: true, "Reading the thread..." }   // open, labelled Thinking
+Reasoning { "Done thinking." }                               // closed, labelled Thought
+Reasoning {
+    streaming: is_streaming(),   // opens while true, closes when false, unless the user toggled it
+    label: "Planning",           // replaces Thinking and Thought
+    open: Some(true),            // overrides everything; listen with ontoggle
+    ontoggle: move |open: bool| log(open),
+    "The thinking goes here."
+}"#;
 pub const TYPOGRAPHY: &str = r#"h1 { class: "h1", "Display heading" }   // also .h2, .h3 and .h4, on any element
 p { class: "lead", "An opening paragraph, larger and quieter." }
 p { class: "muted", "A caption or supporting line." }
@@ -286,6 +312,9 @@ pub const HERO: &str = r#"Hero {
     level: 2,                            // the headline is the page's h1; use 2 for a second hero
     // Plain (the default glow), Gradient, Mesh, or Image("/hero.jpg".into()) under a readable scrim
     background: HeroBackground::Mesh,
+    align: HeroAlign::Start,             // Start, Centre or End; left out, the variant decides
+    size: HeroSize::Medium,              // Small, Medium (the default) or Large
+    width: HeroWidth::Full,              // Full (the default), Wide or Narrow caps the text column
     tag: "Split hero",
     title: "Text on one side, the product on the other",
     lede: "The media can be a screenshot, a device or any block.",
@@ -497,6 +526,9 @@ pub fn all() -> Vec<&'static str> {
     all.push(TOOLTIP);
     all.push(CODE_BLOCK);
     all.push(MESSAGE);
+    all.push(PROMPT_INPUT);
+    all.push(SUGGESTIONS);
+    all.push(REASONING);
     all.push(TYPOGRAPHY);
     all
 }
