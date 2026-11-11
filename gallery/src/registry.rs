@@ -1,4 +1,4 @@
-//! The one list of every component the gallery shows. Routes read it now; the sidebar, index and search will later.
+//! The one list of every component and CSS hover effect the gallery shows. Routes read it now; the sidebar, index and search will later.
 
 use crate::routes::Route;
 
@@ -36,7 +36,7 @@ impl Category {
 /// One component in the gallery.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Entry {
-    /// The component's Rust name, as written in `rsx!`.
+    /// The component's Rust name, as written in `rsx!`, or for a CSS hover effect its `Hover` variant's Debug name.
     pub name: &'static str,
     pub category: Category,
     /// The last path segment of its page, unique across the registry.
@@ -55,7 +55,7 @@ const fn e(name: &'static str, category: Category, slug: &'static str, summary: 
     Entry { name, category, slug, summary }
 }
 
-/// Every component the gallery shows, grouped by category in page order.
+/// Every component and hover effect the gallery shows, grouped by category in page order.
 pub fn all() -> &'static [Entry] {
     use Category::*;
     const ENTRIES: &[Entry] = &[
