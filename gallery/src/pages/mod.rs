@@ -30,7 +30,7 @@ pub fn demo(category: Category, slug: &str) -> Option<Demo> {
         Category::Foundations => foundations::demo(slug),
         Category::Motion => motion::demo(slug),
         Category::Hover => hover::demo(slug),
-        // Part 1 so far; parts 2 and 3 (DAU-148, DAU-149) still give None and show the long-page link.
+        // Parts 1 and 2 split out; part 3 (DAU-149) still gives None and shows the long-page link.
         Category::Elements => elements::demo(slug),
     }
 }
