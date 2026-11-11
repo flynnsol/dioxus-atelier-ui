@@ -106,3 +106,10 @@ main:focus { outline: none; }
 .demo-form { display: grid; gap: var(--space-6); max-width: 440px; }
 .demo-form .element-row { margin-top: var(--space-2); }
 .demo-form .element-row p { margin: 0; }
+
+/* ---------- Component page template ---------- */
+.component-page > * + * { margin-top: var(--space-12); }
+.component-page .page-title + .component-page-summary { margin-top: 0; }
+.component-page-demo { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); padding: var(--space-8) var(--space-6); background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-card); }
+.component-page-code .code { margin-top: 0; }
+.component-page-notes ul { margin: 0; padding-inline-start: var(--space-6); display: grid; gap: var(--space-2); }
