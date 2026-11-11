@@ -27,14 +27,14 @@ pub fn Widgets() -> Element {
 
 /// The live demo and code for a widget's own page, by registry slug.
 pub fn demo(slug: &str) -> Option<Demo> {
-    let (view, code) = match slug {
-        "accordion-group" | "accordion" => (rsx! { AccordionDemo {} }, snippets::ACCORDION),
-        "tabs" | "tab-panel" => (rsx! { TabsDemo {} }, snippets::TABS),
-        "modal" => (rsx! { ModalDemo {} }, snippets::MODAL),
-        "carousel" => (rsx! { CarouselDemo {} }, snippets::CAROUSEL),
+    let view = match slug {
+        "accordion-group" | "accordion" => rsx! { AccordionDemo {} },
+        "tabs" | "tab-panel" => rsx! { TabsDemo {} },
+        "modal" => rsx! { ModalDemo {} },
+        "carousel" => rsx! { CarouselDemo {} },
         _ => return None,
     };
-    Some(Demo { view, code })
+    Some(Demo { view, code: snippets::snippet(slug)? })
 }
 
 #[component]

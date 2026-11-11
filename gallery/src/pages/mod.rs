@@ -27,9 +27,10 @@ pub struct Demo {
 pub fn demo(category: Category, slug: &str) -> Option<Demo> {
     match category {
         Category::Widgets => widgets::demo(slug),
+        Category::Foundations => foundations::demo(slug),
         Category::Motion => motion::demo(slug),
         Category::Hover => hover::demo(slug),
-        // Still shown on their long pages until they are split: DAU-150 Foundations, DAU-147 to DAU-149 Elements.
-        Category::Foundations | Category::Elements => None,
+        // Still shown on their long page until it is split: DAU-147 to DAU-149 Elements.
+        Category::Elements => None,
     }
 }
