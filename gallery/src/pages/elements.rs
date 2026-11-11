@@ -49,8 +49,8 @@ pub fn demo(slug: &str) -> Option<Demo> {
     let (view, code) = match slug {
         "button" => (rsx! { ButtonsDemo {} }, snippets::BUTTON),
         "badge" => (rsx! { BadgesDemo {} }, snippets::BADGE),
-        "spinner" => (rsx! { SpinnerDemo {} }, snippets::SPINNER),
-        "kbd" => (rsx! { SpinnerDemo {} }, snippets::KBD),
+        // These share a demo; each page shows its own snippet. BUTTON_IN_USE and FORM stay on the long page only.
+        "spinner" | "kbd" => (rsx! { SpinnerDemo {} }, if slug == "kbd" { snippets::KBD } else { snippets::SPINNER }),
         "aspect-ratio" => (rsx! { AspectRatioDemo {} }, snippets::ASPECT_RATIO),
         "separator" => (rsx! { SeparatorDemo {} }, snippets::SEPARATOR),
         "skeleton" => (rsx! { SkeletonDemo {} }, snippets::SKELETON),
@@ -59,10 +59,15 @@ pub fn demo(slug: &str) -> Option<Demo> {
         "radio-group" => (rsx! { RadioGroupDemo {} }, snippets::RADIO_GROUP),
         "progress" => (rsx! { ProgressDemo {} }, snippets::PROGRESS),
         "slider" => (rsx! { SliderDemo {} }, snippets::SLIDER),
-        "field" => (rsx! { FormDemo {} }, snippets::FIELD),
-        "input" => (rsx! { FormDemo {} }, snippets::INPUT),
-        "textarea" => (rsx! { FormDemo {} }, snippets::TEXTAREA),
-        "select" => (rsx! { FormDemo {} }, snippets::SELECT),
+        "field" | "input" | "textarea" | "select" => {
+            let code = match slug {
+                "input" => snippets::INPUT,
+                "textarea" => snippets::TEXTAREA,
+                "select" => snippets::SELECT,
+                _ => snippets::FIELD,
+            };
+            (rsx! { FormDemo {} }, code)
+        }
         "input-group" => (rsx! { InputGroupDemo {} }, snippets::INPUT_GROUP),
         "otp-input" => (rsx! { OtpInputDemo {} }, snippets::OTP_INPUT),
         "native-select" => (rsx! { NativeSelectDemo {} }, snippets::NATIVE_SELECT),
@@ -75,15 +80,18 @@ pub fn demo(slug: &str) -> Option<Demo> {
 #[derive(Clone, Copy)]
 struct OnOwnPage;
 
+/// Wraps a demo for its own page and turns off every `LongPageCode` inside it. Used only in `demo()`.
 #[component]
 fn OwnPage(children: Element) -> Element {
     use_context_provider(|| OnOwnPage);
     children
 }
 
-/// A code example on the long page, under an optional subtitle. Left out on an element's own page.
+/// A code example, under an optional subtitle, that renders only on the long /elements page. Inside
+/// `OwnPage` (set only in `demo()`) it renders nothing, so an own page shows the code once, in the
+/// template's Code section. It wraps `crate::code::Code`, which always renders.
 #[component]
-fn Code(snippet: &'static str, #[props(default)] title: &'static str) -> Element {
+fn LongPageCode(snippet: &'static str, #[props(default)] title: &'static str) -> Element {
     if try_use_context::<OnOwnPage>().is_some() {
         return rsx! {};
     }
@@ -137,7 +145,7 @@ fn ButtonsDemo() -> Element {
                     }
                 }
             }
-            Code { snippet: snippets::BUTTON }
+            LongPageCode { snippet: snippets::BUTTON }
             h3 { class: "element-subtitle", "In use" }
             div { class: "element-row",
                 Button { id: "counter", variant: ButtonVariant::Primary, onclick: move |_| clicks += 1, "Clicked {clicks} times" }
@@ -146,7 +154,7 @@ fn ButtonsDemo() -> Element {
                 Button { id: "disabled-link", href: "#main", disabled: true, "A disabled link" }
                 Button { variant: ButtonVariant::Primary, class: "btn--arrow", "With an arrow" Arrow {} }
             }
-            Code { snippet: snippets::BUTTON_IN_USE }
+            LongPageCode { snippet: snippets::BUTTON_IN_USE }
         }
     }
 }
@@ -175,7 +183,7 @@ fn BadgesDemo() -> Element {
                 Badge { "Medium" }
                 Badge { size: BadgeSize::Large, tone: BadgeTone::Accent, "Large" }
             }
-            Code { snippet: snippets::BADGE }
+            LongPageCode { snippet: snippets::BADGE }
         }
     }
 }
@@ -191,13 +199,13 @@ fn SpinnerDemo() -> Element {
                 Spinner {}
                 Spinner { label: "Saving your changes" }
             }
-            Code { snippet: snippets::SPINNER }
+            LongPageCode { snippet: snippets::SPINNER }
             h2 { class: "section-title", "Keyboard keys" }
             p { class: "muted",
                 "Press " Kbd { "Ctrl" } " + " Kbd { "K" } " to search, or "
                 Kbd { label: "Command", "⌘" } " + " Kbd { "K" } " on a Mac."
             }
-            Code { snippet: snippets::KBD }
+            LongPageCode { snippet: snippets::KBD }
         }
     }
 }
@@ -213,7 +221,7 @@ fn AspectRatioDemo() -> Element {
                 AspectRatio { ratio: 4.0 / 3.0, p { class: "muted", "4 : 3" } }
                 AspectRatio { p { class: "muted", "1 : 1" } }
             }
-            Code { snippet: snippets::ASPECT_RATIO }
+            LongPageCode { snippet: snippets::ASPECT_RATIO }
         }
     }
 }
@@ -231,7 +239,7 @@ fn SeparatorDemo() -> Element {
                 Separator { orientation: SeparatorOrientation::Vertical, decorative: true }
                 "Blog"
             }
-            Code { snippet: snippets::SEPARATOR }
+            LongPageCode { snippet: snippets::SEPARATOR }
         }
     }
 }
@@ -248,7 +256,7 @@ fn SkeletonDemo() -> Element {
                 Skeleton {}
                 Skeleton { shape: SkeletonShape::Block, height: "6rem" }
             }
-            Code { snippet: snippets::SKELETON }
+            LongPageCode { snippet: snippets::SKELETON }
         }
     }
 }
@@ -264,7 +272,7 @@ fn SwitchDemo() -> Element {
                 Switch { checked: updates(), label: "Email me updates", onchange: move |on| updates.set(on) }
                 Switch { checked: true, label: "Locked on", disabled: true }
             }
-            Code { snippet: snippets::SWITCH }
+            LongPageCode { snippet: snippets::SWITCH }
         }
     }
 }
@@ -287,7 +295,7 @@ fn CheckboxDemo() -> Element {
                     Checkbox { key: "{name}", label: name, checked: toppings()[i], onchange: move |on| toppings.write()[i] = on }
                 }
             }
-            Code { snippet: snippets::CHECKBOX }
+            LongPageCode { snippet: snippets::CHECKBOX }
         }
     }
 }
@@ -305,7 +313,7 @@ fn RadioGroupDemo() -> Element {
                 value: size(),
                 onchange: move |v| size.set(v),
             }
-            Code { snippet: snippets::RADIO_GROUP }
+            LongPageCode { snippet: snippets::RADIO_GROUP }
         }
     }
 }
@@ -321,7 +329,7 @@ fn ProgressDemo() -> Element {
                 Progress { value: 3.0, max: 4.0, label: "Step 3 of 4" }
                 Progress { label: "Loading" }
             }
-            Code { snippet: snippets::PROGRESS }
+            LongPageCode { snippet: snippets::PROGRESS }
         }
     }
 }
@@ -337,7 +345,7 @@ fn SliderDemo() -> Element {
                 Slider { value: volume(), label: "Volume", step: 5.0, onchange: move |v| volume.set(v) }
                 Slider { value: 70.0, label: "Locked", disabled: true }
             }
-            Code { snippet: snippets::SLIDER }
+            LongPageCode { snippet: snippets::SLIDER }
         }
     }
 }
@@ -418,11 +426,11 @@ fn FormDemo() -> Element {
                     }
                 }
             }
-            Code { title: "The form above", snippet: snippets::FORM }
-            Code { title: "Field", snippet: snippets::FIELD }
-            Code { title: "Input on its own", snippet: snippets::INPUT }
-            Code { title: "Textarea", snippet: snippets::TEXTAREA }
-            Code { title: "Select", snippet: snippets::SELECT }
+            LongPageCode { title: "The form above", snippet: snippets::FORM }
+            LongPageCode { title: "Field", snippet: snippets::FIELD }
+            LongPageCode { title: "Input on its own", snippet: snippets::INPUT }
+            LongPageCode { title: "Textarea", snippet: snippets::TEXTAREA }
+            LongPageCode { title: "Select", snippet: snippets::SELECT }
         }
     }
 }
@@ -448,7 +456,7 @@ fn InputGroupDemo() -> Element {
                     }
                 }
             }
-            Code { snippet: snippets::INPUT_GROUP }
+            LongPageCode { snippet: snippets::INPUT_GROUP }
         }
     }
 }
@@ -468,7 +476,7 @@ fn OtpInputDemo() -> Element {
                     p { class: "field-hint", role: "status", "Checking {code}…" }
                 }
             }
-            Code { snippet: snippets::OTP_INPUT }
+            LongPageCode { snippet: snippets::OTP_INPUT }
         }
     }
 }
@@ -491,7 +499,7 @@ fn NativeSelectDemo() -> Element {
                     oninput: move |v: String| country.set(v),
                 }
             }
-            Code { snippet: snippets::NATIVE_SELECT }
+            LongPageCode { snippet: snippets::NATIVE_SELECT }
         }
     }
 }
@@ -579,7 +587,7 @@ fn LaterElements() -> Element {
             media: rsx! { div { class: "demo-image", role: "img", aria_label: "A placeholder for product media" } },
         }
         section { class: "container section-tight",
-            Code { snippet: snippets::HERO }
+            LongPageCode { snippet: snippets::HERO }
         }
         section { class: "container section-tight",
             h2 { class: "section-title", "Cards" }
@@ -598,7 +606,7 @@ fn LaterElements() -> Element {
                     p { class: "muted", "Extra classes add a hover effect." }
                 }
             }
-            Code { snippet: snippets::CARD }
+            LongPageCode { snippet: snippets::CARD }
         }
         section { class: "container section-tight",
             h2 { class: "section-title", "Sections" }
@@ -620,7 +628,7 @@ fn LaterElements() -> Element {
                     }
                 }
             }
-            Code { snippet: snippets::section() }
+            LongPageCode { snippet: snippets::section() }
         }
         section { class: "container section-tight",
             h2 { class: "section-title", "Navigation" }
@@ -635,7 +643,7 @@ fn LaterElements() -> Element {
                     li { a { class: "link-draw", href: "#main", "About" } }
                 }
             }
-            Code { snippet: snippets::NAV }
+            LongPageCode { snippet: snippets::NAV }
         }
         section { class: "container section-tight",
             h2 { class: "section-title", "Footer" }
@@ -651,7 +659,7 @@ fn LaterElements() -> Element {
                     a { class: "link-draw", href: "#main", "Terms" }
                 }
             }
-            Code { snippet: snippets::FOOTER }
+            LongPageCode { snippet: snippets::FOOTER }
         }
         section { class: "container section-tight",
             h2 { class: "section-title", "Empty state" }
@@ -663,7 +671,7 @@ fn LaterElements() -> Element {
                 action: rsx! { Button { variant: ButtonVariant::Primary, "Write one" } },
                 "When someone writes to you, it shows up here."
             }
-            Code { snippet: snippets::EMPTY_STATE }
+            LongPageCode { snippet: snippets::EMPTY_STATE }
         }
         section { class: "container section-tight",
             h2 { class: "section-title", "Alert" }
@@ -678,7 +686,7 @@ fn LaterElements() -> Element {
                     Button { onclick: move |_| alert_shown.set(true), "Show the alert again" }
                 }
             }
-            Code { snippet: snippets::ALERT }
+            LongPageCode { snippet: snippets::ALERT }
         }
         section { class: "container section-tight",
             h2 { class: "section-title", "Breadcrumb" }
@@ -693,7 +701,7 @@ fn LaterElements() -> Element {
                     BreadcrumbItem::text("Breadcrumb"),
                 ],
             }
-            Code { snippet: snippets::BREADCRUMB }
+            LongPageCode { snippet: snippets::BREADCRUMB }
         }
         section { class: "container section-tight",
             h2 { class: "section-title", "Avatar" }
@@ -708,7 +716,7 @@ fn LaterElements() -> Element {
                     label: "Reviewers",
                 }
             }
-            Code { snippet: snippets::AVATAR }
+            LongPageCode { snippet: snippets::AVATAR }
         }
         section { class: "container section-tight",
             h2 { class: "section-title", "Toggle" }
@@ -729,7 +737,7 @@ fn LaterElements() -> Element {
                     onchange: move |v| styles.set(v),
                 }
             }
-            Code { snippet: snippets::TOGGLE }
+            LongPageCode { snippet: snippets::TOGGLE }
         }
         section { class: "container section-tight",
             h2 { class: "section-title", "Button group" }
@@ -745,13 +753,13 @@ fn LaterElements() -> Element {
                     Button { size: ButtonSize::Small, "Zoom out" }
                 }
             }
-            Code { snippet: snippets::BUTTON_GROUP }
+            LongPageCode { snippet: snippets::BUTTON_GROUP }
         }
         section { class: "container section-tight",
             h2 { class: "section-title", "Pagination" }
             p { class: "muted", "Previous, next and the pages around this one, with an ellipsis for each gap. On a phone it folds to previous, Page N of M and next." }
             Pagination { page: results_page(), total: 12, label: "Results pages", onchange: move |p| results_page.set(p) }
-            Code { snippet: snippets::PAGINATION }
+            LongPageCode { snippet: snippets::PAGINATION }
         }
         section { class: "container section-tight",
             h2 { class: "section-title", "Scroll area" }
@@ -772,7 +780,7 @@ fn LaterElements() -> Element {
                     }
                 }
             }
-            Code { snippet: snippets::SCROLL_AREA }
+            LongPageCode { snippet: snippets::SCROLL_AREA }
         }
         section { class: "container section-tight",
             h2 { class: "section-title", "Table" }
@@ -800,7 +808,7 @@ fn LaterElements() -> Element {
                     onselect: move |k| invoice.set(k),
                 }
             }
-            Code { snippet: snippets::TABLE }
+            LongPageCode { snippet: snippets::TABLE }
         }
         section { class: "container section-tight",
             h2 { class: "section-title", "Tooltip" }
@@ -813,7 +821,7 @@ fn LaterElements() -> Element {
                     Button { variant: ButtonVariant::Ghost, href: "https://dioxuslabs.com", "Dioxus" }
                 }
             }
-            Code { snippet: snippets::TOOLTIP }
+            LongPageCode { snippet: snippets::TOOLTIP }
         }
         section { class: "container section-tight",
             h2 { class: "section-title", "Code block" }
@@ -822,7 +830,7 @@ fn LaterElements() -> Element {
                 CodeBlock { language: "Rust", code: "fn main() {{\n    println!(\"Hello from Atelier\");\n}}" }
                 CodeBlock { language: "Shell", label: "Install command", code: "cargo add atelier-ui" }
             }
-            Code { snippet: snippets::CODE_BLOCK }
+            LongPageCode { snippet: snippets::CODE_BLOCK }
         }
         section { class: "container section-tight",
             h2 { class: "section-title", "Message" }
@@ -838,7 +846,7 @@ fn LaterElements() -> Element {
                 }
                 Bubble { role: MessageRole::Assistant, "A bubble on its own, without the article around it." }
             }
-            Code { snippet: snippets::MESSAGE }
+            LongPageCode { snippet: snippets::MESSAGE }
         }
         section { class: "container section-tight",
             h2 { class: "section-title", "Prompt input" }
@@ -856,7 +864,7 @@ fn LaterElements() -> Element {
                     onsubmit: move |t: String| { sent.write().push(t); draft.set(String::new()); },
                 }
             }
-            Code { snippet: snippets::PROMPT_INPUT }
+            LongPageCode { snippet: snippets::PROMPT_INPUT }
         }
         section { class: "container section-tight",
             h2 { class: "section-title", "Suggestions" }
@@ -877,7 +885,7 @@ fn LaterElements() -> Element {
                     if let Some(s) = picked_prompt() { "Sent: {s}" } else { "Pick a prompt." }
                 }
             }
-            Code { snippet: snippets::SUGGESTIONS }
+            LongPageCode { snippet: snippets::SUGGESTIONS }
         }
         section { class: "container section-tight",
             h2 { class: "section-title", "Reasoning" }
@@ -891,7 +899,7 @@ fn LaterElements() -> Element {
                 Reasoning { streaming: thinking(), "Reading the thread, then counting who agreed to ship on Friday." }
                 Reasoning { "This one finished earlier, so it starts closed." }
             }
-            Code { snippet: snippets::REASONING }
+            LongPageCode { snippet: snippets::REASONING }
         }
         section { class: "container section-tight",
             h2 { class: "section-title", "Attachments" }
@@ -907,7 +915,7 @@ fn LaterElements() -> Element {
                     }
                 }
             }
-            Code { snippet: snippets::ATTACHMENTS }
+            LongPageCode { snippet: snippets::ATTACHMENTS }
         }
         section { class: "container section-tight",
             h2 { class: "section-title", "Citations" }
@@ -926,7 +934,7 @@ fn LaterElements() -> Element {
                     Source::unlinked("Atelier tokens"),
                 ],
             }
-            Code { snippet: snippets::CITATIONS }
+            LongPageCode { snippet: snippets::CITATIONS }
         }
         section { class: "container section-tight",
             h2 { class: "section-title", "Streaming" }
@@ -936,7 +944,7 @@ fn LaterElements() -> Element {
                 p { Streaming { active: true, style: StreamingMarker::Pulse, label: "Writing", "Drafting the summary" } }
                 p { Streaming { "This reply has finished, so the marker is gone." } }
             }
-            Code { snippet: snippets::STREAMING }
+            LongPageCode { snippet: snippets::STREAMING }
         }
         section { class: "container section-tight",
             h2 { class: "section-title", "ToolCall" }
@@ -946,13 +954,13 @@ fn LaterElements() -> Element {
                 ToolCall { name: "read_file", state: ToolCallState::Done, input: "src/main.rs", output: "fn main() {{ launch(app); }}", open: Some(true) }
                 ToolCall { name: "run_tests", state: ToolCallState::Failed, input: "cargo test", output: "1 test failed" }
             }
-            Code { snippet: snippets::TOOL_CALL }
+            LongPageCode { snippet: snippets::TOOL_CALL }
         }
         section { class: "container section-tight",
             h2 { class: "section-title", "Toast" }
             p { class: "muted", "A polite live region in the corner that shows up to three toasts and queues the rest. Each goes after its time unless the pointer or focus is on it; the action and dismiss buttons are 44px targets." }
             ToastRegion { label: "Notifications", ToastDemo {} }
-            Code { snippet: snippets::TOAST }
+            LongPageCode { snippet: snippets::TOAST }
         }
         section { class: "container section-tight",
             h2 { class: "section-title", "MessageScroller" }
@@ -965,7 +973,7 @@ fn LaterElements() -> Element {
                 }
                 div { Button { variant: ButtonVariant::Secondary, onclick: move |_| replies += 1, "Add a reply" } }
             }
-            Code { snippet: snippets::MESSAGE_SCROLLER }
+            LongPageCode { snippet: snippets::MESSAGE_SCROLLER }
         }
         section { class: "container section-tight",
             h2 { class: "section-title", "Popover" }
@@ -981,7 +989,7 @@ fn LaterElements() -> Element {
                     p { style: "margin: 0;", "A named value, such as a colour or a space, that every component reads from the theme." }
                 }
             }
-            Code { snippet: snippets::POPOVER }
+            LongPageCode { snippet: snippets::POPOVER }
         }
         section { class: "container section-tight",
             h2 { class: "section-title", "Drawer and Sheet" }
@@ -1003,7 +1011,7 @@ fn LaterElements() -> Element {
             Sheet { open: sheet_open(), onclose: move |_| sheet_open.set(false), label: "Share",
                 p { "Send a link to this page." }
             }
-            Code { snippet: snippets::DRAWER }
+            LongPageCode { snippet: snippets::DRAWER }
         }
         section { class: "container section-tight",
             h2 { class: "section-title", "Typography" }
@@ -1032,7 +1040,7 @@ fn LaterElements() -> Element {
                 hr {}
                 p { "Everything above follows the theme and the palette." }
             }
-            Code { snippet: snippets::TYPOGRAPHY }
+            LongPageCode { snippet: snippets::TYPOGRAPHY }
         }
     }
 }
@@ -1070,32 +1078,49 @@ mod tests {
     use crate::snippets;
     use crate::testing::render_at;
 
-    /// Part 1 (Buttons to Native select): each entry with something only its demo renders.
-    const OWN_PAGES: [(&str, &str); 19] = [
-        ("button", r#"id="counter""#),
-        ("badge", r#"class="pill pill--success""#),
-        ("spinner", r#"class="spinner"#),
-        ("kbd", "<kbd"),
-        ("aspect-ratio", r#"class="aspect-ratio"#),
-        ("separator", r#"class="separator-label""#),
-        ("skeleton", r#"class="skeleton"#),
-        ("switch", r#"role="switch""#),
-        ("checkbox", r#"role="checkbox""#),
-        ("radio-group", r#"role="radiogroup""#),
-        ("progress", r#"role="progressbar""#),
-        ("slider", r#"type="range""#),
-        ("field", r#"id="signup""#),
-        ("input", r#"id="signup""#),
-        ("textarea", r#"id="signup""#),
-        ("select", r#"id="signup""#),
-        ("input-group", r#"class="input-group""#),
-        ("otp-input", r#"class="otp""#),
-        ("native-select", r#"id="country""#),
+    /// Part 1 (Buttons to Native select): each entry, a control its demo renders, and the snippet its
+    /// page must show. The snippets are listed by hand so the test does not trust `demo()`.
+    /// Spinner and Kbd share one demo, as do Field, Input, Textarea and Select, so within those groups
+    /// the demo marker only proves the slug's own control is there; the snippet tells the pages apart.
+    const OWN_PAGES: [(&str, &str, &str); 19] = [
+        ("button", r#"id="counter""#, snippets::BUTTON),
+        ("badge", r#"class="pill pill--success""#, snippets::BADGE),
+        ("spinner", r#"class="spinner"#, snippets::SPINNER),
+        ("kbd", "<kbd", snippets::KBD),
+        ("aspect-ratio", r#"class="aspect-ratio"#, snippets::ASPECT_RATIO),
+        ("separator", r#"class="separator-label""#, snippets::SEPARATOR),
+        ("skeleton", r#"class="skeleton"#, snippets::SKELETON),
+        ("switch", r#"role="switch""#, snippets::SWITCH),
+        ("checkbox", r#"role="checkbox""#, snippets::CHECKBOX),
+        ("radio-group", r#"role="radiogroup""#, snippets::RADIO_GROUP),
+        ("progress", r#"role="progressbar""#, snippets::PROGRESS),
+        ("slider", r#"type="range""#, snippets::SLIDER),
+        ("field", r#"type="email""#, snippets::FIELD),
+        ("input", r#"id="nickname""#, snippets::INPUT),
+        ("textarea", "<textarea", snippets::TEXTAREA),
+        ("select", r#"role="combobox""#, snippets::SELECT),
+        ("input-group", r#"class="input-group""#, snippets::INPUT_GROUP),
+        ("otp-input", r#"class="otp""#, snippets::OTP_INPUT),
+        ("native-select", r#"id="country""#, snippets::NATIVE_SELECT),
     ];
+
+    /// The snippet as the code block writes it into the HTML.
+    fn escaped(snippet: &str) -> String {
+        snippet.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&#34;").replace('\'', "&#39;")
+    }
+
+    #[test]
+    fn every_part_one_page_shows_a_different_snippet() {
+        for (i, (a, _, x)) in OWN_PAGES.iter().enumerate() {
+            for (b, _, y) in &OWN_PAGES[i + 1..] {
+                assert_ne!(x, y, "{a} and {b} show the same snippet");
+            }
+        }
+    }
 
     #[test]
     fn every_part_one_element_has_its_own_page_with_its_demo_and_one_code_example() {
-        for (slug, marker) in OWN_PAGES {
+        for (slug, marker, snippet) in OWN_PAGES {
             let entry = registry::find("elements", slug).unwrap_or_else(|| panic!("no entry {slug}"));
             let html = render_at(&entry.route().to_string());
             let page = html.split(r#"class="component-page-demo""#).nth(1).unwrap_or_else(|| panic!("{slug} has no demo: {html}"));
@@ -1105,12 +1130,13 @@ mod tests {
             assert!(!demo.contains(r#"<pre class="code""#), "{slug}: the demo repeats the code the page shows below it: {demo}");
             assert_eq!(code.matches(r#"<pre class="code" tabindex="0" aria-label="Code example">"#).count(), 1, "{slug}: {code}");
             assert!(code.contains(&format!("{} {{", entry.name)), "{slug}: the code does not use it: {code}");
+            assert!(code.contains(&format!("<code>{}</code>", escaped(snippet))), "{slug}: the code is not its own snippet: {code}");
         }
     }
 
     #[test]
     fn later_elements_still_link_to_the_long_page() {
-        let later = registry::all().iter().filter(|e| e.category == Category::Elements && !OWN_PAGES.iter().any(|(s, _)| *s == e.slug));
+        let later = registry::all().iter().filter(|e| e.category == Category::Elements && !OWN_PAGES.iter().any(|(s, _, _)| *s == e.slug));
         for entry in later {
             let html = render_at(&entry.route().to_string());
             assert!(html.contains("See it on the Elements page") && !html.contains("component-page-demo-fill"), "{}: {html}", entry.slug);
