@@ -358,7 +358,7 @@ mod tests {
 
     #[test]
     fn code_examples_are_keyboard_scrollable_regions_on_every_demo_page() {
-        for (path, at_least) in [("/foundations", 3), ("/motion", 5), ("/hover", 11), ("/widgets/accordion-group", 1), ("/widgets/accordion", 1), ("/widgets/tabs", 1), ("/widgets/tab-panel", 1), ("/widgets/modal", 1), ("/widgets/carousel", 1), ("/elements", 13)] {
+        for (path, at_least) in [("/foundations", 3), ("/motion", 5), ("/motion/count-up", 1), ("/motion/reveal", 1), ("/motion/pointer-vars", 3), ("/hover", 11), ("/widgets/accordion-group", 1), ("/widgets/accordion", 1), ("/widgets/tabs", 1), ("/widgets/tab-panel", 1), ("/widgets/modal", 1), ("/widgets/carousel", 1), ("/elements", 13)] {
             let html = render_at(path);
             let found = count(&html, r#"<pre class="code" tabindex="0" aria-label="Code example">"#);
             assert!(found >= at_least, "{path} has {found} code examples, expected at least {at_least}");
