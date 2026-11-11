@@ -1,0 +1,196 @@
+"""Browser tests for the gallery's navigation: deep links, old URLs, the sidebar, previous and next, the Ctrl+K
+palette and the header nav. Every test runs in Chromium and Firefox. Run from the repo root:
+
+    python3 -m venv .venv && .venv/bin/pip install playwright
+    .venv/bin/python -m playwright install chromium firefox     # once
+    .venv/bin/python tests/browser/test_navigation.py
+
+The build, the server with its fallback to index.html, the browsers and the settings (GALLERY_URL,
+ATELIER_UI_TARGET_DIR, ATELIER_CHROME, ATELIER_FIREFOX) are shared with test_widgets.py; see its docstring.
+Why in a browser: redirects that rewrite the address bar, client-side navigation, focus, the keyboard shortcut and
+the phone layout only exist there; the Rust tests render one URL on the host.
+"""
+import unittest
+from urllib.parse import urlparse
+
+import test_widgets as harness
+from test_widgets import per_browser, setUpModule, tearDownModule  # noqa: F401  (unittest calls the module hooks)
+
+try:
+    from playwright.sync_api import expect
+except ImportError:  # pragma: no cover
+    expect = None
+
+PALETTE = ".palette-host dialog"
+
+class NavCase(unittest.TestCase):
+    def open(self, browser, path, width=1280, height=900):
+        ctx = browser.new_context(viewport={"width": width, "height": height}, reduced_motion="reduce")
+        self.addCleanup(ctx.close); pg = ctx.new_page(); pg.errs = []
+        pg.on("pageerror", lambda e: pg.errs.append(str(e)))
+        pg.goto(harness.URL + path); pg.wait_for_selector("main h1")
+        return pg
+
+    def at(self, pg, path):
+        """Waits for the address bar to show `path`."""
+        expect(pg).to_have_url(harness.URL + path)
+
+    def h1(self, pg, text):
+        expect(pg.locator("main h1")).to_have_text(text)
+        self.assertEqual(pg.locator("h1").count(), 1)
+
+    def order(self, pg):
+        """The sidebar's entries in DOM order, which is registry order: [(href, name)]."""
+        return pg.evaluate("[...document.querySelectorAll('.sidebar-link')].map(a => [a.getAttribute('href'), a.textContent.trim()])")
+
+    def entries(self, br):
+        return self.order(self.open(br, "/elements/kbd"))
+
+class DeepLink(NavCase):
+    @per_browser
+    def test_a_deep_link_loads_its_page(self, name, br):
+        pg = self.open(br, "/elements/kbd"); self.h1(pg, "Kbd")
+        self.assertEqual(urlparse(pg.url).path, "/elements/kbd")
+        expect(pg.locator(".component-page-demo")).to_be_visible()
+        self.assertEqual(pg.errs, [])
+
+class OldUrls(NavCase):
+    @per_browser
+    def test_old_category_urls_land_on_the_first_entry_and_show_its_url(self, name, br):
+        order, first = self.entries(br), {}
+        for href, entry in order:
+            first.setdefault(href.split("/")[1], (href, entry))
+        self.assertEqual(first["elements"][0], "/elements/button")
+        cases = [(f"/{c}", first[c]) for c in ("foundations", "motion", "hover", "widgets", "elements")]
+        for old, (href, entry) in cases + [("/components", tuple(order[0]))]:
+            pg = self.open(br, old); self.at(pg, href); self.h1(pg, entry)
+            self.assertEqual(pg.errs, [], old)
+
+class Sidebar(NavCase):
+    @per_browser
+    def test_the_sidebar_is_on_component_pages_only(self, name, br):
+        pg = self.open(br, "/elements/kbd")
+        expect(pg.locator("nav.sidebar")).to_be_visible(); expect(pg.locator("#sidebar-panel")).to_be_visible()
+        expect(pg.locator("#sidebar-toggle")).to_be_hidden()
+        self.assertEqual(self.open(br, "/").locator("nav.sidebar").count(), 0)
+
+    @per_browser
+    def test_a_sidebar_link_navigates_and_becomes_current(self, name, br):
+        pg = self.open(br, "/elements/kbd")
+        link = pg.locator(".sidebar-link[href='/widgets/tabs']"); link.click()
+        self.at(pg, "/widgets/tabs"); self.h1(pg, "Tabs")
+        expect(link).to_have_attribute("aria-current", "page")
+        expect(pg.locator(".sidebar [aria-current=page]")).to_have_count(1)
+        expect(pg.locator(".sidebar-link[href='/elements/kbd']")).not_to_have_attribute("aria-current", "page")
+
+    @per_browser
+    def test_on_a_phone_the_list_hides_behind_the_components_button(self, name, br):
+        pg = self.open(br, "/elements/kbd", width=390, height=800)
+        toggle, panel = pg.locator("#sidebar-toggle"), pg.locator("#sidebar-panel")
+        badge = pg.locator(".sidebar-link[href='/elements/badge']")
+        def state(expanded):
+            expect(toggle).to_have_attribute("aria-expanded", "true" if expanded else "false")
+            expect(panel).to_be_visible() if expanded else expect(panel).to_be_hidden()
+        expect(toggle).to_be_visible(); expect(toggle).to_have_text("Components"); state(False)
+        toggle.click(); state(True)
+        toggle.click(); state(False)
+        # Escape from inside the list closes it and gives focus back to the button.
+        toggle.click(); badge.focus(); pg.keyboard.press("Escape"); state(False); expect(toggle).to_be_focused()
+        # Choosing a link closes it and goes there.
+        toggle.click(); badge.click()
+        self.at(pg, "/elements/badge"); self.h1(pg, "Badge"); state(False)
+        self.assertEqual(pg.errs, [])
+
+class PreviousNext(NavCase):
+    @per_browser
+    def test_a_middle_page_links_its_true_neighbours_and_next_moves_on(self, name, br):
+        pg = self.open(br, "/elements/kbd")
+        order = self.order(pg); i = [h for h, _ in order].index("/elements/kbd")
+        prev, nxt = pg.locator("a.page-turn-link[rel=prev]"), pg.locator("a.page-turn-link[rel=next]")
+        expect(prev).to_have_attribute("href", order[i - 1][0]); expect(nxt).to_have_attribute("href", order[i + 1][0])
+        nxt.click(); self.at(pg, order[i + 1][0]); self.h1(pg, order[i + 1][1])
+        prev.click(); self.at(pg, "/elements/kbd"); self.h1(pg, "Kbd")
+        self.assertEqual(pg.errs, [])
+
+    @per_browser
+    def test_the_first_page_has_no_previous_and_the_last_has_no_next(self, name, br):
+        order = self.entries(br); first, last = self.open(br, order[0][0]), self.open(br, order[-1][0])
+        expect(first.locator("a.page-turn-link[rel=next]")).to_have_attribute("href", order[1][0])
+        self.assertEqual(first.locator("a.page-turn-link[rel=prev]").count(), 0)
+        expect(last.locator("a.page-turn-link[rel=prev]")).to_have_attribute("href", order[-2][0])
+        self.assertEqual(last.locator("a.page-turn-link[rel=next]").count(), 0)
+
+class CommandPalette(NavCase):
+    def ready(self, pg):
+        """Waits for the shortcut listener, which the palette installs after the first render."""
+        pg.wait_for_function("window.__atelierPalette !== undefined")
+        # Records whether the last K keydown reached the window already cancelled by the page.
+        pg.evaluate("addEventListener('keydown', e => { if (e.key.toLowerCase() === 'k') window.__kPrevented = e.defaultPrevented })")
+        return pg
+
+    def is_open(self, pg):
+        expect(pg.locator(PALETTE)).to_be_visible(); expect(pg.locator(".palette-input")).to_be_focused()
+
+    def is_closed(self, pg):
+        expect(pg.locator(".palette-host")).to_have_attribute("data-palette", "closed"); expect(pg.locator(PALETTE)).to_be_hidden()
+
+    @per_browser
+    def test_ctrl_k_and_meta_k_open_it_with_focus_in_the_search_box_and_the_browser_default_prevented(self, name, br):
+        for keys in ("Control+K", "Meta+K"):
+            pg = self.ready(self.open(br, "/elements/kbd"))
+            pg.keyboard.press(keys); self.is_open(pg)
+            self.assertTrue(pg.evaluate("window.__kPrevented"), f"{keys}: the browser's own handling is prevented")
+            self.assertEqual(pg.errs, [])
+
+    @per_browser
+    def test_ctrl_shift_k_does_not_open_it(self, name, br):
+        pg = self.ready(self.open(br, "/elements/kbd"))
+        pg.keyboard.press("Control+Shift+K"); self.assertFalse(pg.evaluate("window.__kPrevented"), "the page leaves Ctrl+Shift+K alone")
+        # Unavoidable wait for a negative: give an (unwanted) open a moment to render before checking.
+        pg.wait_for_timeout(300); self.assertEqual(pg.locator(PALETTE).count(), 0, "the dialog never mounted")
+
+    @per_browser
+    def test_typing_filters_and_arrow_down_enter_goes_to_that_entry(self, name, br):
+        pg = self.ready(self.open(br, "/elements/button"))
+        options = pg.locator("#palette-list [role=option]")
+        pg.keyboard.press("Control+K"); self.is_open(pg)
+        pg.keyboard.type("kbd"); expect(options).to_have_count(1); expect(options.first).to_contain_text("Kbd")
+        pg.locator(".palette-input").fill(""); pg.keyboard.type("toggle"); expect(options).to_have_count(2)
+        pg.keyboard.press("ArrowDown"); expect(pg.locator("#palette-toggle-group")).to_have_attribute("aria-selected", "true")
+        pg.keyboard.press("Enter"); self.at(pg, "/elements/toggle-group"); self.h1(pg, "ToggleGroup"); self.is_closed(pg)
+        self.assertEqual(pg.errs, [])
+
+    @per_browser
+    def test_escape_closes_it_and_returns_focus_to_what_was_focused(self, name, br):
+        pg = self.ready(self.open(br, "/elements/kbd"))
+        link = pg.locator(".sidebar-link[href='/elements/badge']"); link.focus(); pg.keyboard.press("Control+K")
+        self.is_open(pg); pg.keyboard.press("Escape"); self.is_closed(pg)
+        expect(link).to_be_focused(); self.at(pg, "/elements/kbd")
+
+    @per_browser
+    def test_the_search_button_opens_it_and_escape_returns_focus_to_the_button(self, name, br):
+        pg = self.ready(self.open(br, "/elements/kbd"))
+        button = pg.locator("#search-open"); button.click(); self.is_open(pg)
+        expect(button).to_have_attribute("aria-expanded", "true"); pg.keyboard.press("Escape"); self.is_closed(pg)
+        expect(button).to_be_focused(); expect(button).to_have_attribute("aria-expanded", "false")
+
+class HeaderNav(NavCase):
+    @per_browser
+    def test_the_header_shows_home_and_components_and_marks_the_current_one(self, name, br):
+        for path, current in (("/elements/kbd", 1), ("/", 0)):
+            links = self.open(br, path).locator("header.nav").first.locator(".nav-list a")
+            expect(links).to_have_text(["Home", "Components"])
+            expect(links.nth(current)).to_have_attribute("aria-current", "page")
+            self.assertIsNone(links.nth(1 - current).get_attribute("aria-current"), path)
+
+class Home(NavCase):
+    @per_browser
+    def test_home_is_the_overview_and_its_link_opens_the_components(self, name, br):
+        first, pg = self.entries(br)[0], self.open(br, "/")
+        expect(pg.locator(".section--surface .card")).to_have_count(5)
+        pg.locator("main a", has_text="Browse components").click()
+        self.at(pg, first[0]); self.h1(pg, first[1]); expect(pg.locator("nav.sidebar")).to_be_visible()
+        self.assertEqual(pg.errs, [])
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

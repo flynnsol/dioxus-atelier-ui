@@ -23,7 +23,7 @@ It is designed to be used with Claude Code: the components follow the Atelier sk
 
 - `crates/atelier-ui`: the library
 - `gallery`: a web app showing every component with its code (`cd gallery && dx serve`)
-- `tests/browser`: browser tests for the widgets
+- `tests/browser`: browser tests for the widgets and the gallery's navigation
 
 ## Getting started
 
@@ -150,6 +150,7 @@ Work is test-first: write the failing test, then the code. Tests render componen
 
 ```sh
 .venv/bin/python tests/browser/test_widgets.py
+.venv/bin/python tests/browser/test_navigation.py
 ```
 
 ## License
