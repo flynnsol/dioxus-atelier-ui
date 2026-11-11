@@ -8,6 +8,7 @@ use atelier_ui::elements::{Skeleton, SkeletonShape};
 use atelier_ui::elements::Switch;
 use atelier_ui::elements::RadioGroup;
 use atelier_ui::elements::Progress;
+use atelier_ui::elements::Slider;
 use dioxus::prelude::*;
 
 const VARIANTS: [(ButtonVariant, &str); 3] = [
@@ -39,6 +40,11 @@ pub fn Elements() -> Element {
     let mut toppings = use_signal(|| [true, false]);
     let mut size = use_signal(|| "m".to_string());
     let mut alert_shown = use_signal(|| true);
+    let mut volume = use_signal(|| 40.0);
+    let mut pinned = use_signal(|| true);
+    let mut align = use_signal(|| vec!["left".to_string()]);
+    let mut styles = use_signal(|| vec!["b".to_string()]);
+    let mut country = use_signal(String::new);
     rsx! {
         section { class: "section container",
             span { class: "pill", "Elements" }
@@ -169,6 +175,15 @@ pub fn Elements() -> Element {
             Code { snippet: snippets::PROGRESS }
         }
         section { class: "container section-tight",
+            h2 { class: "section-title", "Slider" }
+            p { class: "muted", "A native range input named by its label. Arrow keys step, Home and End jump to the ends." }
+            div { style: "display: grid; gap: var(--space-4); max-width: 24rem;",
+                Slider { value: volume(), label: "Volume", step: 5.0, onchange: move |v| volume.set(v) }
+                Slider { value: 70.0, label: "Locked", disabled: true }
+            }
+            Code { snippet: snippets::SLIDER }
+        }
+        section { class: "container section-tight",
             h2 { class: "section-title", "Form fields" }
             p { class: "muted", "A field wires its label, hint and error to the input, and announces errors." }
             form {
@@ -244,6 +259,22 @@ pub fn Elements() -> Element {
             Code { snippet: snippets::TEXTAREA }
             h3 { class: "element-subtitle", "Select" }
             Code { snippet: snippets::SELECT }
+        }
+        section { class: "container section-tight",
+            h2 { class: "section-title", "Native select" }
+            p { class: "muted", "The browser's own drop-down, drawn from the tokens: the phone's picker, typing to jump and form submission all come free." }
+            div { class: "field", style: "max-width: 24rem;",
+                label { class: "field-label", r#for: "country", "Country" }
+                NativeSelect {
+                    id: "country",
+                    name: "country",
+                    placeholder: "Choose a country",
+                    options: vec![SelectOption::new("fr", "France"), SelectOption::new("jp", "Japan"), SelectOption::new("mx", "Mexico")],
+                    value: country(),
+                    oninput: move |v: String| country.set(v),
+                }
+            }
+            Code { snippet: snippets::NATIVE_SELECT }
         }
         section { class: "container section-tight",
             h2 { class: "section-title", "Hero" }
@@ -393,6 +424,43 @@ pub fn Elements() -> Element {
             }
             Code { snippet: snippets::AVATAR }
         }
+        section { class: "container section-tight",
+            h2 { class: "section-title", "Toggle" }
+            p { class: "muted", "A button that stays pressed. A group presses one, or any number with multiple; Tab reaches one toggle and the arrow keys move between them." }
+            div { class: "element-row",
+                Toggle { pressed: pinned(), label: "Pin", onchange: move |on| pinned.set(on), "📌" }
+                ToggleGroup {
+                    label: "Alignment",
+                    options: vec![SelectOption::new("left", "Left"), SelectOption::new("center", "Center"), SelectOption::new("right", "Right")],
+                    value: align(),
+                    onchange: move |v| align.set(v),
+                }
+                ToggleGroup {
+                    label: "Text style",
+                    multiple: true,
+                    options: vec![SelectOption::new("b", "Bold"), SelectOption::new("i", "Italic"), SelectOption::new("u", "Underline")],
+                    value: styles(),
+                    onchange: move |v| styles.set(v),
+                }
+            }
+            Code { snippet: snippets::TOGGLE }
+        }
+        section { class: "container section-tight",
+            h2 { class: "section-title", "Button group" }
+            p { class: "muted", "A named set of related buttons in a row or a column. Attached buttons share their borders; each stays a 44px target and its own tab stop." }
+            div { class: "element-row",
+                ButtonGroup { label: "Text alignment", attached: true,
+                    Button { "Left" }
+                    Button { "Centre" }
+                    Button { "Right" }
+                }
+                ButtonGroup { label: "Zoom", orientation: ButtonGroupOrientation::Vertical,
+                    Button { size: ButtonSize::Small, "Zoom in" }
+                    Button { size: ButtonSize::Small, "Zoom out" }
+                }
+            }
+            Code { snippet: snippets::BUTTON_GROUP }
+        }
     }
 }
 
@@ -409,6 +477,16 @@ mod tests {
             assert!(snippets::EMPTY_STATE.contains(text), "the example leaves out {text:?}");
         }
         assert!(html.contains("When someone writes to you, it shows up here.") && html.contains("Write one"), "{html}");
+    }
+
+    #[test]
+    fn the_elements_page_demonstrates_button_groups_that_match_their_example() {
+        let html = render_at("/elements");
+        assert!(html.contains(r#"class="button-group button-group--horizontal button-group--attached" role="group" aria-label="Text alignment""#), "{html}");
+        assert!(html.contains(r#"class="button-group button-group--vertical" role="group" aria-label="Zoom""#), "{html}");
+        for text in ["label: \"Text alignment\"", "attached: true", "ButtonGroupOrientation::Vertical"] {
+            assert!(snippets::BUTTON_GROUP.contains(text), "the example leaves out {text:?}");
+        }
     }
 
     #[test]
@@ -439,5 +517,36 @@ mod tests {
         assert!(html.contains(r#"<span class="avatar-initials" aria-hidden="true">AT</span>"#), "{html}");
         assert!(html.contains(r#"role="group" aria-label="Reviewers""#), "{html}");
         assert!(html.contains(r#"aria-label="1 more""#), "{html}");
+    }
+
+    #[test]
+    fn the_elements_page_demonstrates_a_slider_that_matches_its_example() {
+        let html = render_at("/elements");
+        assert!(html.contains(r#"<span class="slider-label">Volume</span>"#), "{html}");
+        assert!(html.contains(r#"type="range""#) && html.contains(r#"step="5""#), "{html}");
+        for text in ["Slider {", "label: \"Volume\"", "step: 5.0", "onchange"] {
+            assert!(snippets::SLIDER.contains(text), "the example leaves out {text:?}");
+        }
+    }
+
+    #[test]
+    fn the_elements_page_demonstrates_a_toggle_and_both_kinds_of_group() {
+        let html = render_at("/elements");
+        assert!(html.contains(r#"class="toggle" type="button" aria-pressed="true" aria-label="Pin""#), "{html}");
+        assert!(html.contains(r#"role="group" aria-label="Alignment""#), "{html}");
+        assert!(html.contains(r#"role="group" aria-label="Text style""#), "{html}");
+        for text in ["Toggle {", "ToggleGroup {", "multiple: true"] {
+            assert!(snippets::TOGGLE.contains(text), "the example leaves out {text:?}");
+        }
+    }
+
+    #[test]
+    fn the_elements_page_demonstrates_a_labelled_native_select_that_matches_its_example() {
+        let html = render_at("/elements");
+        assert!(html.contains(r#"for="country""#) && html.contains(r#"<select class="input native-select-control" id="country""#), "{html}");
+        assert!(html.contains(r#"<option value="" disabled="true" selected="true">Choose a country</option>"#), "{html}");
+        for text in ["NativeSelect {", "placeholder: \"Choose a country\"", "oninput"] {
+            assert!(snippets::NATIVE_SELECT.contains(text), "the example leaves out {text:?}");
+        }
     }
 }

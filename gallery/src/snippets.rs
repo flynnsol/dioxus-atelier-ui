@@ -70,6 +70,14 @@ pub const PROGRESS: &str = r#"Progress { value: 40.0, label: "Uploading" }   // 
 Progress { value: 3.0, max: 4.0, label: "Step 3 of 4" }
 Progress { label: "Loading" }   // no value: indeterminate, still for reduced motion"#;
 
+pub const SLIDER: &str = r#"let mut volume = use_signal(|| 40.0);
+Slider {
+    value: volume(),
+    label: "Volume",
+    step: 5.0,                          // min 0 and max 100 by default
+    onchange: move |v| volume.set(v),   // arrows step, Home/End jump to the ends
+}"#;
+
 
 pub const EMPTY_STATE: &str = r#"EmptyState {
     icon: rsx! { "📭" },                 // decorative: hidden from screen readers
@@ -104,6 +112,35 @@ AvatarGroup {
     people: vec![AvatarPerson::new("Ada Lovelace"), AvatarPerson::new("Alan Turing"), AvatarPerson::new("Grace Hopper")],
     max: 2,   // the rest become "+1", read as "1 more"
     label: "Reviewers",
+}"#;
+
+pub const TOGGLE: &str = r#"let mut pinned = use_signal(|| false);
+Toggle { pressed: pinned(), label: "Pin", onchange: move |on| pinned.set(on), "📌" }   // label names an icon-only toggle
+
+let mut align = use_signal(|| vec!["left".to_string()]);
+ToggleGroup {   // presses one, or none
+    label: "Alignment",
+    options: vec![SelectOption::new("left", "Left"), SelectOption::new("center", "Center"), SelectOption::new("right", "Right")],
+    value: align(),
+    onchange: move |v| align.set(v),
+}
+let mut styles = use_signal(|| vec!["b".to_string()]);
+ToggleGroup {   // presses any number
+    label: "Text style",
+    multiple: true,
+    options: vec![SelectOption::new("b", "Bold"), SelectOption::new("i", "Italic"), SelectOption::new("u", "Underline")],
+    value: styles(),
+    onchange: move |v| styles.set(v),
+}"#;
+
+pub const BUTTON_GROUP: &str = r#"ButtonGroup { label: "Text alignment", attached: true,   // role="group", named by the label
+    Button { "Left" }
+    Button { "Centre" }
+    Button { "Right" }
+}
+ButtonGroup { label: "Zoom", orientation: ButtonGroupOrientation::Vertical,
+    Button { size: ButtonSize::Small, "Zoom in" }
+    Button { size: ButtonSize::Small, "Zoom out" }
 }"#;
 
 pub const CARD: &str = r#"Card { h3 { "Plain" } p { "A surface with a border." } }
@@ -146,6 +183,17 @@ pub const SELECT: &str = r#"Field {
     oninput: move |v: String| topic.set(v),
 }
 // Or on its own, for a toolbar: Select { aria_label: "Palette", options, value, oninput }"#;
+
+pub const NATIVE_SELECT: &str = r#"let mut country = use_signal(String::new);
+label { r#for: "country", "Country" }
+NativeSelect {
+    id: "country",
+    name: "country",
+    placeholder: "Choose a country",   // a disabled first option, chosen while the value is empty
+    options: vec![SelectOption::new("fr", "France"), SelectOption::new("jp", "Japan")],
+    value: country(),
+    oninput: move |v: String| country.set(v),
+}"#;
 
 pub const HERO: &str = r#"Hero {
     variant: HeroVariant::Split,         // the default, HeroVariant::Centered, ignores `media`
@@ -347,5 +395,11 @@ pub fn all() -> Vec<&'static str> {
 
     all.push(BREADCRUMB);
     all.push(AVATAR);
+    all.push(SLIDER);
+    all.push(TOGGLE);
+
+    all.push(NATIVE_SELECT);
+
+    all.push(BUTTON_GROUP);
     all
 }

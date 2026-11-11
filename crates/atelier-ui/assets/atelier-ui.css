@@ -1009,3 +1009,123 @@ html:has(dialog.modal[open]) { overflow: hidden; scrollbar-gutter: stable; }
   margin-inline-start: calc(var(--avatar-size) * -0.3);
 }
 .avatar-overflow { color: var(--color-text-muted); font-family: var(--font-body); }
+
+/* Slider: a native <input type="range"> inside its <label>. The input is the 44px target; the track
+   fills with the accent up to --slider-fill (set from the value) and the rest is the alt surface.
+   Tokens only, so it follows the light and dark themes. The thumb grows a little while pressed. */
+.slider { display: grid; gap: var(--space-2); color: var(--color-text); }
+.slider-header { display: flex; justify-content: space-between; gap: var(--space-3); }
+.slider-value { color: var(--color-text-muted); font-variant-numeric: tabular-nums; }
+.slider-input {
+  width: 100%;
+  min-height: 44px;
+  margin: 0;
+  background: none;
+  cursor: pointer;
+  appearance: none;
+}
+.slider-input:focus-visible { outline: 2px solid var(--color-accent-text); outline-offset: 2px; border-radius: var(--radius-pill); }
+.slider-input:disabled { opacity: 0.6; cursor: not-allowed; }
+.slider-input::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(to right, var(--color-accent) var(--slider-fill, 0%), var(--color-surface-alt) var(--slider-fill, 0%));
+}
+.slider-input::-moz-range-track { height: 6px; border-radius: var(--radius-pill); background: var(--color-surface-alt); }
+.slider-input::-moz-range-progress { height: 6px; border-radius: var(--radius-pill); background: var(--color-accent); }
+.slider-input::-webkit-slider-thumb {
+  width: 20px;
+  height: 20px;
+  margin-top: -7px;
+  border: 2px solid var(--color-bg);
+  border-radius: var(--radius-pill);
+  background: var(--color-accent);
+  appearance: none;
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+.slider-input::-moz-range-thumb {
+  width: 20px;
+  height: 20px;
+  border: 2px solid var(--color-bg);
+  border-radius: var(--radius-pill);
+  background: var(--color-accent);
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+.slider-input:active::-webkit-slider-thumb { transform: scale(1.15); }
+.slider-input:active::-moz-range-thumb { transform: scale(1.15); }
+@media (prefers-reduced-motion: reduce) {
+  /* Separate rules: a browser drops a whole selector list holding another engine's pseudo-element. */
+  .slider-input::-webkit-slider-thumb { transition: none; }
+  .slider-input::-moz-range-thumb { transition: none; }
+}
+
+/* Toggle and ToggleGroup: native <button aria-pressed>s, each at least 44px square. Pressed fills with the
+   accent; colours come from tokens, so they follow the light and dark themes. */
+.toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--space-2);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
+}
+.toggle[aria-pressed="true"] { background: var(--color-accent); border-color: var(--color-accent); color: var(--color-accent-contrast); }
+.toggle:disabled { opacity: 0.6; cursor: not-allowed; }
+.toggle-group { display: inline-flex; flex-wrap: wrap; gap: var(--space-1); }
+@media (hover: hover) and (pointer: fine) {
+  .toggle:hover:not(:disabled):not([aria-pressed="true"]) { border-color: var(--color-accent-text); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .toggle { transition: none; }
+}
+
+/* ---------- NativeSelect ---------- */
+/* The browser's own <select> on the .input look: the arrow is replaced by the shared chevron, and
+   the tokens (with color-scheme) carry light and dark into the picker. */
+.native-select { position: relative; display: block; }
+.native-select-control {
+  appearance: none;
+  min-height: 44px;
+  padding-inline-end: calc(var(--space-4) * 2 + 8px);
+  cursor: pointer;
+  text-overflow: ellipsis;
+}
+.native-select-control:disabled { cursor: not-allowed; }
+.native-select-control option { background: var(--color-surface); color: var(--color-text); }
+.native-select .select-chevron {
+  position: absolute;
+  inset-inline-end: var(--space-4);
+  top: 50%;
+  margin-top: -4px;
+}
+.native-select-control:disabled + .select-chevron { opacity: 0.6; }
+@media (prefers-reduced-motion: reduce) {
+  .native-select-control { transition: none; }
+}
+
+/* ButtonGroup: related buttons in a row or a column. Attached buttons share one border: the inner corners
+   go square, each border overlaps the last by 1px, and a focused or hovered button sits on top so its
+   ring shows whole. Each .btn keeps its 44px touch target. Tokens only, so it follows the light and dark
+   themes; nothing here moves, so there is nothing to still for reduced motion. */
+.button-group { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.button-group--vertical { flex-direction: column; align-items: stretch; }
+.button-group--attached { flex-wrap: nowrap; gap: 0; }
+.button-group--attached > .btn { position: relative; border-radius: 0; justify-content: center; }
+.button-group--attached > .btn:focus-visible { z-index: 1; }
+.button-group--horizontal.button-group--attached > .btn + .btn { margin-inline-start: -1px; }
+.button-group--vertical.button-group--attached > .btn + .btn { margin-block-start: -1px; }
+.button-group--horizontal.button-group--attached > .btn:first-child { border-start-start-radius: var(--radius-pill); border-end-start-radius: var(--radius-pill); }
+.button-group--horizontal.button-group--attached > .btn:last-child { border-start-end-radius: var(--radius-pill); border-end-end-radius: var(--radius-pill); }
+.button-group--vertical.button-group--attached > .btn:first-child { border-start-start-radius: var(--radius-card); border-start-end-radius: var(--radius-card); }
+.button-group--vertical.button-group--attached > .btn:last-child { border-end-start-radius: var(--radius-card); border-end-end-radius: var(--radius-card); }
+@media (hover: hover) and (pointer: fine) {
+  .button-group--attached > .btn:hover { z-index: 1; }
+}

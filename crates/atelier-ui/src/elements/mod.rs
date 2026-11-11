@@ -24,6 +24,10 @@ mod empty_state;
 mod alert;
 mod breadcrumb;
 mod avatar;
+mod slider;
+mod toggle;
+mod native_select;
+mod button_group;
 
 pub use badge::{Badge, BadgeTone};
 pub use button::{Button, ButtonSize, ButtonVariant};
@@ -49,6 +53,10 @@ pub use empty_state::EmptyState;
 pub use alert::{Alert, AlertTone};
 pub use breadcrumb::{Breadcrumb, BreadcrumbItem};
 pub use avatar::{Avatar, AvatarGroup, AvatarPerson, AvatarSize};
+pub use slider::Slider;
+pub use toggle::{Toggle, ToggleGroup};
+pub use native_select::NativeSelect;
+pub use button_group::{ButtonGroup, ButtonGroupOrientation};
 
 #[cfg(test)]
 pub(crate) fn render(app: fn() -> dioxus::prelude::Element) -> String {
