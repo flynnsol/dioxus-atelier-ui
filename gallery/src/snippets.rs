@@ -45,6 +45,19 @@ pub const SEPARATOR: &str = r#"Separator {}
 Separator { label: "or" }   // the label is also its accessible name
 Separator { orientation: SeparatorOrientation::Vertical, decorative: true }   // visual only"#;
 
+pub const SKELETON: &str = r#"div { aria_busy: "true",          // the region announces the wait
+    Skeleton { shape: SkeletonShape::Circle }
+    Skeleton { width: "60%" }        // a line of text
+    Skeleton { shape: SkeletonShape::Block, height: "6rem" }
+}"#;
+
+pub const SWITCH: &str = r#"let mut updates = use_signal(|| false);
+Switch { checked: updates(), label: "Email me updates", onchange: move |on| updates.set(on) }"#;
+
+pub const CHECKBOX: &str = r#"let mut updates = use_signal(|| false);
+Checkbox { label: "Email me updates", checked: updates(), onchange: move |on| updates.set(on) }
+Checkbox { label: "Select all", indeterminate: true }   // aria-checked="mixed""#;
+
 pub const CARD: &str = r#"Card { h3 { "Plain" } p { "A surface with a border." } }
 Card { highlight: true, h3 { "Highlighted" } }   // one per page
 Card { class: "glow", h3 { "With a hover effect" } }"#;
@@ -269,5 +282,11 @@ pub fn all() -> Vec<&'static str> {
     all.push(ASPECT_RATIO);
 
     all.push(SEPARATOR);
+
+    all.push(SKELETON);
+
+    all.push(SWITCH);
+
+    all.push(CHECKBOX);
     all
 }

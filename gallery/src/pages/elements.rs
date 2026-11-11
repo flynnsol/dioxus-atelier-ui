@@ -1,8 +1,11 @@
 use crate::code::Code;
 use crate::snippets;
 use atelier_ui::elements::AspectRatio;
+use atelier_ui::elements::Checkbox;
 use atelier_ui::prelude::*;
 use atelier_ui::elements::{Separator, SeparatorOrientation};
+use atelier_ui::elements::{Skeleton, SkeletonShape};
+use atelier_ui::elements::Switch;
 use dioxus::prelude::*;
 
 const VARIANTS: [(ButtonVariant, &str); 3] = [
@@ -24,12 +27,14 @@ fn looks_like_an_email(s: &str) -> bool {
 #[component]
 pub fn Elements() -> Element {
     let mut clicks = use_signal(|| 0u32);
+    let mut updates = use_signal(|| false);
     let mut email = use_signal(String::new);
     let mut nickname = use_signal(String::new);
     let mut message = use_signal(String::new);
     let mut topic = use_signal(String::new);
     let mut error = use_signal(String::new);
     let mut done = use_signal(|| None::<String>);
+    let mut toppings = use_signal(|| [true, false]);
     rsx! {
         section { class: "section container",
             span { class: "pill", "Elements" }
@@ -101,6 +106,42 @@ pub fn Elements() -> Element {
                 "Blog"
             }
             Code { snippet: snippets::SEPARATOR }
+        }
+        section { class: "container section-tight",
+            h2 { class: "section-title", "Skeleton" }
+            p { class: "muted", "Holds a layout while content loads. Hidden from screen readers; it holds still for reduced motion." }
+            div { aria_busy: "true", style: "display: grid; gap: var(--space-2); max-width: 24rem;",
+                Skeleton { shape: SkeletonShape::Circle }
+                Skeleton { width: "60%" }
+                Skeleton {}
+                Skeleton { shape: SkeletonShape::Block, height: "6rem" }
+            }
+            Code { snippet: snippets::SKELETON }
+        }
+        section { class: "container section-tight",
+            h2 { class: "section-title", "Switch" }
+            p { class: "muted", "An on/off setting. Space and Enter toggle it, and the thumb holds still for reduced motion." }
+            div { class: "element-row",
+                Switch { checked: updates(), label: "Email me updates", onchange: move |on| updates.set(on) }
+                Switch { checked: true, label: "Locked on", disabled: true }
+            }
+            Code { snippet: snippets::SWITCH }
+        }
+        section { class: "container section-tight",
+            h2 { class: "section-title", "Checkbox" }
+            p { class: "muted", "Space toggles it. A parent shows a dash, read as mixed, when only some are ticked." }
+            div { class: "element-row",
+                Checkbox {
+                    label: "Both toppings",
+                    checked: toppings().iter().all(|t| *t),
+                    indeterminate: toppings()[0] != toppings()[1],
+                    onchange: move |on| toppings.set([on, on]),
+                }
+                for (i, name) in ["Basil", "Olives"].into_iter().enumerate() {
+                    Checkbox { key: "{name}", label: name, checked: toppings()[i], onchange: move |on| toppings.write()[i] = on }
+                }
+            }
+            Code { snippet: snippets::CHECKBOX }
         }
         section { class: "container section-tight",
             h2 { class: "section-title", "Form fields" }

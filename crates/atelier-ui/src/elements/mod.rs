@@ -3,6 +3,7 @@
 mod badge;
 mod button;
 mod card;
+mod checkbox;
 mod field;
 mod footer;
 mod hero;
@@ -15,10 +16,13 @@ mod textarea;
 mod kbd;
 mod aspect_ratio;
 mod separator;
+mod skeleton;
+mod switch;
 
 pub use badge::{Badge, BadgeTone};
 pub use button::{Button, ButtonSize, ButtonVariant};
 pub use card::Card;
+pub use checkbox::Checkbox;
 pub use field::{Field, FieldControl};
 pub use footer::Footer;
 pub use hero::{Hero, HeroVariant};
@@ -31,6 +35,8 @@ pub use textarea::Textarea;
 pub use kbd::Kbd;
 pub use aspect_ratio::AspectRatio;
 pub use separator::{Separator, SeparatorOrientation};
+pub use skeleton::{Skeleton, SkeletonShape};
+pub use switch::Switch;
 
 #[cfg(test)]
 pub(crate) fn render(app: fn() -> dioxus::prelude::Element) -> String {

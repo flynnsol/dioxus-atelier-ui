@@ -1,0 +1,181 @@
+//! The one list of every component the gallery shows. Routes read it now; the sidebar, index and search will later.
+
+use crate::routes::Route;
+
+/// A group of components, matching one of the gallery's demo pages.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Category { Foundations, Motion, Hover, Widgets, Elements }
+
+impl Category {
+    #[cfg_attr(not(test), expect(dead_code, reason = "read by the sidebar and index tickets"))]
+    pub const ALL: [Category; 5] = [Category::Foundations, Category::Motion, Category::Hover, Category::Widgets, Category::Elements];
+
+    /// Path segment (e.g. `elements` in `/elements/button`), display label, and the page with the live demos.
+    fn parts(self) -> (&'static str, &'static str, Route) {
+        match self {
+            Category::Foundations => ("foundations", "Foundations", Route::Foundations {}),
+            Category::Motion => ("motion", "Motion", Route::Motion {}),
+            Category::Hover => ("hover", "Hover", Route::HoverPage {}),
+            Category::Widgets => ("widgets", "Widgets", Route::Widgets {}),
+            Category::Elements => ("elements", "Elements", Route::Elements {}),
+        }
+    }
+
+    pub fn slug(self) -> &'static str {
+        self.parts().0
+    }
+
+    pub fn label(self) -> &'static str {
+        self.parts().1
+    }
+
+    pub fn page(self) -> Route {
+        self.parts().2
+    }
+}
+
+/// One component in the gallery.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Entry {
+    /// The component's Rust name, as written in `rsx!`.
+    pub name: &'static str,
+    pub category: Category,
+    /// The last path segment of its page, unique across the registry.
+    pub slug: &'static str,
+    pub summary: &'static str,
+}
+
+impl Entry {
+    /// The component's own page, `/<category>/<slug>`.
+    #[cfg_attr(not(test), expect(dead_code, reason = "read by the sidebar and index tickets"))]
+    pub fn route(&self) -> Route {
+        Route::ComponentPage { category: self.category.slug().to_string(), slug: self.slug.to_string() }
+    }
+}
+
+const fn e(name: &'static str, category: Category, slug: &'static str, summary: &'static str) -> Entry {
+    Entry { name, category, slug, summary }
+}
+
+/// Every component the gallery shows, grouped by category in page order.
+pub fn all() -> &'static [Entry] {
+    use Category::*;
+    const ENTRIES: &[Entry] = &[
+        e("ThemeProvider", Foundations, "theme-provider", "Holds the theme and palette and applies them to the page."),
+        e("Styles", Foundations, "styles", "Links the library stylesheets, for apps that do not add them at build time."),
+        e("Fonts", Foundations, "fonts", "Links the library fonts, for apps that do not add them at build time."),
+        e("CountUp", Motion, "count-up", "Counts a number up from zero when it scrolls into view."),
+        e("Reveal", Motion, "reveal", "Fades and lifts its children in as they scroll into view."),
+        e("PointerVars", Motion, "pointer-vars", "Feeds the pointer position to CSS for spotlight, tilt and magnet effects."),
+        e("Arrow", Hover, "arrow", "An arrow that slides forward when its button is hovered."),
+        e("RollText", Hover, "roll-text", "Text that rolls up to a copy of itself on hover."),
+        e("AccordionGroup", Widgets, "accordion-group", "Groups accordions so only one is open at a time."),
+        e("Accordion", Widgets, "accordion", "A heading that shows and hides a panel of content."),
+        e("Tabs", Widgets, "tabs", "A row of tabs that switches between panels, with arrow-key support."),
+        e("TabPanel", Widgets, "tab-panel", "One panel of content inside Tabs."),
+        e("Modal", Widgets, "modal", "A dialog over the page that traps focus until it is closed."),
+        e("Carousel", Widgets, "carousel", "A row of slides with previous and next controls."),
+        e("Button", Elements, "button", "A button or a link styled as one, in several variants and sizes."),
+        e("Badge", Elements, "badge", "A small pill that labels or counts something."),
+        e("Spinner", Elements, "spinner", "Shows that something is loading."),
+        e("Checkbox", Elements, "checkbox", "A tick box with a label and a mixed state."),
+        e("Switch", Elements, "switch", "An on/off switch that toggles with Space or Enter."),
+        e("Skeleton", Elements, "skeleton", "A shimmering placeholder shown while content loads."),
+        e("Separator", Elements, "separator", "A hairline divider with an optional centred label."),
+        e("AspectRatio", Elements, "aspect-ratio", "Keeps its children at a fixed shape as the width changes."),
+        e("Kbd", Elements, "kbd", "A keyboard key or shortcut."),
+        e("Field", Elements, "field", "A labelled form control with a hint and an error message."),
+        e("Input", Elements, "input", "A single-line text input."),
+        e("Textarea", Elements, "textarea", "A multi-line text input."),
+        e("Select", Elements, "select", "A dropdown that picks one option, with keyboard support."),
+        e("Hero", Elements, "hero", "The opening block of a page, centred or split with media."),
+        e("Card", Elements, "card", "A surface that groups related content."),
+        e("Section", Elements, "section", "A full-width page band in a base, surface or accent tone."),
+        e("Nav", Elements, "nav", "The site header with brand, links and actions, collapsing on a phone."),
+        e("Footer", Elements, "footer", "The site footer with brand and links."),
+    ];
+    ENTRIES
+}
+
+/// The entry at `/<category>/<slug>`, if there is one.
+pub fn find(category: &str, slug: &str) -> Option<&'static Entry> {
+    all().iter().find(|e| e.category.slug() == category && e.slug == slug)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testing::render_at;
+    use std::collections::HashSet;
+
+    /// Every `#[component] pub fn Name` in the library source.
+    fn library_components() -> HashSet<String> {
+        fn walk(dir: &std::path::Path, names: &mut HashSet<String>) {
+            for path in std::fs::read_dir(dir).unwrap().flatten().map(|e| e.path()) {
+                if path.is_dir() {
+                    walk(&path, names);
+                } else if path.extension().is_some_and(|e| e == "rs") {
+                    for chunk in std::fs::read_to_string(&path).unwrap().split("#[component]\n").skip(1) {
+                        if let Some(rest) = chunk.strip_prefix("pub fn ") {
+                            names.insert(rest.split(['(', '<']).next().unwrap().to_string());
+                        }
+                    }
+                }
+            }
+        }
+        let mut names = HashSet::new();
+        walk(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../crates/atelier-ui/src"), &mut names);
+        names
+    }
+
+    #[test]
+    fn the_registry_lists_every_component_the_gallery_shows() {
+        let library = library_components();
+        assert!(library.len() >= 24, "the scan found only {library:?}");
+        let listed: HashSet<String> = all().iter().map(|e| e.name.to_string()).collect();
+        assert_eq!(listed, library, "the registry and the library's components differ");
+        let examples = crate::snippets::all().join("\n");
+        for entry in all() {
+            assert!(examples.contains(&format!("{} {{", entry.name)), "{} has no example in the gallery", entry.name);
+        }
+    }
+
+    #[test]
+    fn slugs_are_unique_and_url_safe() {
+        let mut seen = HashSet::new();
+        for entry in all() {
+            assert!(seen.insert(entry.slug), "duplicate slug {}", entry.slug);
+            let url_safe = entry.slug.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-');
+            assert!(!entry.slug.is_empty() && url_safe, "bad slug {:?}", entry.slug);
+        }
+    }
+
+    #[test]
+    fn every_entry_is_filled_in_and_no_category_is_empty() {
+        for entry in all() {
+            assert!(!entry.name.is_empty() && !entry.summary.is_empty(), "{entry:?}");
+            assert!(!entry.category.slug().is_empty() && !entry.category.label().is_empty(), "{entry:?}");
+        }
+        for category in Category::ALL {
+            assert!(all().iter().any(|e| e.category == category), "{category:?} has no components");
+        }
+    }
+
+    #[test]
+    fn every_entry_has_a_page_at_its_category_and_slug() {
+        for entry in all() {
+            let path = format!("/{}/{}", entry.category.slug(), entry.slug);
+            assert_eq!(entry.route().to_string(), path);
+            assert_eq!(path.parse::<Route>().ok(), Some(entry.route()), "{path} does not parse to its route");
+            let html = render_at(&path);
+            assert!(!html.contains("Page not found"), "{path} is not found");
+            assert!(html.contains(&format!(">{}<", entry.name)) && html.contains(entry.summary), "{path}: {html}");
+        }
+    }
+
+    #[test]
+    fn an_unknown_component_is_not_found() {
+        assert!(render_at("/elements/nope").contains("Page not found"));
+        assert!(render_at("/nope/button").contains("Page not found"));
+    }
+}
