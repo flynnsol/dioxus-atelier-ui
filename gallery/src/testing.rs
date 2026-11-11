@@ -358,7 +358,7 @@ mod tests {
 
     #[test]
     fn code_examples_are_keyboard_scrollable_regions_on_every_demo_page() {
-        for (path, at_least) in [("/foundations", 3), ("/motion", 5), ("/hover", 11), ("/widgets/modal", 1), ("/elements", 13)] {
+        for (path, at_least) in [("/foundations", 3), ("/motion", 5), ("/hover", 11), ("/widgets/accordion-group", 1), ("/widgets/accordion", 1), ("/widgets/tabs", 1), ("/widgets/tab-panel", 1), ("/widgets/modal", 1), ("/widgets/carousel", 1), ("/elements", 13)] {
             let html = render_at(path);
             let found = count(&html, r#"<pre class="code" tabindex="0" aria-label="Code example">"#);
             assert!(found >= at_least, "{path} has {found} code examples, expected at least {at_least}");
@@ -424,7 +424,29 @@ mod tests {
             let demo = html.split(r#"class="component-page-demo""#).nth(1).unwrap_or_else(|| panic!("{} has no demo", entry.name));
             let code = demo.split(r#"class="component-page-code""#).nth(1).unwrap_or_else(|| panic!("{} has no code", entry.name));
             assert!(code.contains(&format!("{} {{", entry.name)), "{}: the code does not use it: {code}", entry.name);
+            assert!(code.contains(r#"<pre class="code" tabindex="0" aria-label="Code example">"#), "{}: the code is not a keyboard-scrollable region", entry.name);
+            // The demo fills its slot, and is the right one for this entry (aliased slugs share a demo).
+            let demo = demo.split(r#"class="component-page-code""#).next().unwrap();
+            assert!(demo.contains(r#"class="component-page-demo-fill""#), "{}: the demo does not fill its slot: {demo}", entry.name);
+            let marker = match entry.slug {
+                "accordion-group" => "accordion-group",
+                "accordion" => r#"class="accordion"#,
+                "tabs" | "tab-panel" => r#"role="tablist""#,
+                "modal" => "<dialog",
+                "carousel" => r#"aria-roledescription="carousel""#,
+                other => panic!("no demo marker for the widget {other}"),
+            };
+            assert!(demo.contains(marker), "{}: the demo has no {marker}: {demo}", entry.name);
         }
+    }
+
+    #[test]
+    fn the_demo_fill_is_one_commented_css_rule() {
+        let css = include_str!("../assets/gallery.css");
+        assert_eq!(css.matches(".component-page-demo-fill {").count(), 1);
+        let at = css.find(".component-page-demo-fill {").unwrap();
+        let rule = &css[at..at + css[at..].find('}').unwrap()];
+        assert!(rule.contains("flex: 1 1 100%") && rule.contains("min-width: 0"), "{rule}");
     }
 
     #[test]

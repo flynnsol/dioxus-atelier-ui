@@ -147,3 +147,6 @@ main:focus { outline: none; }
   .sidebar-panel, .sidebar-panel:not(.is-open) { display: block; padding-block: 0; }
   .sidebar-link { min-height: 36px; }
 }
+
+/* A component page's own demo: takes the full width of the demo slot's wrapping row (DAU-132). */
+.component-page-demo-fill { flex: 1 1 100%; min-width: 0; }

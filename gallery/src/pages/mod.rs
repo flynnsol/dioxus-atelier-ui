@@ -4,7 +4,7 @@ mod home;
 mod hover;
 mod motion;
 mod not_found;
-pub mod widgets;
+mod widgets;
 
 pub use elements::Elements;
 pub use foundations::Foundations;
@@ -13,3 +13,21 @@ pub use hover::HoverPage;
 pub use motion::Motion;
 pub use not_found::NotFound;
 pub use widgets::Widgets;
+
+use crate::registry::Category;
+use dioxus::prelude::*;
+
+/// A component's live demo and the code that builds it.
+pub struct Demo {
+    pub view: Element,
+    pub code: &'static str,
+}
+
+/// The demo for a component's own page. Every category is listed, so a new one will not compile until it is handled here.
+pub fn demo(category: Category, slug: &str) -> Option<Demo> {
+    match category {
+        Category::Widgets => widgets::demo(slug),
+        // Still shown on their long pages until they are split: DAU-150 Foundations, DAU-145 Motion, DAU-146 Hover, DAU-147 to DAU-149 Elements.
+        Category::Foundations | Category::Motion | Category::Hover | Category::Elements => None,
+    }
+}
