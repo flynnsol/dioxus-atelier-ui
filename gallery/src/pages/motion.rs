@@ -26,50 +26,13 @@ const CARDS: [(&str, &str); 3] = [
     ),
 ];
 
-/// Motion primitives, live. Each animated section has its own "Replay" button that restarts only that section.
-#[component]
-pub fn Motion() -> Element {
-    let mut count_run = use_signal(|| 0u32);
-    let mut reveal_run = use_signal(|| 0u32);
-    rsx! {
-        section { class: "section container",
-            span { class: "pill", "Motion" }
-            h1 { class: "page-title", "Motion primitives" }
-            p { class: "hero-lede",
-                "CSS does the motion and Rust decides when. Under reduced motion everything shows at once."
-            }
-            div { class: "motion-controls", MotionStatus {} }
-        }
-        section { class: "container section-tight",
-            div { class: "demo-head",
-                h2 { class: "section-title", "Count-up" }
-                button { class: "btn", r#type: "button", aria_label: "Replay the count-up", onclick: move |_| count_run += 1, "Replay" }
-            }
-            CountUpStats { round: count_run() }
-            Code { snippet: snippets::COUNT_UP }
-        }
-        section { class: "container section-tight",
-            div { class: "demo-head",
-                h2 { class: "section-title", "Reveal" }
-                button { class: "btn", r#type: "button", aria_label: "Replay the reveal", onclick: move |_| reveal_run += 1, "Replay" }
-            }
-            RevealRows { round: reveal_run() }
-            Code { snippet: snippets::REVEAL }
-        }
-        section { class: "container section-tight",
-            h2 { class: "section-title", "Pointer effects" }
-            PointerEffects { spotlight_code: true }
-        }
-    }
-}
-
 /// The live demo and code for a motion primitive's own page, by registry slug.
 pub fn demo(slug: &str) -> Option<Demo> {
     let (view, code) = match slug {
         "count-up" => (rsx! { CountUpDemo {} }, snippets::COUNT_UP),
         "reveal" => (rsx! { RevealDemo {} }, snippets::REVEAL),
         // Spotlight is the page's code example; tilt and magnet show theirs under them.
-        "pointer-vars" => (rsx! { PointerEffects { spotlight_code: false } }, snippets::SPOTLIGHT),
+        "pointer-vars" => (rsx! { PointerEffects {} }, snippets::SPOTLIGHT),
         _ => return None,
     };
     Some(Demo { view, code })
@@ -156,9 +119,9 @@ fn RevealRows(round: u32) -> Element {
     }
 }
 
-/// Spotlight, tilt and magnet, each with its code under it (spotlight's only when the page does not show it already).
+/// Spotlight, tilt and magnet. Tilt and magnet have their code under them; spotlight's is the page's code example.
 #[component]
-fn PointerEffects(spotlight_code: bool) -> Element {
+fn PointerEffects() -> Element {
     rsx! {
         div {
             p { class: "muted", "Move the cursor over each one. They need a mouse or trackpad and stay still under reduced motion." }
@@ -167,9 +130,6 @@ fn PointerEffects(spotlight_code: bool) -> Element {
                     PointerVars { class: "spotlight card",
                         h3 { "Spotlight" }
                         p { class: "muted", "A soft glow follows the cursor inside the card." }
-                    }
-                    if spotlight_code {
-                        Code { snippet: snippets::SPOTLIGHT }
                     }
                 }
                 div { class: "pointer-demo",

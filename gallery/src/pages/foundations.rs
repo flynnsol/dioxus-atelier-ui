@@ -1,5 +1,4 @@
 use super::Demo;
-use crate::code::Code;
 use crate::snippets;
 use dioxus::prelude::*;
 
@@ -21,41 +20,9 @@ pub const COLOR_TOKENS: [&str; 14] = [
     "--color-info",
 ];
 
-/// The design tokens, shown live: they follow the theme toggle.
-#[component]
-pub fn Foundations() -> Element {
-    rsx! {
-        section { class: "section container",
-            span { class: "pill", "Foundations" }
-            h1 { class: "page-title", "Design tokens" }
-            p { class: "hero-lede",
-                "Every component uses these variables and nothing else. Override them in a stylesheet loaded after the tokens."
-            }
-        }
-        section { class: "container section-tight",
-            h2 { class: "section-title", "Setup" }
-            p { class: "muted",
-                "Wrap the app in ThemeProvider. In a web build the stylesheets and fonts are linked in the page head at build time; a fullstack app adds them with Styles and Fonts."
-            }
-            Code { snippet: snippets::SETUP }
-        }
-        section { class: "container section-tight",
-            h2 { class: "section-title", "Colour" }
-            Swatches {}
-            Code { snippet: snippets::COLOUR }
-        }
-        section { class: "container section-tight",
-            h2 { class: "section-title", "Type" }
-            TypeSpecimen {}
-            Code { snippet: snippets::TYPE }
-        }
-    }
-}
-
 /// The live demo and code for a foundation's own page, by registry slug.
 /// ThemeProvider and Styles show the colour tokens they supply, which follow the theme toggle; Fonts shows the type.
-/// The code is SETUP on all three, not COLOUR or TYPE: the page is about adding the component to an app, and
-/// SETUP is the only example that does; the demo only shows what it brings. The tokens' own examples stay on /foundations.
+/// The code is SETUP on all three: the page is about adding the component to an app, and the demo shows what it brings.
 pub fn demo(slug: &str) -> Option<Demo> {
     let view = match slug {
         "theme-provider" | "styles" => rsx! { Swatches {} },
@@ -114,7 +81,6 @@ mod tests {
             assert!(demo.contains(r#"class="component-page-demo-fill""#), "{slug}: the demo does not fill its slot: {demo}");
             assert!(demo.contains(demo_mark), "{slug}: the demo has no {demo_mark}: {demo}");
             assert!(code.contains(code_mark), "{slug}: the code has no {code_mark}: {code}");
-            assert!(!html.contains("See it on the"), "{slug}: a demo page still links to the long page");
         }
     }
 
@@ -124,10 +90,13 @@ mod tests {
     }
 
     #[test]
-    fn an_entry_without_its_own_demo_yet_shows_its_code_and_the_link() {
-        let html = render_at("/elements/button");
-        assert!(html.contains(r#"href="/elements""#), "the link to the long page is gone: {html}");
+    fn the_theme_provider_page_shows_every_colour_token_and_the_setup() {
+        let html = render_at("/foundations/theme-provider");
+        for token in super::COLOR_TOKENS {
+            assert!(html.contains(token), "the swatches leave out {token}");
+            assert!(atelier_ui::styles::TOKENS_SRC.contains(token), "{token} is not defined in atelier-tokens.css");
+        }
         let code = html.split(r#"class="component-page-code""#).nth(1).unwrap_or_else(|| panic!("no code: {html}"));
-        assert!(code.contains("Button {"), "{code}");
+        assert!(code.contains("ThemeProvider {") && code.contains("Styles {") && code.contains("Fonts {"), "{code}");
     }
 }

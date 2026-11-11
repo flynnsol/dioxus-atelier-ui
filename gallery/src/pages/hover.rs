@@ -1,35 +1,6 @@
-use crate::code::Code;
 use crate::snippets;
 use atelier_ui::prelude::*;
 use dioxus::prelude::*;
-
-/// Every hover effect with the role it is meant for. Use one effect per role, three or more per page.
-#[component]
-pub fn HoverPage() -> Element {
-    rsx! {
-        section { class: "section container",
-            span { class: "pill", "Hover" }
-            h1 { class: "page-title", "Hover effects" }
-            p { class: "hero-lede",
-                "{Hover::ALL.len()} effects, one per role. They only apply on devices that hover, and anything that moves is off under reduced motion."
-            }
-        }
-        section { class: "container section-tight",
-            div { class: "hover-grid",
-                for hover in Hover::ALL {
-                    div { class: "hover-cell", key: "{hover.number()}",
-                        div { class: "hover-cell-head",
-                            span { class: "pill", "{hover.number()}" }
-                            h3 { "{hover:?}" }
-                        }
-                        RoleAndDemo { hover }
-                        Code { snippet: snippets::hover(hover) }
-                    }
-                }
-            }
-        }
-    }
-}
 
 /// Each registry slug under `/hover/` and the effect it shows. The tests tie every Hover entry to a row here.
 const EFFECTS: [(&str, Hover); 11] = [
@@ -51,14 +22,14 @@ pub fn effect(slug: &str) -> Option<Hover> {
     EFFECTS.iter().find(|(s, _)| *s == slug).map(|(_, hover)| *hover)
 }
 
-/// The live demo and code for a hover effect's own page: the same demo and code as its cell on the Hover page.
+/// The live demo and code for a hover effect's own page.
 pub fn demo(slug: &str) -> Option<super::Demo> {
     let hover = effect(slug)?;
     let view = rsx! { RoleAndDemo { hover } };
     Some(super::Demo { view, code: snippets::hover(hover) })
 }
 
-/// The role an effect is for and its live demo, shared by its cell on the Hover page and its own page.
+/// The role an effect is for and its live demo.
 #[component]
 fn RoleAndDemo(hover: Hover) -> Element {
     rsx! {
