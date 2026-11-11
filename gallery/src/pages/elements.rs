@@ -83,13 +83,9 @@ pub fn demo(slug: &str) -> Option<Demo> {
         "code-block" => rsx! { CodeBlockDemo {} },
         _ => return None,
     };
-    Some(Demo { view: rsx! { OwnPage { {view} } }, code: snippets::snippet(slug)? })
-}
-
-/// True inside `OwnPage`, which only `demo()` sets. `LongPageCode` and the hero's code section use it
-/// to show code on the long /elements page only.
-fn on_own_page() -> bool {
-    try_use_context::<OnOwnPage>().is_some()
+    // Loud on purpose: None means "not split out yet", so a split slug with no snippet is a bug, not that.
+    let code = snippets::snippet(slug).unwrap_or_else(|| panic!("elements::demo splits out {slug:?}, but snippets::snippet has no code for it"));
+    Some(Demo { view: rsx! { OwnPage { {view} } }, code })
 }
 
 /// Marks a demo shown on its own page, where the page already shows the code once below it.
@@ -106,20 +102,29 @@ fn OwnPage(children: Element) -> Element {
 /// A code example, under an optional subtitle, that renders only on the long /elements page. Inside
 /// `OwnPage` (set only in `demo()`) it renders nothing, so an own page shows the code once, in the
 /// template's Code section. It wraps `crate::code::Code`, which always renders.
+///
+/// `own_section` puts the code in a page section of its own, for a demo that ends in a full-width
+/// block (the hero), so the long page gets its section and an own page gets no empty one.
 #[component]
-fn LongPageCode(snippet: &'static str, #[props(default)] title: &'static str) -> Element {
-    if on_own_page() {
+fn LongPageCode(snippet: &'static str, #[props(default)] title: &'static str, #[props(default)] own_section: bool) -> Element {
+    if try_use_context::<OnOwnPage>().is_some() {
         return rsx! {};
     }
-    rsx! {
+    let code = rsx! {
         if !title.is_empty() {
             h3 { class: "element-subtitle", "{title}" }
         }
         crate::code::Code { snippet }
+    };
+    if own_section {
+        rsx! { section { class: "container section-tight", {code} } }
+    } else {
+        code
     }
 }
 
-/// Buttons, badges, cards and form fields. More elements are added here as they are built.
+/// The long /elements page: every element's demo with its code, in page order. Each split-out element
+/// also has its own page through `demo()`; the rest (DAU-149) are still only here.
 #[component]
 pub fn Elements() -> Element {
     rsx! {
@@ -543,8 +548,6 @@ fn HeroDemo() -> Element {
     let mut hero_align = use_signal(|| HeroAlign::Start);
     let mut hero_size = use_signal(|| HeroSize::Medium);
     let mut hero_width = use_signal(|| HeroWidth::Full);
-    // Read once, before any branch: the lookup is a hook.
-    let own_page = on_own_page();
     rsx! {
         section { class: "container section-tight",
             h2 { class: "section-title", "Hero" }
@@ -606,11 +609,7 @@ fn HeroDemo() -> Element {
             },
             media: rsx! { div { class: "demo-image", role: "img", aria_label: "A placeholder for product media" } },
         }
-        if !own_page {
-            section { class: "container section-tight",
-                LongPageCode { snippet: snippets::HERO }
-            }
-        }
+        LongPageCode { snippet: snippets::HERO, own_section: true }
     }
 }
 
@@ -1231,8 +1230,8 @@ mod tests {
     /// Spinner and Kbd share one demo, as do Field, Input, Textarea and Select, Avatar and AvatarGroup,
     /// and Toggle and ToggleGroup, so within those groups the demo marker only proves the slug's own
     /// control is there. The snippet tells the part 1 pages apart; see `SHARED_SNIPPETS` for part 2.
-    fn own_pages() -> [(&'static str, &'static str, &'static str); 37] {
-        [
+    fn own_pages() -> Vec<(&'static str, &'static str, &'static str)> {
+        vec![
         ("button", r#"id="counter""#, snippets::BUTTON),
         ("badge", r#"class="pill pill--success""#, snippets::BADGE),
         ("spinner", r#"class="spinner"#, snippets::SPINNER),
@@ -1301,9 +1300,24 @@ mod tests {
             assert!(demo.contains(r#"class="component-page-demo-fill""#), "{slug}: the demo does not fill its slot: {demo}");
             assert!(demo.contains(marker), "{slug}: the demo has no {marker}: {demo}");
             assert!(!demo.contains(r#"<pre class="code""#), "{slug}: the demo repeats the code the page shows below it: {demo}");
+            assert!(!demo.contains(r#"section-tight"></section>"#), "{slug}: the demo leaves an empty section where the code was: {demo}");
             assert_eq!(code.matches(r#"<pre class="code" tabindex="0" aria-label="Code example">"#).count(), 1, "{slug}: {code}");
             assert!(code.contains(&format!("{} {{", entry.name)), "{slug}: the code does not use it: {code}");
             assert!(code.contains(&format!("<code>{}</code>", escaped(snippet))), "{slug}: the code is not its own snippet: {code}");
+        }
+    }
+
+    /// Keeps the table and `demo()` in step: a slug split out in `demo()` but left out of the table would
+    /// otherwise count as "later" and go unchecked.
+    #[test]
+    fn the_own_page_table_lists_exactly_the_elements_that_demo_splits_out() {
+        let table: Vec<&str> = own_pages().iter().map(|(s, _, _)| *s).collect();
+        for entry in registry::all().iter().filter(|e| e.category == Category::Elements) {
+            let has_demo = super::demo(entry.slug).is_some();
+            assert_eq!(has_demo, table.contains(&entry.slug), "{}: demo() gives one is {has_demo}, but the table says otherwise", entry.slug);
+        }
+        for slug in &table {
+            assert!(registry::find("elements", slug).is_some(), "the table lists {slug}, which is not an Elements entry");
         }
     }
 
