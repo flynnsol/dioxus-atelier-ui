@@ -763,10 +763,9 @@ class Phone(BrowserCase):
     # Known gallery bugs: "<path> at <width>px": how wide the page measures, in both browsers. Left out of the walk,
     # which still guards every other page, and pinned exactly by the tests below: a change either way fails them.
     KNOWN_SIDEWAYS = {
-        "/elements/inline-citation at 390px": 452, "/elements/inline-citation at 320px": 323,
-        "/elements/sources at 390px": 452, "/elements/sources at 320px": 323,
-        "/elements/popover at 390px": 505, "/elements/popover at 320px": 345,
-        "/elements/button-group at 320px": 331,
+        "/elements/inline-citation at 390px": 408, "/elements/inline-citation at 320px": 436,
+        "/elements/sources at 390px": 408, "/elements/sources at 320px": 436,
+        "/elements/popover at 390px": 489, "/elements/popover at 320px": 329,
     }
 
     def sideways(self, br, path=None):
@@ -821,9 +820,15 @@ class Phone(BrowserCase):
         # The closed .popover-panel still takes part in layout and overhangs the right edge.
         self.pin("/elements/popover", "closed .popover-panel")
 
-    def test_known_bug_an_attached_button_group_is_wider_than_a_320px_phone(self):
-        # .button-group--horizontal.button-group--attached does not wrap or shrink.
-        self.pin("/elements/button-group", "attached .button-group")
+    @per_browser
+    def test_an_attached_button_group_fits_a_320px_phone(self, name, br):
+        # Once a known bug (it does not wrap or shrink); the DAU-155 spacing left it room on a 320px screen.
+        self.assertEqual(self.sideways(br, "/elements/button-group"), {}, f"{name}: the page is wider than the phone")
+        pg = self.phone(br, 320); pg.goto(URL + "/elements/button-group"); pg.wait_for_selector("main h1"); pg.wait_for_timeout(700)
+        groups = pg.evaluate("[...document.querySelectorAll('.button-group--attached')].map(g => { const r = g.getBoundingClientRect(); return [r.left, r.right] })")
+        self.assertTrue(groups, f"{name}: no attached group on the page")
+        for left, right in groups:
+            self.assertTrue(0 <= left and right <= 320, f"{name}: an attached group spans {left}..{right}px on a 320px screen")
 
     @per_browser
     def test_the_nav_goes_inline_at_768_and_is_a_menu_at_767(self, name, br):
@@ -835,10 +840,13 @@ class Phone(BrowserCase):
 
     @per_browser
     def test_sections_use_less_padding_on_a_phone(self, name, br):
+        # The component page is a .section with a short top (DAU-155) that keeps the section's bottom padding, so the
+        # bottom shows the responsive section padding.
+        pad = "parseFloat(getComputedStyle(document.querySelector('.section.component-page')).paddingBottom)"
         pg = self.phone(br, 390); pg.goto(URL + "/elements/button"); pg.wait_for_selector("main h1"); pg.wait_for_timeout(700)
-        self.assertEqual(pg.evaluate("parseFloat(getComputedStyle(document.querySelector('.section')).paddingTop)"), 56)
+        self.assertEqual(pg.evaluate(pad), 56)
         wide = self.open(br, "/elements/button")
-        self.assertEqual(wide.evaluate("parseFloat(getComputedStyle(document.querySelector('.section')).paddingTop)"), 96)
+        self.assertEqual(wide.evaluate(pad), 96)
 
 
 class Motion(BrowserCase):
