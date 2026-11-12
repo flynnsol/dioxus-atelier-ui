@@ -404,7 +404,7 @@ class Elements(BrowserCase):
         self.assertEqual(pg.evaluate("document.activeElement.id"), "topic", "focus stays on the button")
         # Clicking elsewhere closes it, and a re-render keeps the choice.
         d["button"].click(); self.settle(pg, 200); self.assertTrue(d["open"]())
-        pg.locator("h2", has_text="Form fields").click(); self.settle(pg, 300)
+        pg.locator("main h1").click(); self.settle(pg, 300)
         self.assertFalse(d["open"]())
         pg.locator("#email").fill("a@b.co"); self.settle(pg, 200)
         self.assertEqual(d["label"](), "A bug")

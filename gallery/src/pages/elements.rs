@@ -105,9 +105,8 @@ pub fn demo(slug: &str) -> Option<Demo> {
 fn ButtonsDemo() -> Element {
     let mut clicks = use_signal(|| 0u32);
     rsx! {
-        section { class: "container section-tight",
-            h2 { class: "section-title", "Buttons" }
-            p { class: "muted", "Three weights and three sizes. Every size keeps a 44px touch target." }
+        div {
+            p { class: "muted", "Every size keeps a 44px touch target." }
             for (variant, vname) in VARIANTS {
                 div { class: "element-row", key: "{vname}",
                     for (size, sname) in SIZES {
@@ -115,7 +114,7 @@ fn ButtonsDemo() -> Element {
                     }
                 }
             }
-            h3 { class: "element-subtitle", "In use" }
+            h2 { class: "element-subtitle", "In use" }
             div { class: "element-row",
                 Button { id: "counter", variant: ButtonVariant::Primary, onclick: move |_| clicks += 1, "Clicked {clicks} times" }
                 Button { id: "disabled-button", disabled: true, "Disabled" }
@@ -130,8 +129,7 @@ fn ButtonsDemo() -> Element {
 #[component]
 fn BadgesDemo() -> Element {
     rsx! {
-        section { class: "container section-tight",
-            h2 { class: "section-title", "Badges" }
+        div {
             div { class: "element-row",
                 Badge { "Draft" }
                 Badge { tone: BadgeTone::Accent, "New" }
@@ -159,14 +157,13 @@ fn BadgesDemo() -> Element {
 #[component]
 fn SpinnerDemo() -> Element {
     rsx! {
-        section { class: "container section-tight",
-            h2 { class: "section-title", "Spinner" }
+        div {
             p { class: "muted", "Announced as a status. It sizes with the text and holds still for reduced motion." }
             div { class: "element-row",
                 Spinner {}
                 Spinner { label: "Saving your changes" }
             }
-            h2 { class: "section-title", "Keyboard keys" }
+            h2 { class: "element-subtitle", "Keyboard keys" }
             p { class: "muted",
                 "Press " Kbd { "Ctrl" } " + " Kbd { "K" } " to search, or "
                 Kbd { label: "Command", "⌘" } " + " Kbd { "K" } " on a Mac."
@@ -178,9 +175,8 @@ fn SpinnerDemo() -> Element {
 #[component]
 fn AspectRatioDemo() -> Element {
     rsx! {
-        section { class: "container section-tight",
-            h2 { class: "section-title", "Aspect ratio" }
-            p { class: "muted", "Keeps its contents at a fixed shape as the width changes. Images cover it without stretching." }
+        div {
+            p { class: "muted", "Images cover it without stretching." }
             div { class: "grid-3",
                 AspectRatio { ratio: 16.0 / 9.0, p { class: "muted", "16 : 9" } }
                 AspectRatio { ratio: 4.0 / 3.0, p { class: "muted", "4 : 3" } }
@@ -193,9 +189,7 @@ fn AspectRatioDemo() -> Element {
 #[component]
 fn SeparatorDemo() -> Element {
     rsx! {
-        section { class: "container section-tight",
-            h2 { class: "section-title", "Separators" }
-            p { class: "muted", "A hairline between groups, with an optional centred label." }
+        div {
             Separator {}
             Separator { label: "or" }
             div { class: "element-row",
@@ -210,9 +204,8 @@ fn SeparatorDemo() -> Element {
 #[component]
 fn SkeletonDemo() -> Element {
     rsx! {
-        section { class: "container section-tight",
-            h2 { class: "section-title", "Skeleton" }
-            p { class: "muted", "Holds a layout while content loads. Hidden from screen readers; it holds still for reduced motion." }
+        div {
+            p { class: "muted", "Hidden from screen readers; it holds still for reduced motion." }
             div { aria_busy: "true", style: "display: grid; gap: var(--space-2); max-width: 24rem;",
                 Skeleton { shape: SkeletonShape::Circle }
                 Skeleton { width: "60%" }
@@ -227,9 +220,8 @@ fn SkeletonDemo() -> Element {
 fn SwitchDemo() -> Element {
     let mut updates = use_signal(|| false);
     rsx! {
-        section { class: "container section-tight",
-            h2 { class: "section-title", "Switch" }
-            p { class: "muted", "An on/off setting. Space and Enter toggle it, and the thumb holds still for reduced motion." }
+        div {
+            p { class: "muted", "The thumb holds still for reduced motion." }
             div { class: "element-row",
                 Switch { checked: updates(), label: "Email me updates", onchange: move |on| updates.set(on) }
                 Switch { checked: true, label: "Locked on", disabled: true }
@@ -242,8 +234,7 @@ fn SwitchDemo() -> Element {
 fn CheckboxDemo() -> Element {
     let mut toppings = use_signal(|| [true, false]);
     rsx! {
-        section { class: "container section-tight",
-            h2 { class: "section-title", "Checkbox" }
+        div {
             p { class: "muted", "Space toggles it. A parent shows a dash, read as mixed, when only some are ticked." }
             div { class: "element-row",
                 Checkbox {
@@ -264,9 +255,8 @@ fn CheckboxDemo() -> Element {
 fn RadioGroupDemo() -> Element {
     let mut size = use_signal(|| "m".to_string());
     rsx! {
-        section { class: "container section-tight",
-            h2 { class: "section-title", "Radio group" }
-            p { class: "muted", "Picks one option. Tab reaches the checked radio; the arrow keys move and check, and Home/End jump." }
+        div {
+            p { class: "muted", "Tab reaches the checked radio; the arrow keys move and check, and Home/End jump." }
             RadioGroup {
                 label: "Size",
                 options: vec![SelectOption::new("s", "Small"), SelectOption::new("m", "Medium"), SelectOption::new("l", "Large")],
@@ -280,8 +270,7 @@ fn RadioGroupDemo() -> Element {
 #[component]
 fn ProgressDemo() -> Element {
     rsx! {
-        section { class: "container section-tight",
-            h2 { class: "section-title", "Progress" }
+        div {
             p { class: "muted", "Fills to its value and reports it to screen readers. With no value it sweeps, and holds still for reduced motion." }
             div { style: "display: grid; gap: var(--space-4); max-width: 24rem;",
                 Progress { value: 40.0, label: "Uploading" }
@@ -296,8 +285,7 @@ fn ProgressDemo() -> Element {
 fn SliderDemo() -> Element {
     let mut volume = use_signal(|| 40.0);
     rsx! {
-        section { class: "container section-tight",
-            h2 { class: "section-title", "Slider" }
+        div {
             p { class: "muted", "A native range input named by its label. Arrow keys step, Home and End jump to the ends." }
             div { style: "display: grid; gap: var(--space-4); max-width: 24rem;",
                 Slider { value: volume(), label: "Volume", step: 5.0, onchange: move |v| volume.set(v) }
@@ -317,8 +305,7 @@ fn FormDemo() -> Element {
     let mut error = use_signal(String::new);
     let mut done = use_signal(|| None::<String>);
     rsx! {
-        section { class: "container section-tight",
-            h2 { class: "section-title", "Form fields" }
+        div {
             p { class: "muted", "A field wires its label, hint and error to the input, and announces errors." }
             form {
                 id: "signup",
@@ -391,9 +378,8 @@ fn FormDemo() -> Element {
 fn InputGroupDemo() -> Element {
     let mut site = use_signal(String::new);
     rsx! {
-        section { class: "container section-tight",
-            h2 { class: "section-title", "Input group" }
-            p { class: "muted", "An input with a prefix or a suffix (text, an icon or a button) inside one border. The border lights up while anything inside has focus; a button keeps its own tab stop and its 44px target." }
+        div {
+            p { class: "muted", "The border lights up while anything inside has focus; a button keeps its own tab stop and its 44px target." }
             div { style: "display: grid; gap: var(--space-4); max-width: 24rem;",
                 div { class: "field",
                     label { class: "field-label", r#for: "site", "Website" }
@@ -417,8 +403,7 @@ fn OtpInputDemo() -> Element {
     let mut otp = use_signal(String::new);
     let mut otp_done = use_signal(|| None::<String>);
     rsx! {
-        section { class: "container section-tight",
-            h2 { class: "section-title", "One-time code" }
+        div {
             p { class: "muted", "One 44px box per digit. Typing moves on, Backspace steps back, the arrow keys move between boxes, and a pasted or autofilled code fills them all." }
             div { class: "field",
                 label { class: "field-label", r#for: "otp-0", "Verification code" }
@@ -435,9 +420,8 @@ fn OtpInputDemo() -> Element {
 fn NativeSelectDemo() -> Element {
     let mut country = use_signal(String::new);
     rsx! {
-        section { class: "container section-tight",
-            h2 { class: "section-title", "Native select" }
-            p { class: "muted", "The browser's own drop-down, drawn from the tokens: the phone's picker, typing to jump and form submission all come free." }
+        div {
+            p { class: "muted", "The phone's picker, typing to jump and form submission all come free." }
             div { class: "field", style: "max-width: 24rem;",
                 label { class: "field-label", r#for: "country", "Country" }
                 NativeSelect {
@@ -461,8 +445,7 @@ fn HeroDemo() -> Element {
     let mut hero_size = use_signal(|| HeroSize::Medium);
     let mut hero_width = use_signal(|| HeroWidth::Full);
     rsx! {
-        section { class: "container section-tight",
-            h2 { class: "section-title", "Hero" }
+        div {
             p { class: "muted", "The split hero stacks on a phone and sits side by side from tablet up. This one is an h2 because the page already has an h1. Pick a background: each is drawn from the palette tokens, and the image sits under a scrim, so the text stays readable in every palette. Then line the text up, size the hero and cap the width of its text." }
             div { class: "element-row", role: "group", aria_label: "Hero background",
                 for (bg, label) in hero_backgrounds() {
@@ -528,8 +511,7 @@ fn HeroDemo() -> Element {
 #[component]
 fn CardsDemo() -> Element {
     rsx! {
-        section { class: "container section-tight",
-            h2 { class: "section-title", "Cards" }
+        div {
             p { class: "muted", "Use one highlighted card per page." }
             div { class: "grid-3",
                 Card {
@@ -553,8 +535,7 @@ fn CardsDemo() -> Element {
 #[component]
 fn SectionsDemo() -> Element {
     rsx! {
-        section { class: "container section-tight",
-            h2 { class: "section-title", "Sections" }
+        div {
             p { class: "muted", "One job and one headline each. Alternate the tones down a page, with at most one accent section." }
             div { class: "demo-frame",
                 // Built from the same data as the example below, so the two cannot disagree.
@@ -581,8 +562,7 @@ fn SectionsDemo() -> Element {
 #[component]
 fn NavDemo() -> Element {
     rsx! {
-        section { class: "container section-tight",
-            h2 { class: "section-title", "Navigation" }
+        div {
             p { class: "muted", "The header above is a Nav. Narrow the window to see the menu button; the actions stay beside it." }
             div { class: "demo-frame",
                 Nav {
@@ -602,8 +582,7 @@ fn NavDemo() -> Element {
 #[component]
 fn FooterDemo() -> Element {
     rsx! {
-        section { class: "container section-tight",
-            h2 { class: "section-title", "Footer" }
+        div {
             p { class: "muted", "The page footer below is a Footer: a brand, links and an optional legal line." }
             div { class: "demo-frame",
                 Footer {
@@ -624,9 +603,7 @@ fn FooterDemo() -> Element {
 #[component]
 fn EmptyStateDemo() -> Element {
     rsx! {
-        section { class: "container section-tight",
-            h2 { class: "section-title", "Empty state" }
-            p { class: "muted", "For a screen with nothing to show yet: an icon, a headline, a line of text and one action." }
+        div {
             EmptyState {
                 icon: rsx! { "📭" },
                 title: "No messages yet",
@@ -643,9 +620,8 @@ fn EmptyStateDemo() -> Element {
 fn AlertDemo() -> Element {
     let mut alert_shown = use_signal(|| true);
     rsx! {
-        section { class: "container section-tight",
-            h2 { class: "section-title", "Alert" }
-            p { class: "muted", "An inline message in four tones. Info and success are polite; warning and danger interrupt. The close button is a 44px target." }
+        div {
+            p { class: "muted", "Info and success are polite; warning and danger interrupt. The close button is a 44px target." }
             div { style: "display: grid; gap: var(--space-3); max-width: 36rem;",
                 Alert { title: "Heads up", "The beta ends on Friday." }
                 Alert { tone: AlertTone::Success, "Your changes are live." }
@@ -664,9 +640,8 @@ fn AlertDemo() -> Element {
 #[component]
 fn BreadcrumbDemo() -> Element {
     rsx! {
-        section { class: "container section-tight",
-            h2 { class: "section-title", "Breadcrumb" }
-            p { class: "muted", "A trail from the top of the site to this page. The last item is the current page; a long trail folds its middle behind a button." }
+        div {
+            p { class: "muted", "The last item is the current page; a long trail folds its middle behind a button." }
             Breadcrumb {
                 max_items: 3,
                 items: vec![
@@ -685,9 +660,7 @@ fn BreadcrumbDemo() -> Element {
 #[component]
 fn AvatarDemo() -> Element {
     rsx! {
-        section { class: "container section-tight",
-            h2 { class: "section-title", "Avatar" }
-            p { class: "muted", "A picture in a circle, or the initials when there is none. A group overlaps them and counts the rest." }
+        div {
             div { class: "element-row",
                 Avatar { name: "Alan Turing", size: AvatarSize::Small }
                 Avatar { name: "Alan Turing" }
@@ -709,9 +682,8 @@ fn ToggleDemo() -> Element {
     let mut align = use_signal(|| vec!["left".to_string()]);
     let mut styles = use_signal(|| vec!["b".to_string()]);
     rsx! {
-        section { class: "container section-tight",
-            h2 { class: "section-title", "Toggle" }
-            p { class: "muted", "A button that stays pressed. A group presses one, or any number with multiple; Tab reaches one toggle and the arrow keys move between them." }
+        div {
+            p { class: "muted", "In a group, Tab reaches one toggle and the arrow keys move between them." }
             div { class: "element-row",
                 Toggle { pressed: pinned(), label: "Pin", onchange: move |on| pinned.set(on), "📌" }
                 ToggleGroup {
@@ -736,9 +708,8 @@ fn ToggleDemo() -> Element {
 #[component]
 fn ButtonGroupDemo() -> Element {
     rsx! {
-        section { class: "container section-tight",
-            h2 { class: "section-title", "Button group" }
-            p { class: "muted", "A named set of related buttons in a row or a column. Attached buttons share their borders; each stays a 44px target and its own tab stop." }
+        div {
+            p { class: "muted", "Attached buttons share their borders; each stays a 44px target and its own tab stop." }
             div { class: "element-row",
                 ButtonGroup { label: "Text alignment", attached: true,
                     Button { "Left" }
@@ -759,9 +730,7 @@ fn ButtonGroupDemo() -> Element {
 fn PaginationDemo() -> Element {
     let mut results_page = use_signal(|| 4);
     rsx! {
-        section { class: "container section-tight",
-            h2 { class: "section-title", "Pagination" }
-            p { class: "muted", "Previous, next and the pages around this one, with an ellipsis for each gap. On a phone it folds to previous, Page N of M and next." }
+        div {
             Pagination { page: results_page(), total: 12, label: "Results pages", onchange: move |p| results_page.set(p) }
         }
     }
@@ -771,9 +740,8 @@ fn PaginationDemo() -> Element {
 #[component]
 fn ScrollAreaDemo() -> Element {
     rsx! {
-        section { class: "container section-tight",
-            h2 { class: "section-title", "Scroll area" }
-            p { class: "muted", "A named scroll box. Tab to it and the arrow keys scroll it; a soft shadow marks each edge with more to see." }
+        div {
+            p { class: "muted", "Tab to it and the arrow keys scroll it." }
             div { style: "display: grid; gap: var(--space-4); max-width: 24rem;",
                 ScrollArea { label: "Release notes", max_height: "12rem",
                     div { style: "padding: var(--space-4);",
@@ -799,9 +767,8 @@ fn ScrollAreaDemo() -> Element {
 fn TableDemo() -> Element {
     let mut invoice = use_signal(|| "INV-002".to_string());
     rsx! {
-        section { class: "container section-tight",
-            h2 { class: "section-title", "Table" }
-            p { class: "muted", "A semantic table in a scroll region named by its caption. The header sticks while it scrolls; rows are 44px, and with onselect each enabled row is a tab stop that Enter or Space picks." }
+        div {
+            p { class: "muted", "It scrolls in a region named by its caption. Rows are 44px, and with onselect each enabled row is a tab stop that Enter or Space picks." }
             div { style: "--table-max-height: 16rem;",
                 Table {
                     caption: "Invoices",
@@ -833,9 +800,8 @@ fn TableDemo() -> Element {
 #[component]
 fn TooltipDemo() -> Element {
     rsx! {
-        section { class: "container section-tight",
-            h2 { class: "section-title", "Tooltip" }
-            p { class: "muted", "A short hint that shows after a moment of hover or focus and hides as soon as you leave. Escape dismisses it; the trigger is described by it, so a screen reader reads both." }
+        div {
+            p { class: "muted", "It hides as soon as you leave. The trigger is described by it, so a screen reader reads both." }
             div { style: "display: flex; flex-wrap: wrap; gap: var(--space-4); padding-block: var(--space-8);",
                 Tooltip { content: "Copy the link to this page", id: "copy-tip-demo",
                     Button { variant: ButtonVariant::Secondary, "Copy link" }
@@ -852,9 +818,8 @@ fn TooltipDemo() -> Element {
 #[component]
 fn CodeBlockDemo() -> Element {
     rsx! {
-        section { class: "container section-tight",
-            h2 { class: "section-title", "Code block" }
-            p { class: "muted", "Code with a language label and a copy button. After a copy the button reads Copied for two seconds and a screen reader hears it; the code itself is a tab stop, so the arrow keys scroll a long line." }
+        div {
+            p { class: "muted", "After a copy the button reads Copied for two seconds and a screen reader hears it; the code itself is a tab stop, so the arrow keys scroll a long line." }
             div { style: "display: grid; gap: var(--space-4); max-width: 40rem;",
                 CodeBlock { language: "Rust", code: "fn main() {{\n    println!(\"Hello from Atelier\");\n}}" }
                 CodeBlock { language: "Shell", label: "Install command", code: "cargo add atelier-ui" }
@@ -867,9 +832,8 @@ fn CodeBlockDemo() -> Element {
 #[component]
 fn MessageDemo() -> Element {
     rsx! {
-        section { class: "container section-tight",
-            h2 { class: "section-title", "Message" }
-            p { class: "muted", "One turn of a conversation. Your turns sit at the end in the accent colour, replies at the start on the surface; each is an article named by its author, and its actions are a named group of 44px buttons." }
+        div {
+            p { class: "muted", "Yours sit at the end and replies at the start. Each is an article named by its author, and its actions are a named group of 44px buttons." }
             div { style: "display: grid; gap: var(--space-4); max-width: 40rem;",
                 Message { time: "09:41", "Can you summarise this thread?" }
                 Message { role: MessageRole::Assistant, author: "Atelier", avatar: "", time: "09:41",
@@ -891,9 +855,8 @@ fn PromptInputDemo() -> Element {
     let mut draft = use_signal(String::new);
     let mut sent = use_signal(Vec::<String>::new);
     rsx! {
-        section { class: "container section-tight",
-            h2 { class: "section-title", "Prompt input" }
-            p { class: "muted", "A message box that grows with its text. Enter sends, Shift+Enter adds a line, and Enter while an input method is composing only confirms the word. Blank text is never sent; the send button is a 44px target." }
+        div {
+            p { class: "muted", "Enter while an input method is composing only confirms the word. Blank text is never sent; the send button is a 44px target." }
             div { style: "display: grid; gap: var(--space-4); max-width: 40rem;",
                 for (i, text) in sent().into_iter().enumerate() {
                     Message { key: "{i}", "{text}" }
@@ -916,9 +879,8 @@ fn PromptInputDemo() -> Element {
 fn SuggestionsDemo() -> Element {
     let mut picked_prompt = use_signal(|| None::<String>);
     rsx! {
-        section { class: "container section-tight",
-            h2 { class: "section-title", "Suggestions" }
-            p { class: "muted", "Short prompts that send in one click, such as ideas under an empty chat. A named group of 44px chips that wraps, or keeps to one line that scrolls sideways on a phone." }
+        div {
+            p { class: "muted", "Use them for ideas under an empty chat. The scrolling row keeps to one line on a phone." }
             div { style: "display: grid; gap: var(--space-4); max-width: 40rem;",
                 Suggestions {
                     label: "Try asking",
@@ -944,9 +906,8 @@ fn SuggestionsDemo() -> Element {
 fn ReasoningDemo() -> Element {
     let mut thinking = use_signal(|| true);
     rsx! {
-        section { class: "container section-tight",
-            h2 { class: "section-title", "Reasoning" }
-            p { class: "muted", "The thinking behind a reply. It opens while the reply streams and closes when it is done, unless you opened or closed it yourself. The toggle is a native button with a 44px target." }
+        div {
+            p { class: "muted", "If you open or close it yourself, it stays that way. The toggle is a native button with a 44px target." }
             div { class: "element-row",
                 Button { size: ButtonSize::Small, variant: ButtonVariant::Secondary, onclick: move |_| thinking.toggle(),
                     if thinking() { "Finish streaming" } else { "Stream again" }
@@ -965,9 +926,8 @@ fn ReasoningDemo() -> Element {
 fn AttachmentsDemo() -> Element {
     let mut files = use_signal(|| vec![("brief.pdf", Some(1_258_291u64)), ("photo.svg", Some(48_200)), ("site.zip", Some(73_400_320)), ("notes", None)]);
     rsx! {
-        section { class: "container section-tight",
-            h2 { class: "section-title", "Attachments" }
-            p { class: "muted", "File chips with a type icon or an image preview, the kind and size in words, and a 44px remove button named for its file. Remove one to see the list close up." }
+        div {
+            p { class: "muted", "The kind and size are in words, and each remove button is named for its file. Remove one to see the list close up." }
             Attachments { label: "Files to send",
                 for (i, (name, size)) in files().into_iter().enumerate() {
                     Attachment {
@@ -987,9 +947,8 @@ fn AttachmentsDemo() -> Element {
 #[component]
 fn CitationsDemo() -> Element {
     rsx! {
-        section { class: "container section-tight",
-            h2 { class: "section-title", "Citations" }
-            p { class: "muted", "A numbered citation in running text opens a card with its source on hover or focus, and Escape closes it. The sources list below repeats the numbers, and only http, https and relative links are written." }
+        div {
+            p { class: "muted", "Escape closes the card. The sources list below repeats the numbers, and only http, https and relative links are written." }
             p { style: "max-width: 40rem;",
                 "Dioxus renders the same components on the web, the desktop and the server"
                 InlineCitation { index: 1, title: "Dioxus guide", href: "https://dioxuslabs.com/learn", id: "cite-1" }
@@ -1012,9 +971,8 @@ fn CitationsDemo() -> Element {
 #[component]
 fn StreamingDemo() -> Element {
     rsx! {
-        section { class: "container section-tight",
-            h2 { class: "section-title", "Streaming" }
-            p { class: "muted", "A marker after text that is still arriving: a blinking caret or a pulsing dot, hidden from screen readers, with a polite status that says Typing. Under reduced motion it stops blinking but stays shown." }
+        div {
+            p { class: "muted", "The marker is hidden from screen readers, with a polite status that says Typing. Under reduced motion it stops blinking but stays shown." }
             div { style: "display: grid; gap: var(--space-3); max-width: 40rem;",
                 p { Streaming { active: true, "Three people agreed to ship on" } }
                 p { Streaming { active: true, style: StreamingMarker::Pulse, label: "Writing", "Drafting the summary" } }
@@ -1028,9 +986,8 @@ fn StreamingDemo() -> Element {
 #[component]
 fn ToolCallDemo() -> Element {
     rsx! {
-        section { class: "container section-tight",
-            h2 { class: "section-title", "ToolCall" }
-            p { class: "muted", "One tool call, from its input to its output. The state shows as text and an icon, not colour alone; the header is a native button with a 44px target." }
+        div {
+            p { class: "muted", "The state shows as text and an icon, not colour alone; the header is a native button with a 44px target." }
             div { style: "display: grid; gap: var(--space-3); max-width: 40rem;",
                 ToolCall { name: "search_docs", input: "{{ \"query\": \"signals\" }}" }
                 ToolCall { name: "read_file", state: ToolCallState::Done, input: "src/main.rs", output: "fn main() {{ launch(app); }}", open: Some(true) }
@@ -1044,9 +1001,8 @@ fn ToolCallDemo() -> Element {
 #[component]
 fn ToastRegionDemo() -> Element {
     rsx! {
-        section { class: "container section-tight",
-            h2 { class: "section-title", "Toast" }
-            p { class: "muted", "A polite live region in the corner that shows up to three toasts and queues the rest. Each goes after its time unless the pointer or focus is on it; the action and dismiss buttons are 44px targets." }
+        div {
+            p { class: "muted", "It sits in a corner and shows up to three toasts at once. The action and dismiss buttons are 44px targets." }
             ToastRegion { label: "Notifications", ToastDemo {} }
         }
     }
@@ -1057,9 +1013,8 @@ fn ToastRegionDemo() -> Element {
 fn MessageScrollerDemo() -> Element {
     let mut replies = use_signal(|| 8usize);
     rsx! {
-        section { class: "container section-tight",
-            h2 { class: "section-title", "MessageScroller" }
-            p { class: "muted", "A transcript that stays pinned to the newest message as replies arrive. Scroll up and it lets go, and a 44px Jump to latest button appears; under reduced motion the jump is instant. Add replies to watch it follow." }
+        div {
+            p { class: "muted", "Scroll up and a 44px Jump to latest button appears; under reduced motion the jump is instant. Add replies to watch it follow." }
             div { style: "display: grid; gap: var(--space-3); max-width: 40rem;",
                 MessageScroller { id: "transcript", label: "Conversation", max_height: "16rem",
                     for i in 0..replies() {
@@ -1076,9 +1031,8 @@ fn MessageScrollerDemo() -> Element {
 #[component]
 fn PopoverDemo() -> Element {
     rsx! {
-        section { class: "container section-tight",
-            h2 { class: "section-title", "Popover" }
-            p { class: "muted", "A button that opens a small non-modal dialog beside it. Focus moves in when it opens; Escape closes it and puts focus back on the button, and a click outside closes it too. It flips to the other side when there is no room." }
+        div {
+            p { class: "muted", "Focus moves in when it opens, and Escape puts it back on the button. It flips to the other side when there is no room." }
             div { style: "display: flex; flex-wrap: wrap; gap: var(--space-4); padding-block: var(--space-8);",
                 Popover { id: "share-popover", label: "Share this page", trigger: rsx! { "Share" },
                     div { style: "display: grid; gap: var(--space-2);",
@@ -1100,9 +1054,8 @@ fn DrawerDemo() -> Element {
     let mut drawer_side = use_signal(|| None::<DrawerSide>);
     let mut sheet_open = use_signal(|| false);
     rsx! {
-        section { class: "container section-tight",
-            h2 { class: "section-title", "Drawer and Sheet" }
-            p { class: "muted", "A modal panel from any edge, on the native dialog: focus stays inside, and Escape, the backdrop and the close button close it. On touch, drag the 44px handle towards the edge. The slide is off under reduced motion." }
+        div {
+            p { class: "muted", "It is built on the native dialog, and the close button closes it too. On touch, drag the 44px handle towards the edge. The slide is off under reduced motion." }
             div { style: "display: flex; flex-wrap: wrap; gap: var(--space-3);",
                 for (side, name) in [(DrawerSide::Start, "Start"), (DrawerSide::End, "End"), (DrawerSide::Top, "Top"), (DrawerSide::Bottom, "Bottom")] {
                     Button { key: "{name}", onclick: move |_| drawer_side.set(Some(side)), "From {name}" }
@@ -1128,9 +1081,8 @@ fn DrawerDemo() -> Element {
 #[component]
 fn TypographyDemo() -> Element {
     rsx! {
-        section { class: "container section-tight",
-            h2 { class: "section-title", "Typography" }
-            p { class: "muted", "Heading, lead and muted classes for any element, and a prose wrapper that styles the plain tags of long-form text: headings, lists, quotes, inline code, links and rules." }
+        div {
+            p { class: "muted", "The classes go on any element; the prose wrapper styles plain headings, lists, quotes, inline code, links and rules." }
             div { class: "card", style: "display: grid; gap: var(--space-3); margin-bottom: var(--space-6);",
                 p { class: "h3", "Heading three, as a class" }
                 p { class: "lead", "A lead paragraph opens a page: larger, with a quieter colour." }
@@ -1295,7 +1247,6 @@ mod tests {
             assert!(demo.contains(r#"class="component-page-demo-fill""#), "{slug}: the demo does not fill its slot: {demo}");
             assert!(demo.contains(marker), "{slug}: the demo has no {marker}: {demo}");
             assert!(!demo.contains(r#"<pre class="code""#), "{slug}: the demo repeats the code the page shows below it: {demo}");
-            assert!(!demo.contains(r#"section-tight"></section>"#), "{slug}: the demo leaves an empty section where the code was: {demo}");
             assert_eq!(code.matches(r#"<pre class="code" tabindex="0" aria-label="Code example">"#).count(), 1, "{slug}: {code}");
             // A component is written `Name {`; a set of CSS classes is used as `class: "…"` for each class.
             let uses: Vec<String> = match entry.kind {
@@ -1320,6 +1271,83 @@ mod tests {
         }
         for slug in &table {
             assert!(registry::find("elements", slug).is_some(), "the table lists {slug}, which is not an Elements entry");
+        }
+    }
+
+    /// Categories whose demos are not checked yet. The Motion demos keep their headings on purpose: their rows (such
+    /// as Spotlight, Tilt and Reveal) add information rather than repeat the page title.
+    const DEMO_HEADING_CHECK_SKIPS: [Category; 1] = [Category::Motion];
+
+    /// The text of every `<h1>`..`<h6>` in `html`, in order, tags stripped.
+    fn headings(html: &str) -> Vec<String> {
+        let mut out = Vec::new();
+        let mut rest = html;
+        while let Some(at) = rest.match_indices("<h").map(|(i, _)| i).find(|i| rest.as_bytes().get(i + 2).is_some_and(|b| (b'1'..=b'6').contains(b))) {
+            let close = format!("</h{}>", rest.as_bytes()[at + 2] as char);
+            let Some(end) = rest[at..].find(&close).map(|e| at + e) else { break };
+            let mut text = String::new();
+            let mut in_tag = false;
+            for c in rest[at..end].chars() {
+                match c {
+                    '<' => in_tag = true,
+                    '>' => in_tag = false,
+                    c if !in_tag => text.push(c),
+                    _ => {}
+                }
+            }
+            out.push(text.trim().to_string());
+            rest = &rest[end + close.len()..];
+        }
+        out
+    }
+
+    /// Whether `heading` restates `entry`'s page: its name (case and spaces aside, singular or plural) or, for a
+    /// heading of more than one word, a phrase of its summary.
+    ///
+    /// Limitation: a one-word heading is checked against the name only, so a one-word heading that is a word of the
+    /// summary (but not the name) passes. This is on purpose: the Section demo's own "Base" section is the component
+    /// on show, and "base" is in its summary.
+    fn repeats_page(heading: &str, entry: &registry::Entry) -> bool {
+        let squashed = |s: &str| s.to_lowercase().split_whitespace().collect::<String>();
+        let (h, name) = (squashed(heading), squashed(entry.name));
+        let repeats_name = h == name || h == format!("{name}s") || format!("{h}s") == name;
+        let in_summary = heading.split_whitespace().count() > 1 && entry.summary.to_lowercase().contains(&heading.to_lowercase());
+        repeats_name || in_summary
+    }
+
+    #[test]
+    fn no_demo_heading_repeats_its_page_title_or_summary() {
+        for entry in registry::all().iter().filter(|e| !DEMO_HEADING_CHECK_SKIPS.contains(&e.category)) {
+            assert!(crate::pages::demo(entry.category, entry.slug).is_some(), "{} has no demo", entry.slug);
+            let html = render_at(&entry.route().to_string());
+            let demo = html.split(r#"class="component-page-demo""#).nth(1).unwrap_or_else(|| panic!("{} has no demo", entry.slug));
+            let demo = demo.split(r#"class="component-page-code""#).next().unwrap();
+            for heading in headings(demo) {
+                assert!(!repeats_page(&heading, entry), "{}: the demo has the heading {heading:?}, which repeats the page", entry.slug);
+            }
+        }
+    }
+
+    #[test]
+    fn the_heading_check_catches_the_old_demo_headings_and_nothing_else() {
+        let html = r#"<p>x</p><h2 class="t">Radio <b>group</b></h2><header>no</header><h3>In use</h3>"#;
+        assert_eq!(headings(html), ["Radio group", "In use"]);
+        assert!(headings("<header><hr/><p>none</p></header>").is_empty());
+        let entry = |slug| registry::find("elements", slug).unwrap();
+        for (heading, slug) in [("Buttons", "button"), ("Radio group", "radio-group"), ("hero", "hero"), ("A keyboard key", "kbd")] {
+            assert!(repeats_page(heading, entry(slug)), "{heading:?} should repeat the {slug} page");
+        }
+        for (heading, slug) in [("Base", "section"), ("In use", "button"), ("Keyboard keys", "spinner")] {
+            assert!(!repeats_page(heading, entry(slug)), "{heading:?} does not repeat the {slug} page");
+        }
+    }
+
+    /// The demo subheadings sit straight under the page h1, so they are h2s.
+    #[test]
+    fn the_demo_subheadings_are_second_level() {
+        for (path, text) in [("/elements/button", "In use"), ("/elements/kbd", "Keyboard keys"), ("/elements/spinner", "Keyboard keys")] {
+            let html = render_at(path);
+            assert!(html.contains(&format!(r#"<h2 class="element-subtitle">{text}</h2>"#)), "{path}: {html}");
         }
     }
 
