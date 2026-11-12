@@ -47,12 +47,13 @@ pub fn Shell() -> Element {
                 // Keyed by route so the page-in animation replays on navigation.
                 div { class: "page", key: "{route}", Outlet::<Route> {} }
             }
-        }
-        Footer {
-            brand: rsx! {
-                p { class: "brand", "Atelier UI" }
-                p { class: "muted", "Components for Dioxus, designed with the Atelier skills." }
-            },
+            // Inside .shell-body so that beside the sidebar it sits under the page, not under the sidebar (DAU-154).
+            Footer {
+                brand: rsx! {
+                    p { class: "brand", "Atelier UI" }
+                    p { class: "muted", "Components for Dioxus, designed with the Atelier skills." }
+                },
+            }
         }
     }
 }
@@ -291,6 +292,29 @@ mod tests {
         let wide = block.split("@media (min-width: 64rem)").nth(1).expect("a wide block");
         assert!(declarations(wide, ".shell-body--sidebar").contains("grid-template-columns:16rem"), "{wide}");
         assert!(!wide.contains(".shell-body {"), "only the sidebar layout is a grid: {wide}");
+    }
+
+    /// On every page the footer is the last child of `.shell-body`, straight after `main` (DAU-154).
+    #[test]
+    fn the_footer_follows_main_inside_the_shell_body() {
+        for path in ["/components".to_string(), all()[0].route().to_string(), "/".into(), "/nope".into()] {
+            let html = render_at(&path);
+            let body = &html[html.find(r#"<div class="shell-body"#).unwrap_or_else(|| panic!("{path}: no shell body"))..];
+            let after_main = &body[body.rfind("</main>").unwrap_or_else(|| panic!("{path}: no main")) + "</main>".len()..];
+            assert!(after_main.starts_with(r#"<footer class="footer">"#), "{path}: {after_main}");
+            let after_footer = &after_main[after_main.find("</footer>").unwrap() + "</footer>".len()..];
+            assert!(after_footer.starts_with("</div>"), "{path}: the footer closes the shell body: {after_footer}");
+        }
+    }
+
+    #[test]
+    fn beside_the_sidebar_the_footer_is_under_the_page_and_the_sidebar_spans_both_rows() {
+        let css = include_str!("../assets/gallery.css");
+        let block = css.split("Sidebar (DAU-131)").nth(1).expect("a sidebar block");
+        let wide = block.split("@media (min-width: 64rem)").nth(1).expect("a wide block");
+        assert!(declarations(wide, ".shell-body--sidebar > .sidebar").contains("grid-row:1/span2"), "{wide}");
+        assert!(declarations(wide, ".shell-body--sidebar > main, .shell-body--sidebar > .footer").contains("grid-column:2"), "{wide}");
+        assert!(declarations(wide, ".shell-body--sidebar").contains("grid-template-rows:1frauto"), "the footer row takes no spare height: {wide}");
     }
 
     /// The primary nav's Components link, which goes to the first entry's page.
