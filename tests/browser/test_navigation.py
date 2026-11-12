@@ -21,7 +21,41 @@ try:
 except ImportError:  # pragma: no cover
     expect = None
 
+# Independent of the sidebar, so a registry-order bug that the sidebar and the pager share still fails.
+# From gallery/src/registry.rs: update these when an entry is added at an end, at a category boundary or next to Kbd.
+FIRST = ("/foundations/theme-provider", "ThemeProvider")
+LAST = ("/elements/typography", "Typography")
+CATEGORY_FIRST = {
+    "foundations": ("/foundations/theme-provider", "ThemeProvider"),
+    "motion": ("/motion/count-up", "CountUp"),
+    "hover": ("/hover/arrow", "Arrow"),
+    "widgets": ("/widgets/accordion-group", "AccordionGroup"),
+    "elements": ("/elements/button", "Button"),
+}
+BOUNDARY = (("/foundations/fonts", "Fonts"), ("/motion/count-up", "CountUp"))   # the last Foundations entry, then Motion
+KBD = "/elements/kbd"
+KBD_NEIGHBOURS = ("/elements/aspect-ratio", "/elements/field")
+
+# Selectors.
+SIDEBAR = "nav.sidebar"
+SIDEBAR_PANEL = "#sidebar-panel"
+SIDEBAR_TOGGLE = "#sidebar-toggle"
+SIDEBAR_GROUP = ".sidebar-group"
+CURRENT_IN_SIDEBAR = ".sidebar [aria-current=page]"
+HEADER_LINKS = ".nav-list a"
 PALETTE = ".palette-host dialog"
+
+
+def sidebar_link(pg, href):
+    return pg.locator(f".sidebar-link[href='{href}']")
+
+
+def prev_link(pg):
+    return pg.locator("a.page-turn-link[rel=prev]")
+
+
+def next_link(pg):
+    return pg.locator("a.page-turn-link[rel=next]")
 
 
 def setUpModule():
@@ -37,38 +71,52 @@ class NavCase(harness.BrowserCase):
 
     def at(self, pg, path):
         """Waits for the address bar to show `path`."""
-        expect(pg).to_have_url(harness.url() + path)
+        expect(pg, f"the address bar shows {path}").to_have_url(harness.url() + path)
 
     def h1(self, pg, text):
-        expect(pg.locator("main h1")).to_have_text(text)
-        self.assertEqual(pg.locator("h1").count(), 1)
+        expect(pg.locator("main h1"), f"the page heading is {text}").to_have_text(text)
+        self.assertEqual(pg.locator("h1").count(), 1, "the page has one h1")
 
     def order(self, pg):
         """The sidebar's entries in DOM order, which is registry order: [(href, name)]."""
-        return pg.evaluate("[...document.querySelectorAll('.sidebar-link')].map(a => [a.getAttribute('href'), a.textContent.trim()])")
+        js = "[...document.querySelectorAll('.sidebar-link')].map(a => [a.getAttribute('href'), a.textContent.trim()])"
+        return [tuple(entry) for entry in pg.evaluate(js)]
 
     def entries(self, br):
-        return self.order(self.open(br, "/elements/kbd"))
+        return self.order(self.open(br, KBD))
+
 
 class DeepLink(NavCase):
     @per_browser
-    def test_a_deep_link_loads_its_page(self, name, br):
-        pg = self.open(br, "/elements/kbd"); self.h1(pg, "Kbd")
-        self.assertEqual(urlparse(pg.url).path, "/elements/kbd")
-        expect(pg.locator(".component-page-demo")).to_be_visible()
-        self.assertEqual(pg.errs, [])
+    def test_a_deep_link_loads_its_page_and_marks_it_in_the_sidebar(self, name, br):
+        pg = self.open(br, KBD)
+        self.h1(pg, "Kbd")
+        self.assertEqual(urlparse(pg.url).path, KBD, "the deep link is not redirected")
+        expect(pg.locator(".component-page-demo"), "the demo is on the page").to_be_visible()
+        expect(sidebar_link(pg, KBD), "the sidebar marks the entry").to_have_attribute("aria-current", "page")
+        expect(pg.locator(CURRENT_IN_SIDEBAR), "only that entry is marked").to_have_count(1)
+        self.assertEqual(pg.errs, [], "no page errors")
+
 
 class OldUrls(NavCase):
     @per_browser
     def test_old_category_urls_land_on_the_first_entry_and_show_its_url(self, name, br):
-        order, first = self.entries(br), {}
+        order = self.entries(br)
+        self.assertEqual(order[0], FIRST, "the sidebar starts with the first registry entry")
+        first_in_sidebar = {}
         for href, entry in order:
-            first.setdefault(href.split("/")[1], (href, entry))
-        self.assertEqual(first["elements"][0], "/elements/button")
-        cases = [(f"/{c}", first[c]) for c in ("foundations", "motion", "hover", "widgets", "elements")]
-        for old, (href, entry) in cases + [("/components", tuple(order[0]))]:
-            pg = self.open(br, old); self.at(pg, href); self.h1(pg, entry)
-            self.assertEqual(pg.errs, [], old)
+            first_in_sidebar.setdefault(href.split("/")[1], (href, entry))
+        self.assertEqual(first_in_sidebar, CATEGORY_FIRST, "each sidebar group starts with its category's first entry")
+        cases = [(f"/{category}", first) for category, first in CATEGORY_FIRST.items()]
+        cases.append(("/components", FIRST))
+        for old, (href, entry) in cases:
+            with self.subTest(url=old):
+                pg = self.open(br, old)
+                self.at(pg, href)
+                self.h1(pg, entry)
+                self.assertEqual(pg.errs, [], f"no page errors at {old}")
+                pg.context.close()
+
 
 class Sidebar(NavCase):
     @per_browser
@@ -105,24 +153,48 @@ class Sidebar(NavCase):
         self.at(pg, "/elements/badge"); self.h1(pg, "Badge"); state(False)
         self.assertEqual(pg.errs, [])
 
+
 class PreviousNext(NavCase):
     @per_browser
     def test_a_middle_page_links_its_true_neighbours_and_next_moves_on(self, name, br):
-        pg = self.open(br, "/elements/kbd")
-        order = self.order(pg); i = [h for h, _ in order].index("/elements/kbd")
-        prev, nxt = pg.locator("a.page-turn-link[rel=prev]"), pg.locator("a.page-turn-link[rel=next]")
-        expect(prev).to_have_attribute("href", order[i - 1][0]); expect(nxt).to_have_attribute("href", order[i + 1][0])
-        nxt.click(); self.at(pg, order[i + 1][0]); self.h1(pg, order[i + 1][1])
-        prev.click(); self.at(pg, "/elements/kbd"); self.h1(pg, "Kbd")
-        self.assertEqual(pg.errs, [])
+        pg = self.open(br, KBD)
+        order = self.order(pg)
+        i = [href for href, _ in order].index(KBD)
+        self.assertEqual((order[i - 1][0], order[i + 1][0]), KBD_NEIGHBOURS, "the sidebar agrees with the registry")
+        expect(prev_link(pg), "Previous is the entry before").to_have_attribute("href", KBD_NEIGHBOURS[0])
+        expect(next_link(pg), "Next is the entry after").to_have_attribute("href", KBD_NEIGHBOURS[1])
+        next_link(pg).click()
+        self.at(pg, order[i + 1][0])
+        self.h1(pg, order[i + 1][1])
+        prev_link(pg).click()
+        self.at(pg, KBD)
+        self.h1(pg, "Kbd")
+        self.assertEqual(pg.errs, [], "no page errors")
+
+    @per_browser
+    def test_next_runs_on_across_a_category_boundary(self, name, br):
+        (last_href, last_name), (first_href, first_name) = BOUNDARY
+        pg = self.open(br, last_href)
+        expect(next_link(pg), "Next leads into the next category").to_have_attribute("href", first_href)
+        next_link(pg).click()
+        self.at(pg, first_href)
+        self.h1(pg, first_name)
+        expect(prev_link(pg), "Previous leads back across the boundary").to_have_attribute("href", last_href)
+        prev_link(pg).click()
+        self.at(pg, last_href)
+        self.h1(pg, last_name)
 
     @per_browser
     def test_the_first_page_has_no_previous_and_the_last_has_no_next(self, name, br):
-        order = self.entries(br); first, last = self.open(br, order[0][0]), self.open(br, order[-1][0])
-        expect(first.locator("a.page-turn-link[rel=next]")).to_have_attribute("href", order[1][0])
-        self.assertEqual(first.locator("a.page-turn-link[rel=prev]").count(), 0)
-        expect(last.locator("a.page-turn-link[rel=prev]")).to_have_attribute("href", order[-2][0])
-        self.assertEqual(last.locator("a.page-turn-link[rel=next]").count(), 0)
+        order = self.entries(br)
+        self.assertEqual((order[0], order[-1]), (FIRST, LAST), "the sidebar starts and ends with the registry's ends")
+        first = self.open(br, FIRST[0])
+        expect(next_link(first), "the first page leads to the second").to_have_attribute("href", order[1][0])
+        self.assertEqual(prev_link(first).count(), 0, "the first page has no Previous link")
+        last = self.open(br, LAST[0])
+        expect(prev_link(last), "the last page leads back to the one before").to_have_attribute("href", order[-2][0])
+        self.assertEqual(next_link(last).count(), 0, "the last page has no Next link")
+
 
 class CommandPalette(NavCase):
     def ready(self, pg):
@@ -178,6 +250,7 @@ class CommandPalette(NavCase):
         expect(button).to_have_attribute("aria-expanded", "true"); pg.keyboard.press("Escape"); self.is_closed(pg)
         expect(button).to_be_focused(); expect(button).to_have_attribute("aria-expanded", "false")
 
+
 class HeaderNav(NavCase):
     @per_browser
     def test_the_header_shows_home_and_components_and_marks_the_current_one(self, name, br):
@@ -187,14 +260,19 @@ class HeaderNav(NavCase):
             expect(links.nth(current)).to_have_attribute("aria-current", "page")
             self.assertIsNone(links.nth(1 - current).get_attribute("aria-current"), path)
 
+
 class Home(NavCase):
     @per_browser
     def test_home_is_the_overview_and_its_link_opens_the_components(self, name, br):
-        first, pg = self.entries(br)[0], self.open(br, "/")
-        expect(pg.locator(".section--surface .card")).to_have_count(5)
+        categories = self.open(br, KBD).locator(SIDEBAR_GROUP).count()
+        pg = self.open(br, "/")
+        expect(pg.locator(".section--surface .card"), "one card per category").to_have_count(categories)
         pg.locator("main a", has_text="Browse components").click()
-        self.at(pg, first[0]); self.h1(pg, first[1]); expect(pg.locator("nav.sidebar")).to_be_visible()
-        self.assertEqual(pg.errs, [])
+        self.at(pg, FIRST[0])
+        self.h1(pg, FIRST[1])
+        expect(pg.locator(SIDEBAR), "the components section has the sidebar").to_be_visible()
+        self.assertEqual(pg.errs, [], "no page errors")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
