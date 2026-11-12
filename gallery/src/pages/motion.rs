@@ -1,5 +1,4 @@
 use super::Demo;
-use crate::code::Code;
 use crate::snippets;
 use atelier_ui::prelude::*;
 use dioxus::prelude::*;
@@ -31,8 +30,7 @@ pub fn demo(slug: &str) -> Option<Demo> {
     let (view, code) = match slug {
         "count-up" => (rsx! { CountUpDemo {} }, snippets::COUNT_UP),
         "reveal" => (rsx! { RevealDemo {} }, snippets::REVEAL),
-        // Spotlight is the page's code example; tilt and magnet show theirs under them.
-        "pointer-vars" => (rsx! { PointerEffects {} }, snippets::SPOTLIGHT),
+        "pointer-vars" => (rsx! { PointerEffects {} }, snippets::pointer_vars()),
         _ => return None,
     };
     Some(Demo { view, code })
@@ -119,7 +117,7 @@ fn RevealRows(round: u32) -> Element {
     }
 }
 
-/// Spotlight, tilt and magnet. Tilt and magnet have their code under them; spotlight's is the page's code example.
+/// Spotlight, tilt and magnet. One example covers all three, in the page's Code section.
 #[component]
 fn PointerEffects() -> Element {
     rsx! {
@@ -141,7 +139,6 @@ fn PointerEffects() -> Element {
                             }
                         }
                     }
-                    Code { snippet: snippets::TILT }
                 }
                 div { class: "pointer-demo",
                     div { class: "demo-zone",
@@ -149,7 +146,6 @@ fn PointerEffects() -> Element {
                             button { class: "btn btn--primary magnet", r#type: "button", "Magnetic button" }
                         }
                     }
-                    Code { snippet: snippets::MAGNET }
                 }
             }
         }
@@ -215,7 +211,15 @@ mod tests {
         for live in [r#"class="spotlight card""#, r#"class="tilt card""#, r#"class="btn btn--primary magnet""#] {
             assert_eq!(count(&html, live), 1, "{live}");
         }
-        // Spotlight is the page's code example; tilt and magnet keep theirs under them.
-        assert_eq!(count(&html, r#"<pre class="code" tabindex="0" aria-label="Code example">"#), 3, "{html}");
+        // One example for all three, in the page's Code section.
+        assert_eq!(count(&html, r#"<pre class="code" tabindex="0" aria-label="Code example">"#), 1, "{html}");
+    }
+
+    #[test]
+    fn the_pointer_vars_example_covers_spotlight_tilt_and_magnet() {
+        let code = crate::snippets::snippet("pointer-vars").expect("an example");
+        for marker in [r#"class: "spotlight card""#, r#"class: "tilt card""#, r#"class: "btn btn--primary magnet""#] {
+            assert!(code.contains(marker), "missing {marker}: {code}");
+        }
     }
 }

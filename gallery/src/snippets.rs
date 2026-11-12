@@ -506,6 +506,12 @@ pub const MAGNET: &str = r#"PointerVars { class: "pointer-zone",
     button { class: "btn btn--primary magnet", r#type: "button", "Magnetic button" }
 }"#;
 
+/// The PointerVars page's example: spotlight, tilt and magnet together, as its demo shows them.
+pub fn pointer_vars() -> &'static str {
+    static CODE: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    CODE.get_or_init(|| [SPOTLIGHT, TILT, MAGNET].join("\n\n"))
+}
+
 /// The code for one hover effect, as the Hover page demo builds it.
 pub fn hover(effect: atelier_ui::prelude::Hover) -> &'static str {
     use atelier_ui::prelude::Hover;
@@ -565,7 +571,7 @@ pub fn snippet(slug: &str) -> Option<&'static str> {
         "theme-provider" | "styles" | "fonts" => SETUP,
         "count-up" => COUNT_UP,
         "reveal" => REVEAL,
-        "pointer-vars" => SPOTLIGHT,
+        "pointer-vars" => pointer_vars(),
         "accordion-group" | "accordion" => ACCORDION,
         "tabs" | "tab-panel" => TABS,
         "modal" => MODAL,

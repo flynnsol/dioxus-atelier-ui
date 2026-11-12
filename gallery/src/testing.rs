@@ -305,8 +305,8 @@ mod tests {
 
     #[test]
     fn code_examples_are_keyboard_scrollable_regions_on_every_component_page() {
-        let pages = crate::registry::all().iter().map(|e| (e.route().to_string(), 1));
-        for (path, at_least) in pages.chain([("/motion/pointer-vars".to_string(), 3)]) {
+        for entry in crate::registry::all() {
+            let (path, at_least) = (entry.route().to_string(), 1);
             let html = render_at(&path);
             let found = count(&html, r#"<pre class="code" tabindex="0" aria-label="Code example">"#);
             assert!(found >= at_least, "{path} has {found} code examples, expected at least {at_least}");
@@ -340,10 +340,24 @@ mod tests {
 
     #[test]
     fn every_pointer_effect_on_the_pointer_vars_page_has_its_own_example() {
-        let (spotlight, tilt, magnet) = (crate::snippets::SPOTLIGHT, crate::snippets::TILT, crate::snippets::MAGNET);
-        assert!(spotlight.contains("spotlight") && tilt.contains("tilt") && magnet.contains("magnet"));
         let html = render_at("/motion/pointer-vars");
-        assert_eq!(code_blocks(&html), 3, "one for each of the three pointer effects");
+        // One example, in the Code section, covering all three effects.
+        assert_eq!(code_blocks(&html), 1, "{html}");
+        let code = html.split(r#"class="component-page-code""#).nth(1).expect("a Code section");
+        for marker in ["spotlight card", "tilt card", "btn btn--primary magnet"] {
+            assert!(code.contains(marker), "the example leaves out {marker}: {code}");
+        }
+    }
+
+    /// The demo slot holds only the live demo: every example lives in the page's Code section.
+    #[test]
+    fn no_demo_has_a_code_example_inside_it() {
+        for entry in crate::registry::all() {
+            let html = render_at(&entry.route().to_string());
+            let demo = html.split(r#"class="component-page-demo""#).nth(1).unwrap_or_else(|| panic!("{} has no demo slot", entry.name));
+            let demo = demo.split(r#"class="component-page-code""#).next().unwrap();
+            assert!(!demo.contains(r#"class="code""#), "{}: the demo has a code example inside it", entry.name);
+        }
     }
 
     fn entries_of(category: Category) -> impl Iterator<Item = &'static Entry> {
