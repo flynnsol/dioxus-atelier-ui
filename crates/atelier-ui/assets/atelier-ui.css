@@ -2384,6 +2384,13 @@ html:has(dialog.drawer[open]) { overflow: hidden; scrollbar-gutter: stable; }
   .navigation-menu-panel::before { content: ""; position: absolute; inset-inline: 0; bottom: 100%; height: var(--space-2); }
   .navigation-menu-panel[data-state="open"] { opacity: 1; transform: none; }
 }
+/* An icon-only trigger: the chevron in a 44px square, after the rules above so it wins at every width. Its label is
+   clipped rather than coloured away, so it is read aloud and forced colours cannot reveal it. */
+.navigation-menu-trigger--icon { position: relative; width: 44px; padding: 0; justify-content: center; }
+.navigation-menu-trigger--icon .navigation-menu-trigger-label { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+/* The current card: underlined and bolder, so it never depends on colour alone. */
+.navigation-link-card[aria-current="page"] { background: var(--color-surface-alt); }
+.navigation-link-card[aria-current="page"] .navigation-link-card-title { font-weight: 700; text-decoration-line: underline; text-underline-offset: var(--space-1); }
 @starting-style {
   .navigation-menu-panel[data-state="open"] { opacity: 0; transform: translateY(calc(-1 * var(--space-1))); }
 }

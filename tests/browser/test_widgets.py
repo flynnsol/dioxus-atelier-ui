@@ -1056,7 +1056,7 @@ class PalettePicker(BrowserCase):
             pg = ctx.new_page(); pg.goto(URL + path); pg.wait_for_selector("main h1"); pg.wait_for_timeout(700)
             info = pg.evaluate("""() => {
               const vis = e => { const r = e.getBoundingClientRect(), s = getComputedStyle(e); return r.width > 2 && r.height > 2 && s.visibility !== 'hidden' && s.display !== 'none' };
-              const parts = [...document.querySelectorAll('.nav-brand a, .nav-toggle, .search-open, .palette-picker .dropdown-button, .theme-toggle, .nav-list a')].filter(vis)
+              const parts = [...document.querySelectorAll('.nav-brand a, .nav-toggle, .search-open, .palette-picker .dropdown-button, .theme-toggle, .nav-list a, .navigation-menu-trigger')].filter(vis)
                 .map(e => { const r = e.getBoundingClientRect(); return { n: (e.id || e.className || e.tagName).toString().split(' ')[0], l: r.left, r: r.right, t: r.top, b: r.bottom } });
               const overlaps = [];
               for (let i = 0; i < parts.length; i++) for (let j = i + 1; j < parts.length; j++) { const a = parts[i], b = parts[j];

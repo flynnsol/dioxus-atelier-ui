@@ -9,20 +9,83 @@ fn section_current(route: &Route) -> Option<&'static str> {
     (route.in_components() && *route != Route::components()).then_some("page")
 }
 
-/// Page frame: skip link, header with navigation, palette picker and theme toggle, content, footer.
-/// The components section adds the sidebar beside the content; other pages take the full width.
+/// How many entries of each category the Components dropdown lists.
+const MENU_ENTRIES: usize = 4;
+/// The rows each dropdown column spans (`--menu-rows`): title, blurb, the entries and the "All" link.
+const MENU_ROWS: usize = MENU_ENTRIES + 3;
+
+/// One line on what a category holds, under its name in the Components dropdown.
+fn blurb(category: Category) -> &'static str {
+    match category {
+        Category::Foundations => "Theme, palettes, styles and fonts.",
+        Category::Motion => "Counters, reveals and pointer vars.",
+        Category::Hover => "Effects for links, cards and images.",
+        Category::Widgets => "Accordions, tabs, modals, carousels.",
+        Category::Elements => "Buttons, forms, overlays and chat.",
+    }
+}
+
+/// The header's Components dropdown from 48rem (a phone keeps the plain link). The Components link before it still
+/// opens the first page, so its trigger is an icon-only chevron named "Browse components". One column per category:
+/// what it holds, its first `MENU_ENTRIES` entries and, if it has more, its first page. The current entry's card is
+/// `aria-current`; its category's title is underlined. Plain clicks on a card go through the router, not a reload.
+#[component]
+fn ComponentsMenu(current: Option<registry::Entry>) -> Element {
+    let navigator = navigator();
+    let go = move |href: String| {
+        if let Ok(to) = href.parse::<Route>() {
+            navigator.push(to);
+        }
+    };
+    rsx! {
+        div { class: "gallery-menu",
+            NavigationMenu { id: "gallery-menu", label: "Component categories",
+                NavigationTrigger { label: "Browse components", icon_only: true,
+                    NavigationPanel {
+                        div { class: "gallery-menu-columns", style: "--menu-rows: {MENU_ROWS}",
+                            for (category, entries) in Category::ALL.map(|c| (c, registry::all().iter().filter(|e| e.category == c).collect::<Vec<_>>())) {
+                                div { class: "navigation-menu-group", key: "{category.slug()}",
+                                    p { class: if current.is_some_and(|e| e.category == category) { "navigation-menu-group-title is-current" } else { "navigation-menu-group-title" },
+                                        "{category.label()}"
+                                    }
+                                    p { class: "gallery-menu-blurb", "{blurb(category)}" }
+                                    for entry in entries.iter().take(MENU_ENTRIES) {
+                                        NavigationLinkCard { key: "{entry.slug}", href: entry.route().to_string(), title: entry.name, current: current == Some(**entry), onnavigate: go }
+                                    }
+                                    if entries.len() > MENU_ENTRIES {
+                                        div { class: "gallery-menu-all",
+                                            NavigationLinkCard { href: Route::first_of(category).to_string(), title: format!("All {} in {}", entries.len(), category.label()), onnavigate: go }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Page frame: skip link, header with navigation, the Components dropdown, Search, palette picker and theme toggle,
+/// content, footer. The components section adds the sidebar beside the content; other pages take the full width.
 #[component]
 pub fn Shell() -> Element {
     let route = use_route::<Route>();
     let search = use_signal(|| false);
     let sidebar = route.in_components();
     let components = Route::components();
+    let entry = match &route {
+        Route::ComponentPage { category, slug } => registry::find(category, slug).copied(),
+        _ => None,
+    };
     rsx! {
         a { class: "skip-link", href: "#main", "Skip to content" }
         Nav {
             label: "Primary",
             brand: rsx! { Link { class: "brand", to: Route::Home {}, "Atelier UI" } },
             actions: rsx! {
+                ComponentsMenu { current: entry }
                 crate::search::SearchButton { open: search }
                 PalettePicker {}
                 ThemeToggle {}
@@ -211,15 +274,19 @@ mod tests {
         html.split("</header>").next().unwrap()
     }
 
-    /// Page-wide, `aria-current` is on exactly two links: `href` in the sidebar, and Components in the primary nav.
+    /// Page-wide, `aria-current` is on `href` in the sidebar, Components in the primary nav and, when the dropdown
+    /// shows the entry, its card there; nowhere else.
     fn assert_current(html: &str, href: &str) {
         let side = sidebar(html);
         assert_eq!(side.matches(CURRENT).count(), 1, "{side}");
         let link = side.split("<a").find(|a| a.contains(&format!(r#"href="{href}""#))).unwrap();
         assert!(link.contains(CURRENT), "{link}");
-        assert_eq!(header(html).matches(CURRENT).count(), 1, "{}", header(html));
+        let nav = header(html).split(r#"<div class="nav-actions">"#).next().unwrap();
+        assert_eq!(nav.matches(CURRENT).count(), 1, "{nav}");
         assert!(components_link(html).contains(CURRENT), "{}", components_link(html));
-        assert_eq!(html.matches(CURRENT).count(), 2, "nowhere else: {html}");
+        let card = format!(r#"href="{href}" aria-current="page""#);
+        assert_eq!(dropdown(html).matches(CURRENT).count(), usize::from(dropdown(html).contains(&card)), "{}", dropdown(html));
+        assert_eq!(html.matches(CURRENT).count(), 2 + dropdown(html).matches(CURRENT).count(), "nowhere else: {html}");
     }
 
     #[test]
@@ -344,6 +411,75 @@ mod tests {
         let at = css.find(&format!("{selector} {{")).unwrap_or_else(|| panic!("{selector} rule missing"));
         let body = &css[at..];
         body[body.find('{').unwrap() + 1..body.find('}').unwrap()].split_whitespace().collect()
+    }
+
+    /// The header's Components dropdown panel, up to the end of its menu.
+    fn dropdown(html: &str) -> &str {
+        let h = header(html);
+        let at = h.find(r#"id="gallery-menu-panel-0""#).unwrap_or_else(|| panic!("no Components dropdown: {h}"));
+        &h[at..at + h[at..].find("</nav>").unwrap()]
+    }
+
+    fn groups(panel: &str) -> Vec<&str> {
+        panel.split(r#"<div class="navigation-menu-group""#).skip(1).collect()
+    }
+
+    /// The value of `attr` on the first tag in `tag`, if it has one.
+    fn attr<'a>(tag: &'a str, attr: &str) -> Option<&'a str> {
+        let tag = &tag[..tag.find('>').unwrap()];
+        tag.split(&format!(r#" {attr}=""#)).nth(1).map(|v| v.split('"').next().unwrap())
+    }
+
+    /// Per category: its title, first entries and, if it has more, its first page; every link a registered page. No
+    /// group has more items than the rows it spans. The chevron is a button named for screen readers that controls it.
+    #[test]
+    fn the_components_dropdown_has_a_group_per_category_linking_registered_pages() {
+        let html = render_at("/");
+        let h = header(&html);
+        let button = &h[h[..h.find(r#"id="gallery-menu-item-0""#).unwrap()].rfind("<button").unwrap()..];
+        assert_eq!((attr(button, "type"), attr(button, "aria-expanded")), (Some("button"), Some("false")), "{button}");
+        assert!(h.contains(&format!(r#"id="{}""#, attr(button, "aria-controls").unwrap())), "it controls the panel");
+        let name = &button[button.find("navigation-menu-trigger-label").expect("a visually hidden name")..];
+        assert!(name.starts_with(r#"navigation-menu-trigger-label">Browse components<"#), "{name}");
+        let rows = format!("--menu-rows: {}", super::MENU_ROWS);
+        assert!(dropdown(&html).contains(&format!(r#"<div class="gallery-menu-columns" style="{rows}">"#)), "{}", dropdown(&html));
+        let groups = groups(dropdown(&html));
+        assert_eq!(groups.len(), Category::ALL.len(), "{}", dropdown(&html));
+        for (category, group) in Category::ALL.into_iter().zip(groups) {
+            assert!(group.contains(&format!(r#"class="navigation-menu-group-title">{}</p>"#, category.label())), "{group}");
+            let entries: Vec<_> = all().iter().filter(|e| e.category == category).collect();
+            let shown = entries.len().min(super::MENU_ENTRIES);
+            let mut wanted: Vec<String> = entries[..shown].iter().map(|e| e.route().to_string()).collect();
+            wanted.extend((entries.len() > shown).then(|| Route::first_of(category).to_string()));
+            let links: Vec<&str> = group.split(r#"href=""#).skip(1).map(|s| s.split('"').next().unwrap()).collect();
+            assert_eq!(links, wanted, "{group}");
+            assert!(links.iter().all(|l| l.parse::<Route>().is_ok_and(|r| r.in_components())), "{links:?}");
+            assert_eq!(group.matches(r#"class="gallery-menu-all""#).count(), usize::from(entries.len() > shown), "{group}");
+            // Title, blurb, the cards (the "All" card inside its wrapper): never more than the rows a group spans.
+            assert!(2 + links.len() <= super::MENU_ROWS, "{group}");
+        }
+    }
+
+    #[test]
+    fn the_dropdown_marks_the_current_entry_and_category_and_shows_from_48rem() {
+        assert!(!dropdown(&render_at("/")).contains("aria-current") && !dropdown(&render_at("/")).contains("is-current"));
+        for entry in Category::ALL.map(|c| all().iter().find(|e| e.category == c).unwrap()) {
+            let html = render_at(&entry.route().to_string());
+            let groups = groups(dropdown(&html));
+            let current: Vec<&&str> = groups.iter().filter(|g| g.contains("is-current")).collect();
+            assert_eq!(current.len(), 1, "{}: {current:?}", entry.slug);
+            assert!(current[0].contains(&format!(r#"class="navigation-menu-group-title is-current">{}</p>"#, entry.category.label())));
+            assert!(current[0].contains(&format!(r#"href="{}" aria-current="page""#, entry.route())), "{}", current[0]);
+            assert_eq!(dropdown(&html).matches("aria-current").count(), 1, "only the entry's card, not the title");
+        }
+        let css = include_str!("../assets/gallery.css");
+        assert!(declarations(css, ".gallery-menu").contains("display:none"), "the phone header keeps its plain Components link");
+        let wide = css.split("Components dropdown (DAU-158)").nth(1).and_then(|b| b.split("@media (min-width: 48rem)").nth(1));
+        assert!(declarations(wide.expect("a wide block"), ".gallery-menu").contains("display:block"));
+        let title = declarations(css, ".gallery-menu .navigation-menu-group-title.is-current");
+        assert!(title.contains("text-decoration-line:underline"), "not colour alone: {title}");
+        assert!(css.contains("@supports not (grid-template-rows: subgrid)"), "without subgrid the entries just stack");
+        assert!(declarations(css, ".gallery-menu .navigation-menu-group").contains("grid-row:spanvar(--menu-rows)"));
     }
 
     #[test]

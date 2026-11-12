@@ -132,6 +132,12 @@ fn place_script(base: &str, trigger: &str) -> String {
     )
 }
 
+/// Whether a click is a plain one, which a card's `onnavigate` takes over: the primary button (or none, for a click
+/// from the keyboard) and no modifier key.
+pub(crate) fn plain_click(button: Option<dioxus::html::input_data::MouseButton>, modifiers: Modifiers) -> bool {
+    button.is_none_or(|b| b == dioxus::html::input_data::MouseButton::Primary) && modifiers.is_empty()
+}
+
 fn focus(id: &str) {
     document::eval(&format!("document.getElementById('{}')?.focus()", js_str(id)));
 }
@@ -359,6 +365,10 @@ pub fn NavigationTrigger(
     /// The button text; a chevron follows it and turns over when the panel is open.
     #[props(into)]
     label: String,
+    /// Shows only the chevron, in a 44px square: `label` stays the button's name, visually hidden but read aloud. For
+    /// a trigger beside a link that already says what it opens.
+    #[props(default)]
+    icon_only: bool,
     /// One `NavigationPanel`.
     children: Element,
 ) -> Element {
@@ -389,7 +399,7 @@ pub fn NavigationTrigger(
                 });
             },
             button {
-                class: "navigation-menu-trigger",
+                class: if icon_only { "navigation-menu-trigger navigation-menu-trigger--icon" } else { "navigation-menu-trigger" },
                 id: menu.item(i),
                 r#type: "button",
                 aria_expanded: "{open}",
@@ -412,7 +422,11 @@ pub fn NavigationTrigger(
                         document::eval(&enter);
                     }
                 },
-                "{label}"
+                if icon_only {
+                    span { class: "navigation-menu-trigger-label", "{label}" }
+                } else {
+                    "{label}"
+                }
                 svg { class: "navigation-menu-chevron", view_box: "0 0 16 16", "aria-hidden": "true", "focusable": "false",
                     path { d: "M4 6l4 4 4-4", fill: "none", stroke: "currentColor", stroke_width: "1.5", stroke_linecap: "round", stroke_linejoin: "round" }
                 }
@@ -466,13 +480,26 @@ pub fn NavigationLinkCard(
     /// A decorative icon (an inline SVG) in a tinted tile before the text; hidden from screen readers.
     #[props(default)]
     icon: Option<Element>,
+    /// Marks the card as the page you are on (`aria-current="page"`, drawn underlined and bolder).
+    #[props(default)]
+    current: bool,
+    /// Takes over a plain left click: the browser's navigation is prevented and this gets `href`, for example to
+    /// push a router route. Clicks with a modifier key are left to the browser (a new tab, a download).
+    #[props(default)]
+    onnavigate: Option<EventHandler<String>>,
 ) -> Element {
     let menu = try_use_context::<Menu>();
+    let to = href.clone();
     rsx! {
         a {
             class: "navigation-link-card",
             href: "{href}",
-            onclick: move |_| {
+            aria_current: if current { Some("page") } else { None },
+            onclick: move |e: MouseEvent| {
+                if let (Some(go), true) = (&onnavigate, plain_click(e.trigger_button(), e.modifiers())) {
+                    e.prevent_default();
+                    go.call(to.clone());
+                }
                 if let Some(menu) = &menu {
                     menu.send(MenuEvent::Outside);
                 }
@@ -656,6 +683,45 @@ mod tests {
         unique.sort();
         unique.dedup();
         assert_eq!(unique.len(), ids.len(), "duplicate ids: {ids:?}");
+    }
+
+    #[test]
+    fn an_icon_only_trigger_keeps_its_label_as_a_visually_hidden_name_and_a_card_can_be_current() {
+        fn app() -> Element {
+            rsx! {
+                NavigationMenu { id: "m", label: "Main",
+                    NavigationTrigger { label: "Browse", icon_only: true,
+                        NavigationPanel { NavigationLinkCard { href: "/a", title: "A", current: true } }
+                    }
+                }
+            }
+        }
+        let html = render(app);
+        let at = html.find(r#"id="m-item-0""#).unwrap();
+        let button = &html[html[..at].rfind("<button").unwrap()..];
+        let button = &button[..button.find("</button>").unwrap()];
+        assert!(button.contains(r#"class="navigation-menu-trigger navigation-menu-trigger--icon""#), "{button}");
+        assert!(button.contains(r#"<span class="navigation-menu-trigger-label">Browse</span><svg"#), "the name is the button's text: {button}");
+        assert!(!button.contains("aria-label"), "{button}");
+        assert!(html.contains(r#"<a class="navigation-link-card" href="/a" aria-current="page">"#), "{html}");
+        // The hidden name uses the clip pattern (still read, and still there in forced colours), not transparent text.
+        let label = declarations(".navigation-menu-trigger--icon .navigation-menu-trigger-label");
+        assert!(label.contains("clip: rect(0 0 0 0)") && label.contains("position: absolute") && !label.contains("transparent"), "{label}");
+        assert!(declarations(".navigation-menu-trigger--icon").contains("width: 44px"));
+        // The current card is marked by more than colour.
+        let current = declarations(r#".navigation-link-card[aria-current="page"] .navigation-link-card-title"#);
+        assert!(current.contains("text-decoration-line: underline") && current.contains("font-weight: 700"), "{current}");
+    }
+
+    #[test]
+    fn onnavigate_takes_plain_clicks_only() {
+        use dioxus::html::input_data::MouseButton;
+        assert!(plain_click(Some(MouseButton::Primary), Modifiers::empty()));
+        assert!(plain_click(None, Modifiers::empty()), "Enter on a focused link");
+        for m in [Modifiers::CONTROL, Modifiers::META, Modifiers::SHIFT, Modifiers::ALT] {
+            assert!(!plain_click(Some(MouseButton::Primary), m), "{m:?} opens a tab or window");
+        }
+        assert!(!plain_click(Some(MouseButton::Auxiliary), Modifiers::empty()));
     }
 
     fn declarations(selector: &str) -> String {

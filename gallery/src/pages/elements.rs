@@ -1599,7 +1599,7 @@ mod tests {
         assert!(html.contains(r#"<nav class="navigation-menu" id="site-menu" aria-label="Example menu" data-state="closed">"#), "{html}");
         assert!(html.contains(r#"type="button" aria-expanded="false" aria-controls="site-menu-panel-0""#), "{html}");
         assert!(html.contains(r#"class="navigation-menu-featured""#) && html.contains(r#"class="navigation-link-card-icon""#), "{html}");
-        for text in ["NavigationMenu {", "NavigationItem {", "NavigationTrigger {", "NavigationPanel {", "NavigationLinkCard {", "featured:", "icon:", "navigation-menu-group"] {
+        for text in ["NavigationMenu {", "NavigationItem {", "NavigationTrigger {", "NavigationPanel {", "NavigationLinkCard {", "featured:", "icon:", "navigation-menu-group", "icon_only:", "current: false", "onnavigate:"] {
             assert!(snippets::NAVIGATION_MENU.contains(text), "the example leaves out {text:?}");
         }
         assert!(snippets::all().contains(&snippets::NAVIGATION_MENU));

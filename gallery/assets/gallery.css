@@ -16,6 +16,30 @@
   .palette-picker .dropdown-label { position: static; width: auto; height: auto; margin: 0; overflow: hidden; clip: auto; }
 }
 .btn.theme-toggle { padding: 0; width: 44px; height: 44px; justify-content: center; }
+
+/* Components dropdown (DAU-158): the library NavigationMenu with an icon-only trigger, first in the header actions.
+   Hidden on a phone, where the menu keeps the plain Components link (the sidebar lists the rest). From 48rem the
+   header's gap narrows so the chevron sits just after the Components link, and a margin keeps Search clear: positive
+   gaps only, so nothing can overlap. The header's stacking context keeps the panel over the sticky sidebar. */
+.gallery-menu { display: none; }
+/* The panel sits a little lower than the library's, clear of the header's border; the bridge grows to match. */
+.gallery-menu .navigation-menu-panel { grid-template-columns: minmax(0, 1fr); top: calc(100% + var(--space-3)); }
+.gallery-menu .navigation-menu-panel::before { height: var(--space-3); }
+/* The scroller is this inner wrapper, not the panel, so the bridge above the panel is never clipped. Each column spans
+   --menu-rows rows (MENU_ROWS, set from Rust) shared by every column, so the entries line up whatever the blurb. */
+.gallery-menu-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(9rem, 100%), 1fr)); gap: 0 var(--space-3); max-height: calc(100dvh - var(--space-24)); overflow-y: auto; padding: var(--space-1); }
+.gallery-menu .navigation-menu-group { grid-row: span var(--menu-rows); grid-template-rows: subgrid; gap: 0; }
+@supports not (grid-template-rows: subgrid) {
+  .gallery-menu .navigation-menu-group { grid-row: auto; gap: var(--space-1); }
+}
+.gallery-menu .navigation-menu-group-title.is-current { color: var(--color-accent-text); text-decoration-line: underline; text-underline-offset: var(--space-1); }
+.gallery-menu-blurb { margin: var(--space-1) 0 var(--space-2); padding-inline: var(--space-3); color: var(--color-text-muted); font-size: var(--text-small); line-height: 1.4; }
+.gallery-menu .navigation-link-card { padding-block: var(--space-2); align-items: center; }
+.gallery-menu-all .navigation-link-card-title { color: var(--color-accent-text); font-size: var(--text-small); }
+@media (min-width: 48rem) {
+  .gallery-menu { display: block; margin-inline-end: var(--space-3); }
+  header.nav .nav-inner { column-gap: var(--space-2); }
+}
 main:focus { outline: none; }
 
 /* ---------- Sections and grids ---------- */

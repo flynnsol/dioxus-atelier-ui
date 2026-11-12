@@ -289,6 +289,7 @@ Popover {
 }"#;
 pub const NAVIGATION_MENU: &str = r#"NavigationMenu { label: "Main",   // names the nav landmark; a row from 48rem, a disclosure list below
     NavigationTrigger { label: "Components",   // a button: click, Enter, Space or the down arrow opens its panel
+        icon_only: false,   // true: just the chevron, with the label as its visually hidden name (beside a link)
         NavigationPanel {
             featured: rsx! { p { "New this month" } a { href: "/new", "See what is new" } },   // optional, beside the groups
             div { class: "navigation-menu-group",
@@ -298,6 +299,8 @@ pub const NAVIGATION_MENU: &str = r#"NavigationMenu { label: "Main",   // names 
                     title: "Button",
                     description: "Actions in three variants",   // one line
                     icon: rsx! { svg { /* decorative */ } },
+                    current: false,   // true on the page you are on: aria-current, underlined and bolder
+                    onnavigate: move |href: String| { navigator().push(href); },   // plain clicks via the router
                 }
             }
         }
