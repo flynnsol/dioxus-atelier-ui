@@ -6,94 +6,28 @@ Every test runs in Chromium and Firefox. Run from the repo root:
     .venv/bin/python -m playwright install chromium firefox     # once
     .venv/bin/python tests/browser/test_widgets.py
 
-By default it builds a release gallery (`dx build --release --web`) and serves it with a fallback to
-index.html, so deep links like /widgets work. To reuse a running `dx serve`, set
-GALLERY_URL=http://localhost:8080. Other settings: ATELIER_UI_TARGET_DIR (build output, outside the repo),
-ATELIER_CHROME (a Chromium binary), ATELIER_FIREFOX (a Firefox binary).
+The build, the server and the settings (GALLERY_URL, ATELIER_UI_TARGET_DIR, ATELIER_CHROME, ATELIER_FIREFOX)
+are shared with the other browser tests in harness.py; see its docstring.
 
 Why browser tests as well as the Rust ones: the Rust tests render on the host, and the browser differs.
 For example `inert: false` is written as inert="false" there, which still means inert, so a carousel's
 active slide could not take focus while every server-side test passed.
 """
-import functools, glob, http.server, os, subprocess, sys, tempfile, threading, unittest
-from pathlib import Path
+import os, sys, unittest
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # finds harness however the tests are started
+import harness
+from harness import BROWSERS, per_browser
 
-try:
-    from playwright.sync_api import sync_playwright
-except ImportError:  # pragma: no cover
-    sync_playwright = None
-
-ROOT = Path(__file__).resolve().parents[2]
-BROWSERS = {}
-URL = None
-_state = {}
-
-
-def _find(patterns):
-    for pattern in patterns:
-        found = sorted(glob.glob(os.path.expanduser(pattern)))
-        if found:
-            return found[-1]
-    return None
+URL = None   # the gallery URL, set by setUpModule
 
 
 def setUpModule():
     global URL
-    if sync_playwright is None:
-        raise unittest.SkipTest("playwright is not installed (pip install playwright)")
-    if os.environ.get("GALLERY_URL"):
-        URL = os.environ["GALLERY_URL"].rstrip("/")
-    else:
-        target = Path(os.environ.get("ATELIER_UI_TARGET_DIR", Path(tempfile.gettempdir()) / "atelier-ui-target"))
-        subprocess.run(["dx", "build", "--release", "--web"], cwd=ROOT / "gallery", check=True,
-                       env={**os.environ, "CARGO_TARGET_DIR": str(target)},
-                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        public = next(target.glob("dx/gallery/release/web/public"))
-
-        class SpaHandler(http.server.SimpleHTTPRequestHandler):
-            def __init__(self, *a, **k):
-                super().__init__(*a, directory=str(public), **k)
-
-            def send_head(self):  # unknown paths without an extension are client-side routes
-                path = self.translate_path(self.path)
-                if not os.path.exists(path) and "." not in os.path.basename(self.path):
-                    self.path = "/index.html"
-                return super().send_head()
-
-            def log_message(self, *a):
-                pass
-
-        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), SpaHandler)
-        threading.Thread(target=server.serve_forever, daemon=True).start()
-        _state["server"] = server
-        URL = f"http://127.0.0.1:{server.server_address[1]}"
-    pw = sync_playwright().start()
-    _state["pw"] = pw
-    chrome = os.environ.get("ATELIER_CHROME") or _find(["~/.cache/ms-playwright/chromium-*/chrome-linux*/chrome"])
-    # Real scrollbars: Playwright's default hides them, which hides the layout shift a modal can cause.
-    kw = {"args": ["--no-sandbox"], "ignore_default_args": ["--hide-scrollbars"]}
-    BROWSERS["chromium"] = pw.chromium.launch(executable_path=chrome, **kw) if chrome else pw.chromium.launch(**kw)
-    firefox = os.environ.get("ATELIER_FIREFOX")
-    BROWSERS["firefox"] = pw.firefox.launch(executable_path=firefox) if firefox else pw.firefox.launch()
+    URL = harness.start()
 
 
 def tearDownModule():
-    for b in BROWSERS.values():
-        b.close()
-    if "pw" in _state:
-        _state["pw"].stop()
-    if "server" in _state:
-        _state["server"].shutdown()
-
-
-def per_browser(test):
-    """Run a test method in every browser, reporting each as its own subtest: test(self, name, browser)."""
-    @functools.wraps(test)
-    def run(self):
-        for name, browser in BROWSERS.items():
-            with self.subTest(browser=name):
-                test(self, name, browser)
-    return run
+    harness.stop()
 
 
 def HEADER(pg):
@@ -101,15 +35,9 @@ def HEADER(pg):
     return pg.locator("header.nav").first
 
 
-class BrowserCase(unittest.TestCase):
+class BrowserCase(harness.BrowserCase):
     def open(self, browser, path, reduced="no-preference"):
-        ctx = browser.new_context(viewport={"width": 1280, "height": 900}, reduced_motion=reduced)
-        self.addCleanup(ctx.close)
-        pg = ctx.new_page()
-        pg.errs = []
-        pg.on("pageerror", lambda e: pg.errs.append(str(e)))
-        pg.goto(URL + path)
-        pg.wait_for_selector("main h1")
+        pg = super().open(browser, path, reduced=reduced)
         pg.wait_for_timeout(900)
         return pg
 
