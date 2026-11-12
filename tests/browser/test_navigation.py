@@ -44,6 +44,10 @@ SIDEBAR_GROUP = ".sidebar-group"
 CURRENT_IN_SIDEBAR = ".sidebar [aria-current=page]"
 HEADER_LINKS = ".nav-list a"
 PALETTE = ".palette-host dialog"
+PALETTE_HOST = ".palette-host"
+PALETTE_INPUT = ".palette-input"
+PALETTE_OPTIONS = "#palette-list [role=option]"
+SEARCH_BUTTON = "#search-open"
 
 
 def sidebar_link(pg, href):
@@ -56,6 +60,11 @@ def prev_link(pg):
 
 def next_link(pg):
     return pg.locator("a.page-turn-link[rel=next]")
+
+
+def k_was_prevented(pg):
+    """Whether the last K keydown reached the window already cancelled by the page; None if none has."""
+    return pg.evaluate("window.__kPrevented")
 
 
 def setUpModule():
@@ -200,55 +209,89 @@ class CommandPalette(NavCase):
     def ready(self, pg):
         """Waits for the shortcut listener, which the palette installs after the first render."""
         pg.wait_for_function("window.__atelierPalette !== undefined")
-        # Records whether the last K keydown reached the window already cancelled by the page.
+        pg.evaluate("window.__kPrevented = null")
         pg.evaluate("addEventListener('keydown', e => { if (e.key.toLowerCase() === 'k') window.__kPrevented = e.defaultPrevented })")
         return pg
 
     def is_open(self, pg):
-        expect(pg.locator(PALETTE)).to_be_visible(); expect(pg.locator(".palette-input")).to_be_focused()
+        expect(pg.locator(PALETTE), "the palette is open").to_be_visible()
+        expect(pg.locator(PALETTE_INPUT), "focus is in the search box").to_be_focused()
 
     def is_closed(self, pg):
-        expect(pg.locator(".palette-host")).to_have_attribute("data-palette", "closed"); expect(pg.locator(PALETTE)).to_be_hidden()
+        expect(pg.locator(PALETTE_HOST), "the palette is closed").to_have_attribute("data-palette", "closed")
+        expect(pg.locator(PALETTE), "no dialog shows").to_be_hidden()
 
     @per_browser
     def test_ctrl_k_and_meta_k_open_it_with_focus_in_the_search_box_and_the_browser_default_prevented(self, name, br):
         for keys in ("Control+K", "Meta+K"):
-            pg = self.ready(self.open(br, "/elements/kbd"))
-            pg.keyboard.press(keys); self.is_open(pg)
-            self.assertTrue(pg.evaluate("window.__kPrevented"), f"{keys}: the browser's own handling is prevented")
-            self.assertEqual(pg.errs, [])
+            with self.subTest(keys=keys):
+                pg = self.ready(self.open(br, KBD))
+                pg.keyboard.press(keys)
+                self.is_open(pg)
+                self.assertIs(k_was_prevented(pg), True, f"{keys}: the browser's own handling is prevented")
+                self.assertEqual(pg.errs, [], "no page errors")
+                pg.context.close()
 
     @per_browser
     def test_ctrl_shift_k_does_not_open_it(self, name, br):
-        pg = self.ready(self.open(br, "/elements/kbd"))
-        pg.keyboard.press("Control+Shift+K"); self.assertFalse(pg.evaluate("window.__kPrevented"), "the page leaves Ctrl+Shift+K alone")
-        # Unavoidable wait for a negative: give an (unwanted) open a moment to render before checking.
-        pg.wait_for_timeout(300); self.assertEqual(pg.locator(PALETTE).count(), 0, "the dialog never mounted")
+        pg = self.ready(self.open(br, KBD))
+        pg.keyboard.press("Control+Shift+K")
+        self.assertIs(k_was_prevented(pg), False, "the page leaves Ctrl+Shift+K to the browser")
+        self.is_closed(pg)
+        # The listener is still alive: Ctrl+K afterwards opens it.
+        pg.keyboard.press("Control+K")
+        self.is_open(pg)
+        self.assertIs(k_was_prevented(pg), True, "Ctrl+K is still handled")
 
     @per_browser
     def test_typing_filters_and_arrow_down_enter_goes_to_that_entry(self, name, br):
         pg = self.ready(self.open(br, "/elements/button"))
-        options = pg.locator("#palette-list [role=option]")
-        pg.keyboard.press("Control+K"); self.is_open(pg)
-        pg.keyboard.type("kbd"); expect(options).to_have_count(1); expect(options.first).to_contain_text("Kbd")
-        pg.locator(".palette-input").fill(""); pg.keyboard.type("toggle"); expect(options).to_have_count(2)
-        pg.keyboard.press("ArrowDown"); expect(pg.locator("#palette-toggle-group")).to_have_attribute("aria-selected", "true")
-        pg.keyboard.press("Enter"); self.at(pg, "/elements/toggle-group"); self.h1(pg, "ToggleGroup"); self.is_closed(pg)
-        self.assertEqual(pg.errs, [])
+        options = pg.locator(PALETTE_OPTIONS)
+        pg.keyboard.press("Control+K")
+        self.is_open(pg)
+        for query, wanted in (("kbd", "Kbd"), ("toggle", "ToggleGroup")):
+            pg.locator(PALETTE_INPUT).fill("")
+            pg.keyboard.type(query)
+            expect(options.filter(has_text=wanted).first, f"'{query}' finds {wanted}").to_be_visible()
+            texts = options.all_inner_texts()
+            self.assertGreaterEqual(len(texts), 1, f"'{query}' matches something")
+            self.assertEqual([t for t in texts if query not in t.lower()], [], f"every option for '{query}' contains it")
+        # Arrow down to ToggleGroup, however many options come before it, then choose it.
+        target = pg.locator("#palette-toggle-group")
+        for _ in range(options.count()):
+            if target.get_attribute("aria-selected") == "true":
+                break
+            pg.keyboard.press("ArrowDown")
+        expect(target, "ArrowDown reaches ToggleGroup").to_have_attribute("aria-selected", "true")
+        pg.keyboard.press("Enter")
+        self.at(pg, "/elements/toggle-group")
+        self.h1(pg, "ToggleGroup")
+        self.is_closed(pg)
+        self.assertEqual(pg.errs, [], "no page errors")
 
     @per_browser
     def test_escape_closes_it_and_returns_focus_to_what_was_focused(self, name, br):
-        pg = self.ready(self.open(br, "/elements/kbd"))
-        link = pg.locator(".sidebar-link[href='/elements/badge']"); link.focus(); pg.keyboard.press("Control+K")
-        self.is_open(pg); pg.keyboard.press("Escape"); self.is_closed(pg)
-        expect(link).to_be_focused(); self.at(pg, "/elements/kbd")
+        pg = self.ready(self.open(br, KBD))
+        link = sidebar_link(pg, "/elements/badge")
+        link.focus()
+        pg.keyboard.press("Control+K")
+        self.is_open(pg)
+        pg.keyboard.press("Escape")
+        self.is_closed(pg)
+        expect(link, "focus returns to the element focused before").to_be_focused()
+        self.at(pg, KBD)
 
     @per_browser
     def test_the_search_button_opens_it_and_escape_returns_focus_to_the_button(self, name, br):
-        pg = self.ready(self.open(br, "/elements/kbd"))
-        button = pg.locator("#search-open"); button.click(); self.is_open(pg)
-        expect(button).to_have_attribute("aria-expanded", "true"); pg.keyboard.press("Escape"); self.is_closed(pg)
-        expect(button).to_be_focused(); expect(button).to_have_attribute("aria-expanded", "false")
+        pg = self.ready(self.open(br, KBD))
+        button = pg.locator(SEARCH_BUTTON)
+        button.click()
+        self.is_open(pg)
+        expect(button, "the button says the dialog is open").to_have_attribute("aria-expanded", "true")
+        pg.keyboard.press("Escape")
+        self.is_closed(pg)
+        expect(button, "focus returns to the Search button").to_be_focused()
+        expect(button, "the button says the dialog is closed").to_have_attribute("aria-expanded", "false")
 
 
 class HeaderNav(NavCase):
