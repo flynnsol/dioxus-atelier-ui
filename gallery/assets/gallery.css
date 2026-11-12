@@ -140,6 +140,12 @@ main:focus { outline: none; }
   .sidebar-toggle { display: none; }
   .sidebar-panel, .sidebar-panel:not(.is-open) { display: block; padding-block: 0; }
   .sidebar-link { min-height: 36px; }
+  /* The footer is the second row of the page column and the sidebar spans both rows (DAU-154): it sticks below
+     the header down to the page end, and its clipped links never line up with the footer. */
+  .shell-body--sidebar > .sidebar { grid-row: 1 / span 2; }
+  .shell-body--sidebar > main, .shell-body--sidebar > .footer { grid-column: 2; }
+  /* 4px measured 3.99px in Firefox, under the layout guard's minimum. */
+  .sidebar-list { gap: var(--space-2); }
 }
 
 /* A component page's own demo: takes the full width of the demo slot's wrapping row (DAU-132). */

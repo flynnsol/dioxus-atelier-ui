@@ -47,12 +47,13 @@ pub fn Shell() -> Element {
                 // Keyed by route so the page-in animation replays on navigation.
                 div { class: "page", key: "{route}", Outlet::<Route> {} }
             }
-        }
-        Footer {
-            brand: rsx! {
-                p { class: "brand", "Atelier UI" }
-                p { class: "muted", "Components for Dioxus, designed with the Atelier skills." }
-            },
+            // Inside .shell-body so that beside the sidebar it sits under the page, not under the sidebar (DAU-154).
+            Footer {
+                brand: rsx! {
+                    p { class: "brand", "Atelier UI" }
+                    p { class: "muted", "Components for Dioxus, designed with the Atelier skills." }
+                },
+            }
         }
     }
 }
