@@ -111,7 +111,7 @@ main:focus { outline: none; }
 /* Phone first: a "Components" button opens the grouped list below the header. From 64rem the list is a
    sticky column beside the page and the button goes away. Colours come from the tokens only.
    Only the components section has a sidebar (.shell-body--sidebar); elsewhere the page takes the full width. */
-.shell-body { display: block; --sidebar-top: 64px; /* the sticky header's height */ }
+.shell-body { display: block; --sidebar-top: 64px; /* the header's content height; its 1px border overlaps the sidebar's top edge, so the browser test allows 2px */ }
 .shell-body > main { min-width: 0; }
 .sidebar { padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--color-border); }
 .sidebar-toggle {
@@ -135,16 +135,17 @@ main:focus { outline: none; }
 .sidebar-link:focus-visible { outline: 2px solid var(--color-accent-text); outline-offset: 2px; }
 .sidebar-link[aria-current="page"] { background: var(--color-surface-alt); color: var(--color-accent-text); font-weight: 600; box-shadow: inset 3px 0 0 var(--color-accent); }
 @media (min-width: 64rem) {
-  .shell-body--sidebar { display: grid; grid-template-columns: 16rem minmax(0, 1fr); align-items: start; }
+  .shell-body--sidebar { display: grid; grid-template-columns: 16rem minmax(0, 1fr); grid-template-rows: 1fr auto; align-items: start; }
   .sidebar { position: sticky; top: var(--sidebar-top); max-height: calc(100vh - var(--sidebar-top)); overflow-y: auto; padding: var(--space-6) var(--space-4); border-bottom: 0; border-right: 1px solid var(--color-border); }
   .sidebar-toggle { display: none; }
   .sidebar-panel, .sidebar-panel:not(.is-open) { display: block; padding-block: 0; }
   .sidebar-link { min-height: 36px; }
   /* The footer is the second row of the page column and the sidebar spans both rows (DAU-154): it sticks below
-     the header down to the page end, and its clipped links never line up with the footer. */
+     the header down to the page end, and its clipped links never line up with the footer. When the sidebar is
+     the taller column, the 1fr page row takes the spare height (grid-template-rows above), so the footer ends the page. */
   .shell-body--sidebar > .sidebar { grid-row: 1 / span 2; }
   .shell-body--sidebar > main, .shell-body--sidebar > .footer { grid-column: 2; }
-  /* 4px measured 3.99px in Firefox, under the layout guard's minimum. */
+  /* Overrides the base 4px gap on desktop: 4px measured 3.99997px in Firefox, below the layout guard's minimum. */
   .sidebar-list { gap: var(--space-2); }
 }
 
