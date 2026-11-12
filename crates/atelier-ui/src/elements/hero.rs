@@ -92,7 +92,8 @@ pub(crate) fn css_url(url: &str) -> String {
 ///
 /// The headline is the page's `h1`. Pass `level: 2` when a hero sits inside a page that already has one
 /// (a demo, a second landing section). Empty `tag` and `lede` are left out. `media` is shown in the
-/// split variant only. `background` picks what sits behind it (see [`HeroBackground`]); `align`,
+/// split variant only. `footer` is a full-width row under the text and media, for [`HeroStats`](super::HeroStats)
+/// or a [`LogoStrip`](super::LogoStrip); an [`EmailCapture`](super::EmailCapture) fits in `actions`. `background` picks what sits behind it (see [`HeroBackground`]); `align`,
 /// `size` and `width` line up, scale and cap the text (see [`HeroAlign`], [`HeroSize`], [`HeroWidth`]).
 #[component]
 pub fn Hero(
@@ -107,6 +108,7 @@ pub fn Hero(
     #[props(default = 1)] level: u8,
     #[props(default = rsx! {})] actions: Element,
     #[props(default = rsx! {})] media: Element,
+    #[props(default = rsx! {})] footer: Element,
 ) -> Element {
     let layout = match variant {
         HeroVariant::Centered => "hero--centered",
@@ -153,6 +155,7 @@ pub fn Hero(
             if split {
                 div { class: "hero-media", {media} }
             }
+            div { class: "hero-footer", {footer} }
         }
     }
 }
@@ -286,6 +289,25 @@ mod tests {
         assert!(c.contains(r#"class="hero hero--split hero--align-centre hero--lg hero--wide container""#), "{c}");
         let e = render(end);
         assert!(e.contains(r#"class="hero hero--centered hero--bg-mesh hero--align-end container""#), "{e}");
+    }
+
+    #[test]
+    fn the_footer_is_a_full_width_row_after_the_text_and_media() {
+        fn app() -> Element {
+            rsx! { Hero { title: "F", variant: HeroVariant::Split, footer: rsx! { p { id: "stats" } } } }
+        }
+        let html = render(app);
+        let footer = html.find(r#"<div class="hero-footer"><p id="stats"></p></div>"#).expect(&html);
+        assert!(html.find("hero-media").unwrap() < footer, "{html}");
+    }
+
+    #[test]
+    fn an_empty_footer_has_no_children_so_css_empty_hides_it() {
+        fn app() -> Element {
+            rsx! { Hero { title: "F" } }
+        }
+        let html = render(app);
+        assert!(html.contains(r#"<div class="hero-footer"></div>"#), "no text or comment node inside: {html}");
     }
 
     #[test]

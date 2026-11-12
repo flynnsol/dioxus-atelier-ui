@@ -414,9 +414,62 @@ pub const HERO: &str = r#"Hero {
         Button { "Learn more" }
     },
     media: rsx! { div { class: "demo-image", role: "img", aria_label: "A placeholder for product media" } },
+    // A full-width row under the text and media: key figures, or a LogoStrip as below.
+    footer: rsx! {
+        HeroStats {
+            label: "Key figures",
+            items: vec![
+                HeroStat::counting(12500, "teams").suffix("+"),   // counts up as it scrolls into view
+                HeroStat::new("99.9%", "uptime"),
+            ],
+        }
+    },
+}
+
+// In the footer instead: names (or images, with .src("/logo.svg")), muted until hovered or focused.
+LogoStrip { label: "Trusted by", logos: vec![LogoItem::new("Kestrel"), LogoItem::new("Brightfold").href("/customers")] }
+
+// In the actions instead: a labelled email field. An empty or malformed address is announced as an
+// error; a valid one is passed to onsubmit, trimmed, once.
+EmailCapture { button: "Join", onsubmit: move |email: String| subscribe(email) }"#;
+
+pub const HERO_STATS: &str = r#"Hero {
+    title: "Ship with confidence",
+    footer: rsx! {                       // a full-width row under the hero's text and media
+        HeroStats {
+            label: "Key figures",        // the list's accessible name
+            items: vec![
+                HeroStat::counting(12500, "teams").suffix("+"),   // counts up as it scrolls into view
+                HeroStat::counting(48, "countries"),
+                HeroStat::new("99.9%", "uptime"),                // a fixed value
+            ],
+        }
+    },
 }"#;
 
-pub const NAV: &str = r#"Nav {
+pub const LOGO_STRIP: &str = r#"LogoStrip {
+    label: "Trusted by",                 // shown, and names the list
+    logos: vec![
+        LogoItem::new("Kestrel"),                          // a wordmark
+        LogoItem::new("Brightfold").src("/logos/brightfold.svg"),   // an image; the name is its alt text
+        LogoItem::new("Quillon").href("/customers/quillon"),        // a 44px link: a URL you trust, never user input
+    ],
+}"#;
+
+pub const EMAIL_CAPTURE: &str = r#"let mut joined = use_signal(|| 0);
+EmailCapture {
+    label: "Email address",
+    button: "Join",
+    success: "Thanks, you are on the list.",
+    // Only a valid address arrives here, trimmed, once per submit. An empty or malformed one is
+    // announced as an error instead.
+    onsubmit: move |email: String| {
+        subscribe(email);
+        joined += 1;
+    },
+}"#;
+
+pub const NAV: &str =r#"Nav {
     label: "Example navigation",
     brand: rsx! { span { class: "brand", "Brand" } },
     // Optional: stays beside the menu button on a phone.
@@ -619,6 +672,9 @@ pub fn snippet(slug: &str) -> Option<&'static str> {
         "select" => SELECT,
         "native-select" => NATIVE_SELECT,
         "hero" => HERO,
+        "hero-stats" => HERO_STATS,
+        "logo-strip" => LOGO_STRIP,
+        "email-capture" => EMAIL_CAPTURE,
         "card" => CARD,
         "section" => section(),
         "nav" => NAV,
@@ -637,6 +693,7 @@ pub fn all() -> Vec<&'static str> {
         CAROUSEL, COUNT_UP, REVEAL, SPOTLIGHT, TILT, MAGNET, section(),
     ];
     all.extend(atelier_ui::prelude::Hover::ALL.map(hover));
+    all.extend([HERO_STATS, LOGO_STRIP, EMAIL_CAPTURE]);
     all.push(SPINNER);
     all.push(KBD);
     all.push(ASPECT_RATIO);

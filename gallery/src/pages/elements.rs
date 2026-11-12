@@ -32,6 +32,16 @@ fn hero_backgrounds() -> [(HeroBackground, &'static str); 4] {
 const HERO_ALIGNS: [(HeroAlign, &str); 3] = [(HeroAlign::Start, "Start"), (HeroAlign::Centre, "Centre"), (HeroAlign::End, "End")];
 const HERO_SIZES: [(HeroSize, &str); 3] = [(HeroSize::Small, "Small"), (HeroSize::Medium, "Medium"), (HeroSize::Large, "Large")];
 const HERO_WIDTHS: [(HeroWidth, &str); 3] = [(HeroWidth::Full, "Full"), (HeroWidth::Wide, "Wide"), (HeroWidth::Narrow, "Narrow")];
+/// What fills the hero demo's actions and footer.
+#[derive(Clone, Copy, PartialEq)]
+enum HeroLayout {
+    Buttons,
+    Stats,
+    Logos,
+    Email,
+}
+const HERO_LAYOUTS: [(HeroLayout, &str); 4] =
+    [(HeroLayout::Buttons, "Buttons"), (HeroLayout::Stats, "Stats"), (HeroLayout::Logos, "Logo strip"), (HeroLayout::Email, "Email capture")];
 /// The attachment demo preview: an inline SVG, so it needs no asset. It only ever lands in an img src.
 const PREVIEW_SVG: &str = "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4 4'><rect width='4' height='4' fill='%236b8afd'/><circle cx='2' cy='2' r='1' fill='%23fff'/></svg>";
 const SIZES: [(ButtonSize, &str); 3] = [(ButtonSize::Small, "Small"), (ButtonSize::Medium, "Medium"), (ButtonSize::Large, "Large")];
@@ -64,7 +74,11 @@ pub fn demo(slug: &str) -> Option<Demo> {
         "input-group" => rsx! { InputGroupDemo {} },
         "otp-input" => rsx! { OtpInputDemo {} },
         "native-select" => rsx! { NativeSelectDemo {} },
-        "hero" => rsx! { HeroDemo {} },
+        // Keyed by slug, so its layout signal starts afresh whenever client-side navigation brings it back.
+        "hero" => rsx! { HeroDemo { key: "{slug}" } },
+        "hero-stats" => rsx! { HeroStatsDemo {} },
+        "logo-strip" => rsx! { LogoStripDemo {} },
+        "email-capture" => rsx! { EmailCaptureDemo {} },
         "card" => rsx! { CardsDemo {} },
         "section" => rsx! { SectionsDemo {} },
         "nav" => rsx! { NavDemo {} },
@@ -437,9 +451,11 @@ fn NativeSelectDemo() -> Element {
     }
 }
 
-/// The hero, with pickers for its background, alignment, size and text width.
+/// The hero, with pickers for its layout (buttons, stats, logos or an email capture), background,
+/// alignment, size and text width. Each layout also has its own page with the component alone.
 #[component]
 fn HeroDemo() -> Element {
+    let mut hero_layout = use_signal(|| HeroLayout::Buttons);
     let mut hero_bg = use_signal(|| HeroBackground::Mesh);
     let mut hero_align = use_signal(|| HeroAlign::Start);
     let mut hero_size = use_signal(|| HeroSize::Medium);
@@ -447,6 +463,16 @@ fn HeroDemo() -> Element {
     rsx! {
         div {
             p { class: "muted", "The split hero stacks on a phone and sits side by side from tablet up. This one is an h2 because the page already has an h1. Pick a background: each is drawn from the palette tokens, and the image sits under a scrim, so the text stays readable in every palette. Then line the text up, size the hero and cap the width of its text." }
+            div { class: "element-row", role: "group", aria_label: "Hero layout",
+                for (l, label) in HERO_LAYOUTS {
+                    Button {
+                        size: ButtonSize::Small,
+                        variant: if hero_layout() == l { ButtonVariant::Primary } else { ButtonVariant::Secondary },
+                        onclick: move |_| hero_layout.set(l),
+                        "{label}"
+                    }
+                }
+            }
             div { class: "element-row", role: "group", aria_label: "Hero background",
                 for (bg, label) in hero_backgrounds() {
                     Button {
@@ -498,11 +524,93 @@ fn HeroDemo() -> Element {
             tag: "Split hero",
             title: "Text on one side, the product on the other",
             lede: "The media can be a screenshot, a device or any block.",
-            actions: rsx! {
-                Button { variant: ButtonVariant::Primary, "Get started" }
-                Button { "Learn more" }
+            actions: match hero_layout() {
+                HeroLayout::Email => rsx! { EmailCapture { id: "hero-email", button: "Join" } },
+                _ => rsx! {
+                    Button { variant: ButtonVariant::Primary, "Get started" }
+                    Button { "Learn more" }
+                },
             },
             media: rsx! { div { class: "demo-image", role: "img", aria_label: "A placeholder for product media" } },
+            footer: match hero_layout() {
+                HeroLayout::Stats => rsx! {
+                    HeroStats {
+                        items: vec![
+                            HeroStat::counting(12500, "teams").suffix("+"),
+                            HeroStat::new("99.9%", "uptime"),
+                            HeroStat::counting(48, "countries"),
+                            HeroStat::new("4.9/5", "average rating"),
+                        ],
+                    }
+                },
+                HeroLayout::Logos => rsx! {
+                    LogoStrip {
+                        logos: ["Kestrel", "Brightfold", "Quillon", "Aldermoor", "Velloway", "Saltmarsh"].map(LogoItem::new).to_vec(),
+                    }
+                },
+                _ => rsx! {},
+            },
+        }
+    }
+}
+
+/// HeroStats alone, on a surface band like the one a hero's footer sits on.
+#[component]
+fn HeroStatsDemo() -> Element {
+    rsx! {
+        div {
+            p { class: "muted", "A named list of figures on a tinted glass surface. The counting ones run up as they scroll into view, and jump straight to the final number for reduced motion." }
+            div { class: "demo-frame",
+                div { class: "section section--surface",
+                    div { class: "container",
+                        HeroStats {
+                            items: vec![
+                                HeroStat::counting(12500, "teams").suffix("+"),
+                                HeroStat::counting(48, "countries"),
+                                HeroStat::new("99.9%", "uptime"),
+                            ],
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// LogoStrip alone: wordmarks, one of them linked.
+#[component]
+fn LogoStripDemo() -> Element {
+    rsx! {
+        div {
+            p { class: "muted", "Muted and monochrome until hovered or focused. Tab to the linked one to light it up." }
+            LogoStrip {
+                id: "logos-demo",
+                logos: vec![
+                    LogoItem::new("Kestrel"),
+                    LogoItem::new("Brightfold"),
+                    LogoItem::new("Quillon").href("#main"),
+                    LogoItem::new("Aldermoor"),
+                    LogoItem::new("Velloway"),
+                ],
+            }
+        }
+    }
+}
+
+/// EmailCapture alone, with a line showing what `onsubmit` has received.
+#[component]
+fn EmailCaptureDemo() -> Element {
+    let mut sent = use_signal(Vec::<String>::new);
+    rsx! {
+        div { class: "demo-form",
+            p { class: "muted", "Submit it empty, then with a malformed address, then with a real one: each problem is announced, and only the valid address reaches onsubmit." }
+            EmailCapture { id: "newsletter", button: "Join", onsubmit: move |email: String| sent.push(email) }
+            p { class: "muted", id: "newsletter-sent",
+                match sent.read().last() {
+                    Some(last) => rsx! { "onsubmit received {last} ({sent.read().len()} in all)." },
+                    None => rsx! { "onsubmit has not been called yet." },
+                }
+            }
         }
     }
 }
@@ -1173,6 +1281,9 @@ mod tests {
         ("otp-input", r#"class="otp""#, snippets::OTP_INPUT),
         ("native-select", r#"id="country""#, snippets::NATIVE_SELECT),
         ("hero", r#"class="hero hero--split"#, snippets::HERO),
+        ("hero-stats", r#"<ul class="hero-stats" role="list" aria-label="Key figures">"#, snippets::HERO_STATS),
+        ("logo-strip", r#"<ul class="logo-strip-list" role="list" aria-labelledby="logos-demo-label">"#, snippets::LOGO_STRIP),
+        ("email-capture", r#"<input class="input" id="newsletter""#, snippets::EMAIL_CAPTURE),
         ("card", r#"class="card card--highlight""#, snippets::CARD),
         ("section", "section--accent", snippets::section()),
         ("nav", r#"aria-label="Example navigation""#, snippets::NAV),
@@ -1340,6 +1451,31 @@ mod tests {
         for (heading, slug) in [("Base", "section"), ("In use", "button"), ("Keyboard keys", "spinner")] {
             assert!(!repeats_page(heading, entry(slug)), "{heading:?} does not repeat the {slug} page");
         }
+    }
+
+    /// The hero page combines the layouts behind a picker; each layout's own page shows that component alone,
+    /// with the success line for the email capture.
+    #[test]
+    fn the_hero_demo_picks_a_layout_and_each_layout_page_shows_its_component_alone() {
+        let markers = ["hero-stats", "logo-strip", "email-capture"];
+        let demo_of = |slug: &str| {
+            let html = render_at(&format!("/elements/{slug}"));
+            html.split(r#"class="component-page-demo""#).nth(1).unwrap().split(r#"class="component-page-code""#).next().unwrap().to_string()
+        };
+        let hero = demo_of("hero");
+        assert!(hero.contains(r#"role="group" aria-label="Hero layout""#), "{hero}");
+        for label in ["Buttons", "Stats", "Logo strip", "Email capture"] {
+            assert!(hero.contains(&format!(">{label}</button>")), "{label}: {hero}");
+        }
+        assert!(markers.iter().all(|m| !hero.contains(&format!(r#"class="{m}"#))), "the hero page opens on its buttons: {hero}");
+        for slug in markers {
+            let demo = demo_of(slug);
+            assert!(!demo.contains("hero-copy") && !demo.contains("Hero layout"), "{slug} shows the whole hero: {demo}");
+            for other in markers {
+                assert_eq!(demo.contains(&format!(r#"class="{other}"#)), other == slug, "{slug} shows {other}: {demo}");
+            }
+        }
+        assert!(demo_of("email-capture").contains(r#"id="newsletter-sent""#), "the email page shows what onsubmit received");
     }
 
     /// The demo subheadings sit straight under the page h1, so they are h2s.
