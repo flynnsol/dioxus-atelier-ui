@@ -44,9 +44,12 @@
   --text-h2: clamp(2rem, 3vw + 1rem, 3.5rem);
   --text-body: 1.0625rem;
   --text-label: 0.75rem;
+  --text-small: 0.875rem;   /* secondary lines: descriptions, captions */
 
   --radius-card: 24px;
   --radius-pill: 999px;
+  --radius-md: 12px;   /* a card inside a card: menu links, featured blocks */
+  --radius-sm: 8px;    /* small tiles: icon wells */
 
   --space-1: 4px;
   --space-2: 8px;

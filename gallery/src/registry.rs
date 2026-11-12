@@ -158,6 +158,11 @@ pub fn all() -> &'static [Entry] {
         e("Card", Elements, "card", "A surface that groups related content."),
         e("Section", Elements, "section", "A full-width page band in a base, surface or accent tone."),
         e("Nav", Elements, "nav", "The site header with brand, links and actions, collapsing on a phone."),
+        e("NavigationMenu", Elements, "navigation-menu", "A header menu of links and triggers that open panels of link cards, a disclosure list on a phone."),
+        e("NavigationItem", Elements, "navigation-item", "Part of NavigationMenu: a plain top-level link, marked when it is the current page. The example shows the whole menu."),
+        e("NavigationTrigger", Elements, "navigation-trigger", "Part of NavigationMenu: the top-level button that opens its panel on a click, a key or a resting pointer. The example shows the whole menu."),
+        e("NavigationPanel", Elements, "navigation-panel", "Part of NavigationMenu: the card a trigger opens, with groups of link cards and an optional featured block. The example shows the whole menu."),
+        e("NavigationLinkCard", Elements, "navigation-link-card", "Part of NavigationMenu: a link in a panel with a title, a one-line description and an optional icon. The example shows the whole menu."),
         e("Footer", Elements, "footer", "The site footer with brand and links."),
         Entry {
             name: "Typography",

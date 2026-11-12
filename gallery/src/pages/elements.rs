@@ -82,6 +82,8 @@ pub fn demo(slug: &str) -> Option<Demo> {
         "card" => rsx! { CardsDemo {} },
         "section" => rsx! { SectionsDemo {} },
         "nav" => rsx! { NavDemo {} },
+        // Shared on purpose: the five parts only make sense together.
+        "navigation-menu" | "navigation-item" | "navigation-trigger" | "navigation-panel" | "navigation-link-card" => rsx! { NavigationMenuDemo {} },
         "footer" => rsx! { FooterDemo {} },
         "empty-state" => rsx! { EmptyStateDemo {} },
         "alert" => rsx! { AlertDemo {} },
@@ -1156,6 +1158,56 @@ fn PopoverDemo() -> Element {
     }
 }
 
+/// A small decorative line icon for the menu's link cards.
+fn menu_icon(d: &'static str) -> Element {
+    rsx! {
+        svg { view_box: "0 0 24 24", fill: "none", stroke: "currentColor", stroke_width: "1.75", stroke_linecap: "round", stroke_linejoin: "round",
+            path { d }
+        }
+    }
+}
+
+/// Two triggers with panels and a plain link.
+#[component]
+fn NavigationMenuDemo() -> Element {
+    rsx! {
+        div { style: "min-height: 24rem;",
+            p { class: "muted", "Rest the pointer on a trigger, click it, or focus it and press Enter or the down arrow. Escape returns to the trigger; the arrows move along the row. Below 48rem it becomes a list that opens in place." }
+            NavigationMenu { id: "site-menu", label: "Example menu",
+                NavigationTrigger { label: "Components",
+                    NavigationPanel {
+                        featured: rsx! {
+                            p { class: "navigation-menu-group-title", "New" }
+                            p { strong { "Popover and Drawer" } }
+                            p { class: "muted", "Anchored panels and edge sheets, keyboard ready." }
+                            a { href: "/elements/popover", "See what is new" }
+                        },
+                        div { class: "navigation-menu-group",
+                            p { class: "navigation-menu-group-title", "Inputs" }
+                            NavigationLinkCard { href: "/elements/button", title: "Button", description: "Actions in three variants", icon: menu_icon("M4 8h16v8H4zM8 12h8") }
+                            NavigationLinkCard { href: "/elements/field", title: "Field", description: "Labels, hints and errors", icon: menu_icon("M4 6h16M4 12h10M4 18h7") }
+                        }
+                        div { class: "navigation-menu-group",
+                            p { class: "navigation-menu-group-title", "Feedback" }
+                            NavigationLinkCard { href: "/elements/alert", title: "Alert", description: "Inline status messages", icon: menu_icon("M12 4l9 16H3zM12 10v4M12 17v.5") }
+                            NavigationLinkCard { href: "/elements/toast-region", title: "Toast", description: "Notes that go by themselves", icon: menu_icon("M5 5h14v10H9l-4 4z") }
+                        }
+                    }
+                }
+                NavigationTrigger { label: "Guides",
+                    NavigationPanel {
+                        div { class: "navigation-menu-group",
+                            NavigationLinkCard { href: "/foundations/theme-provider", title: "Theming", description: "Light, dark and seven palettes" }
+                            NavigationLinkCard { href: "/motion/reveal", title: "Motion", description: "Reveals that respect reduced motion" }
+                        }
+                    }
+                }
+                NavigationItem { href: "/elements/navigation-menu", current: true, "Overview" }
+            }
+        }
+    }
+}
+
 /// A drawer from each edge and a sheet, each opened by its own button.
 #[component]
 fn DrawerDemo() -> Element {
@@ -1287,6 +1339,11 @@ mod tests {
         ("card", r#"class="card card--highlight""#, snippets::CARD),
         ("section", "section--accent", snippets::section()),
         ("nav", r#"aria-label="Example navigation""#, snippets::NAV),
+        ("navigation-menu", r#"<nav class="navigation-menu" id="site-menu""#, snippets::NAVIGATION_MENU),
+        ("navigation-item", r#"class="navigation-menu-link""#, snippets::NAVIGATION_MENU),
+        ("navigation-trigger", r#"aria-controls="site-menu-panel-0""#, snippets::NAVIGATION_MENU),
+        ("navigation-panel", r#"id="site-menu-panel-0""#, snippets::NAVIGATION_MENU),
+        ("navigation-link-card", r#"class="navigation-link-card""#, snippets::NAVIGATION_MENU),
         ("footer", r#"<footer class="footer">"#, snippets::FOOTER),
         ("empty-state", r#"<h3 class="empty-state-title">No messages yet</h3>"#, snippets::EMPTY_STATE),
         ("alert", r#"class="alert-close""#, snippets::ALERT),
@@ -1322,16 +1379,22 @@ mod tests {
         ]
     }
 
-    /// Pairs that intentionally show one snippet: each pair's single example builds both components.
-    const SHARED_SNIPPETS: [(&str, &str); 7] = [
-        ("avatar", "avatar-group"),
-        ("toggle", "toggle-group"),
-        ("message", "bubble"),
-        ("suggestions", "suggestion"),
-        ("attachments", "attachment"),
-        ("inline-citation", "sources"),
-        ("drawer", "sheet"),
+    /// Groups of slugs that intentionally show one snippet: each group's single example builds all of them.
+    const SHARED_SNIPPETS: [&[&str]; 8] = [
+        &["avatar", "avatar-group"],
+        &["toggle", "toggle-group"],
+        &["message", "bubble"],
+        &["suggestions", "suggestion"],
+        &["attachments", "attachment"],
+        &["inline-citation", "sources"],
+        &["drawer", "sheet"],
+        &["navigation-menu", "navigation-item", "navigation-trigger", "navigation-panel", "navigation-link-card"],
     ];
+
+    /// The shared-snippet group `slug` belongs to, if any.
+    fn snippet_group(slug: &str) -> Option<usize> {
+        SHARED_SNIPPETS.iter().position(|group| group.contains(&slug))
+    }
 
     /// The snippet as the code block writes it into the HTML.
     fn escaped(snippet: &str) -> String {
@@ -1342,7 +1405,7 @@ mod tests {
     fn every_own_page_shows_a_different_snippet_unless_it_shares_one_on_purpose() {
         for (i, (a, _, x)) in own_pages().iter().enumerate() {
             for (b, _, y) in &own_pages()[i + 1..] {
-                let shared = SHARED_SNIPPETS.contains(&(*a, *b));
+                let shared = snippet_group(a).is_some() && snippet_group(a) == snippet_group(b);
                 assert_eq!(x == y, shared, "{a} and {b}: same snippet is {}, shared on purpose is {shared}", x == y);
             }
         }
@@ -1528,6 +1591,18 @@ mod tests {
             assert!(snippets::POPOVER.contains(text), "the example leaves out {text:?}");
         }
         assert!(snippets::all().contains(&snippets::POPOVER));
+    }
+
+    #[test]
+    fn its_page_demonstrates_a_navigation_menu_that_matches_its_example() {
+        let html = render_at("/elements/navigation-menu");
+        assert!(html.contains(r#"<nav class="navigation-menu" id="site-menu" aria-label="Example menu" data-state="closed">"#), "{html}");
+        assert!(html.contains(r#"type="button" aria-expanded="false" aria-controls="site-menu-panel-0""#), "{html}");
+        assert!(html.contains(r#"class="navigation-menu-featured""#) && html.contains(r#"class="navigation-link-card-icon""#), "{html}");
+        for text in ["NavigationMenu {", "NavigationItem {", "NavigationTrigger {", "NavigationPanel {", "NavigationLinkCard {", "featured:", "icon:", "navigation-menu-group"] {
+            assert!(snippets::NAVIGATION_MENU.contains(text), "the example leaves out {text:?}");
+        }
+        assert!(snippets::all().contains(&snippets::NAVIGATION_MENU));
     }
 
     #[test]

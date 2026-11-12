@@ -48,6 +48,7 @@ mod toast;
 mod message_scroller;
 mod popover;
 mod drawer;
+mod navigation_menu;
 
 pub use badge::{Badge, BadgeFill, BadgeSize, BadgeTone};
 pub use button::{Button, ButtonSize, ButtonVariant};
@@ -97,6 +98,7 @@ pub use toast::{use_toasts, Toast, ToastQueue, ToastRegion, Toasts};
 pub use message_scroller::{is_at_bottom, scroller_jump_behavior, scroller_pinned, MessageScroller};
 pub use popover::{popover_flip, Popover, PopoverPlacement, PopoverRect};
 pub use drawer::{drag_distance, should_close, Drawer, DrawerSide, Sheet};
+pub use navigation_menu::{NavigationItem, NavigationLinkCard, NavigationMenu, NavigationPanel, NavigationTrigger};
 
 #[cfg(test)]
 pub(crate) fn render(app: fn() -> dioxus::prelude::Element) -> String {

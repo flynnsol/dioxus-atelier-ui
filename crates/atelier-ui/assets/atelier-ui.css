@@ -2240,3 +2240,124 @@ html:has(dialog.drawer[open]) { overflow: hidden; scrollbar-gutter: stable; }
   .drawer, .drawer::backdrop { transition: none; }
 }
 /* end Drawer */
+
+/* NavigationMenu. Phone first: the items stack and a panel opens in place, as a disclosure. From 48rem they sit in a
+   row and a panel is a card under its trigger that fades and slides in; Rust measures it on opening and sets
+   --navigation-panel-shift and --navigation-panel-max so it stays inside the viewport. A closed panel is not displayed
+   and is hidden, so its links are out of the tab order and it never widens the page. Colours, spacing, radii and type
+   sizes come from tokens; the only lengths of its own are 1px borders, 44px targets, the 48rem breakpoint, the widest
+   panel (52rem) and the narrowest column (15rem). Reduced motion drops the fade, slide and turn. */
+.navigation-menu { position: relative; }
+.navigation-menu-list { display: flex; flex-direction: column; gap: var(--space-1); list-style: none; margin: 0; padding: 0; }
+.navigation-menu-trigger, .navigation-menu-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 44px;
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  font-weight: 500;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+.navigation-menu-trigger { width: 100%; justify-content: space-between; }
+.navigation-menu-link[aria-current="page"] { color: var(--color-accent-text); }
+.navigation-menu-trigger[aria-expanded="true"] { background: var(--color-surface-alt); }
+.navigation-menu-chevron { width: var(--space-4); height: var(--space-4); flex: none; transition: transform var(--dur-fast) var(--ease-out); }
+.navigation-menu-trigger[aria-expanded="true"] .navigation-menu-chevron { transform: rotate(180deg); }
+.navigation-menu :is(.navigation-menu-trigger, .navigation-menu-link, .navigation-link-card, .navigation-menu-panel):focus-visible {
+  outline: calc(var(--space-1) / 2) solid var(--color-accent-text);
+  outline-offset: calc(var(--space-1) / 2);
+}
+@media (hover: hover) and (pointer: fine) {
+  .navigation-menu-trigger:hover, .navigation-menu-link:hover, .navigation-link-card:hover { background: var(--color-surface-alt); }
+}
+/* The groups and the featured block are all cells of one grid, which wraps rather than overflowing the card. */
+.navigation-menu-panel {
+  display: none;
+  visibility: hidden;
+  grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr));
+  gap: var(--space-4);
+  padding-block: var(--space-2) var(--space-3);
+  padding-inline-start: var(--space-3);
+  color: var(--color-text);
+}
+.navigation-menu-panel[data-state="open"] { display: grid; visibility: visible; }
+.navigation-menu-groups { display: contents; }
+.navigation-menu-group { display: grid; gap: var(--space-1); align-content: start; min-width: 0; }
+.navigation-menu-group-title { margin: 0; padding: 0 var(--space-3); color: var(--color-text-muted); font-size: var(--text-label); font-weight: 600; text-transform: uppercase; }
+.navigation-link-card {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  min-height: 44px;
+  min-width: 0;
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  color: var(--color-text);
+  text-decoration: none;
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+.navigation-link-card-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: var(--space-8);
+  height: var(--space-8);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--color-accent) 14%, transparent);
+  color: var(--color-accent-text);
+}
+.navigation-link-card-icon svg { width: var(--space-4); height: var(--space-4); }
+.navigation-link-card-text { display: grid; min-width: 0; }
+.navigation-link-card-title { font-weight: 600; line-height: 1.3; }
+.navigation-link-card-description { color: var(--color-text-muted); font-size: var(--text-small); line-height: 1.4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.navigation-menu-featured {
+  display: grid;
+  gap: var(--space-2);
+  align-content: start;
+  min-width: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--color-accent) 8%, var(--color-surface));
+}
+.navigation-menu-featured > * { margin: 0; }
+.navigation-menu-featured .navigation-menu-group-title { padding: 0; }
+@media (min-width: 48rem) {
+  .navigation-menu-list { flex-direction: row; align-items: center; }
+  .navigation-menu-item { position: relative; }
+  .navigation-menu-trigger { width: auto; }
+  .navigation-menu-panel {
+    position: absolute;
+    z-index: 30;
+    top: calc(100% + var(--space-2));
+    inset-inline-start: var(--navigation-panel-shift, 0);
+    width: min(52rem, var(--navigation-panel-max, 52rem));
+    padding: var(--space-3);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-card);
+    background: var(--color-surface);
+    box-shadow: 0 var(--space-3) var(--space-8) color-mix(in srgb, var(--color-text) 14%, transparent);
+    opacity: 0;
+    transform: translateY(calc(-1 * var(--space-1)));
+    transition: opacity var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);
+  }
+  /* A bridge over the gap, so the pointer can cross from the trigger to the panel. */
+  .navigation-menu-panel::before { content: ""; position: absolute; inset-inline: 0; bottom: 100%; height: var(--space-2); }
+  .navigation-menu-panel[data-state="open"] { opacity: 1; transform: none; }
+}
+@starting-style {
+  .navigation-menu-panel[data-state="open"] { opacity: 0; transform: translateY(calc(-1 * var(--space-1))); }
+}
+/* Instant, not the near-zero duration the tokens give everything else: important and more specific than their `*`. */
+@media (prefers-reduced-motion: reduce) {
+  .navigation-menu-panel, .navigation-menu-chevron, .navigation-menu-trigger, .navigation-menu-link, .navigation-link-card { transition: none !important; }
+  .navigation-menu-panel { transform: none; }
+}
+/* end NavigationMenu */

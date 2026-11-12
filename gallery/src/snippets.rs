@@ -287,6 +287,23 @@ Popover {
     trigger: rsx! { "What is a token?" },
     "A named value that every component reads from the theme."
 }"#;
+pub const NAVIGATION_MENU: &str = r#"NavigationMenu { label: "Main",   // names the nav landmark; a row from 48rem, a disclosure list below
+    NavigationTrigger { label: "Components",   // a button: click, Enter, Space or the down arrow opens its panel
+        NavigationPanel {
+            featured: rsx! { p { "New this month" } a { href: "/new", "See what is new" } },   // optional, beside the groups
+            div { class: "navigation-menu-group",
+                p { class: "navigation-menu-group-title", "Inputs" }
+                NavigationLinkCard {
+                    href: "/button",
+                    title: "Button",
+                    description: "Actions in three variants",   // one line
+                    icon: rsx! { svg { /* decorative */ } },
+                }
+            }
+        }
+    }
+    NavigationItem { href: "/pricing", current: true, "Pricing" }   // a plain link; current sets aria-current
+}   // Escape returns focus to the trigger; Left and Right move along the row; one panel open at a time"#;
 pub const DRAWER: &str = r#"Drawer {
     open: filters_open(),                     // the single source of truth
     onclose: move |_| filters_open.set(false),   // Escape, the backdrop, the close button or a drag
@@ -678,6 +695,7 @@ pub fn snippet(slug: &str) -> Option<&'static str> {
         "card" => CARD,
         "section" => section(),
         "nav" => NAV,
+        "navigation-menu" | "navigation-item" | "navigation-trigger" | "navigation-panel" | "navigation-link-card" => NAVIGATION_MENU,
         "footer" => FOOTER,
         "typography" => TYPOGRAPHY,
         // A hover effect, by its slug: `arrow`, `icon-pop`, `roll-text` and so on.
@@ -741,6 +759,7 @@ pub fn all() -> Vec<&'static str> {
     all.push(MESSAGE_SCROLLER);
     all.push(POPOVER);
     all.push(DRAWER);
+    all.push(NAVIGATION_MENU);
     all.push(TYPOGRAPHY);
     all
 }

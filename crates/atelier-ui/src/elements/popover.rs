@@ -63,9 +63,50 @@ pub(crate) fn closes(key: &str, open: bool) -> bool {
     open && key == "Escape"
 }
 
-/// Escape a string for a single-quoted JS literal.
-fn js_str(s: &str) -> String {
-    s.replace('\\', "\\\\").replace('\'', "\\'")
+/// Escape a string for a single-quoted JS literal: backslashes, quotes, line breaks (U+2028 and U+2029
+/// too) and every other control character. Shared with the navigation menu.
+pub(crate) fn js_str(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for c in s.chars() {
+        match c {
+            '\\' => out.push_str("\\\\"),
+            '\'' => out.push_str("\\'"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            c if c.is_control() || c == '\u{2028}' || c == '\u{2029}' => out.push_str(&format!("\\u{:04x}", c as u32)),
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+/// Listen for the first press outside the element `id` while its `data-state` is `open`, and send `payload`
+/// then. The listener goes on that press, or as soon as Rust sends the eval any message (see
+/// [`stop_listening`]). While listeners are live, `data-listening` on the element counts them, so a test
+/// can wait for one before pressing. Shared with the navigation menu.
+pub(crate) fn outside_press_script(id: &str, payload: &str) -> String {
+    format!(
+        "(() => {{ const w = document.getElementById('{id}'); let live = true; \
+         const stop = () => {{ if (!live) return; live = false; document.removeEventListener('pointerdown', off, true); \
+         if (w) {{ const n = (+w.dataset.listening || 1) - 1; if (n > 0) w.dataset.listening = n; else delete w.dataset.listening; }} }}; \
+         const off = (e) => {{ const open = w?.dataset.state === 'open'; if (open && w.contains(e.target)) return; \
+         stop(); if (open) dioxus.send({payload}); }}; \
+         document.addEventListener('pointerdown', off, true); if (w) w.dataset.listening = (+w.dataset.listening || 0) + 1; \
+         dioxus.recv().then(stop); }})()",
+        id = js_str(id),
+    )
+}
+
+/// The task waiting on an outside-press script, and the script's eval.
+pub(crate) type Listening = std::cell::Cell<Option<(dioxus::core::Task, dioxus::document::Eval)>>;
+
+/// Stop an outside-press listener started with [`outside_press_script`]: cancel the task waiting on it and
+/// tell the script to remove the listener. Call it on close and on unmount.
+pub(crate) fn stop_listening(slot: &Listening) {
+    if let Some((task, eval)) = slot.take() {
+        task.cancel();
+        let _ = eval.send(true);
+    }
 }
 
 /// Move focus to the first control in the panel (or the panel itself), then measure the trigger, the panel
@@ -75,18 +116,22 @@ pub(crate) fn open_script(id: &str) -> String {
         "(() => {{ const w = document.getElementById('{id}'), t = document.getElementById('{id}-trigger'), p = document.getElementById('{id}-panel'); \
          if (!w || !t || !p) return; const r = t.getBoundingClientRect(), q = p.getBoundingClientRect(); \
          dioxus.send([r.left, r.top, r.width, r.height, q.width, q.height, innerWidth, innerHeight, getComputedStyle(w).direction === 'rtl' ? 1 : 0]); \
-         requestAnimationFrame(() => (p.querySelector('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex=\"-1\"])') || p).focus()); \
-         const off = (e) => {{ const open = w.dataset.state === 'open'; if (open && w.contains(e.target)) return; \
-         document.removeEventListener('pointerdown', off, true); if (open) dioxus.send([]); }}; \
-         document.addEventListener('pointerdown', off, true); }})()",
+         requestAnimationFrame(() => (p.querySelector('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex=\"-1\"])') || p).focus()); }})(); {outside}",
         id = js_str(id),
+        outside = outside_press_script(id, "[]"),
     )
 }
 
-/// Put focus back on the trigger when it is inside the panel (after an outside click it has gone elsewhere).
+/// Put focus back on `trigger` when it is inside `panel` (after an outside click it has gone elsewhere).
+/// Shared with the navigation menu.
+pub(crate) fn focus_back_script(panel: &str, trigger: &str) -> String {
+    let (panel, trigger) = (js_str(panel), js_str(trigger));
+    format!("if (document.getElementById('{panel}')?.contains(document.activeElement)) document.getElementById('{trigger}')?.focus();")
+}
+
+/// [`focus_back_script`] for the popover `id`.
 pub(crate) fn focus_script(id: &str) -> String {
-    let id = js_str(id);
-    format!("if (document.getElementById('{id}-panel')?.contains(document.activeElement)) document.getElementById('{id}-trigger')?.focus();")
+    focus_back_script(&format!("{id}-panel"), &format!("{id}-trigger"))
 }
 
 /// Record a new open state and tell the owner.
@@ -118,21 +163,19 @@ pub fn Popover(
     let base = if id.is_empty() { format!("popover-{}", dioxus::core::current_scope_id().0) } else { id };
     let chosen = use_signal(|| false);
     let mut side = use_signal(|| None::<PopoverPlacement>);
-    let task = use_hook(|| std::rc::Rc::new(std::cell::Cell::new(None::<dioxus::core::Task>)));
+    let listening = use_hook(|| std::rc::Rc::new(Listening::default()));
     let shown = open.unwrap_or(chosen());
     let effect_id = base.clone();
+    let slot = listening.clone();
     use_effect(use_reactive!(|(shown, placement)| {
-        if let Some(t) = task.take() {
-            t.cancel();
-        }
+        stop_listening(&slot);
         if !shown {
             side.set(None);
             document::eval(&focus_script(&effect_id));
             return;
         }
-        let script = open_script(&effect_id);
-        task.set(Some(spawn(async move {
-            let mut e = document::eval(&script);
+        let mut e = document::eval(&open_script(&effect_id));
+        let task = spawn(async move {
             if let Ok(m) = e.recv::<Vec<f64>>().await {
                 if let [x, y, w, h, pw, ph, vw, vh, rtl] = m[..] {
                     let r = |width, height| PopoverRect { x: 0.0, y: 0.0, width, height };
@@ -143,8 +186,10 @@ pub fn Popover(
             if e.recv::<Vec<f64>>().await.is_ok() {
                 change(chosen, onopenchange, false);
             }
-        })));
+        });
+        slot.set(Some((task, e)));
     }));
+    use_drop(move || stop_listening(&listening));
     let slug = side().unwrap_or(placement).slug();
     let key_id = base.clone();
     rsx! {
@@ -242,6 +287,15 @@ mod tests {
         let back = focus_script(r"x\y");
         assert!(back.contains(r"getElementById('x\\y-panel')?.contains(document.activeElement)"), "{back}");
         assert!(back.contains(r"getElementById('x\\y-trigger')?.focus()"), "{back}");
+    }
+
+    #[test]
+    fn line_breaks_and_control_characters_cannot_break_out_of_a_js_literal() {
+        assert_eq!(js_str("a\nb\r'\\\u{2028}\u{2029}\u{0}é"), "a\\nb\\r\\'\\\\\\u2028\\u2029\\u0000é");
+        let outside = outside_press_script("w\n", "true");
+        assert!(outside.contains("getElementById('w\\n')") && outside.contains("dioxus.send(true)"), "{outside}");
+        assert!(outside.contains("dioxus.recv().then(stop)") && outside.contains("removeEventListener('pointerdown', off, true)"), "{outside}");
+        assert!(outside.contains("w.dataset.listening = (+w.dataset.listening || 0) + 1") && outside.contains("delete w.dataset.listening"), "{outside}");
     }
 
     #[test]
