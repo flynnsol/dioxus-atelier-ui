@@ -109,14 +109,32 @@ pub(crate) fn stop_listening(slot: &Listening) {
     }
 }
 
+/// On a phone (when the CSS makes `sheet` a fixed sheet) keep the trigger, the first `trigger` in the
+/// element `wrap`, in sight: the sheet goes to the top edge (`data-sheet="top"`) when the trigger is in the
+/// lower half of the screen, and the page scrolls when the sheet would still cover it. Shared with InlineCitation.
+pub(crate) fn keep_clear_script(wrap: &str, trigger: &str, sheet: &str) -> String {
+    format!(
+        "(() => {{ const t = document.getElementById('{wrap}')?.querySelector('{trigger}'), s = document.getElementById('{sheet}'); \
+         if (!t || !s) return; delete s.dataset.sheet; if (getComputedStyle(s).position !== 'fixed') return; \
+         const r = t.getBoundingClientRect(); if (r.top + r.bottom > innerHeight) s.dataset.sheet = 'top'; \
+         const q = s.getBoundingClientRect(); if (r.bottom + 8 > q.top && r.top - 8 < q.bottom) \
+         scrollBy(0, s.dataset.sheet ? r.top - q.bottom - 8 : r.bottom - q.top + 8); }})()",
+        wrap = js_str(wrap),
+        trigger = js_str(trigger),
+        sheet = js_str(sheet),
+    )
+}
+
 /// Move focus to the first control in the panel (or the panel itself), then measure the trigger, the panel
-/// and the viewport and send them; later, send an empty list on the first press outside the popover.
+/// and the viewport and send them, or an empty list when the panel is a phone sheet (it has no side to
+/// flip, see [`keep_clear_script`]); later, send an empty list on the first press outside the popover.
 pub(crate) fn open_script(id: &str) -> String {
     format!(
         "(() => {{ const w = document.getElementById('{id}'), t = document.getElementById('{id}-trigger'), p = document.getElementById('{id}-panel'); \
-         if (!w || !t || !p) return; const r = t.getBoundingClientRect(), q = p.getBoundingClientRect(); \
-         dioxus.send([r.left, r.top, r.width, r.height, q.width, q.height, innerWidth, innerHeight, getComputedStyle(w).direction === 'rtl' ? 1 : 0]); \
+         if (!w || !t || !p) return; {clear}; const r = t.getBoundingClientRect(), q = p.getBoundingClientRect(); \
+         dioxus.send(getComputedStyle(p).position === 'fixed' ? [] : [r.left, r.top, r.width, r.height, q.width, q.height, innerWidth, innerHeight, getComputedStyle(w).direction === 'rtl' ? 1 : 0]); \
          requestAnimationFrame(() => (p.querySelector('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex=\"-1\"])') || p).focus()); }})(); {outside}",
+        clear = keep_clear_script(id, ".popover-trigger", &format!("{id}-panel")),
         id = js_str(id),
         outside = outside_press_script(id, "[]"),
     )
@@ -221,7 +239,7 @@ pub fn Popover(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::elements::render;
     use crate::styles::COMPONENTS_SRC;
@@ -322,6 +340,28 @@ mod tests {
         assert!(html.contains(r#"aria-expanded="true""#), "{html}");
     }
 
+    /// The declarations of the rule `selector` inside an `@media {query}` block, found by brace matching
+    /// (whatever the indentation). Shared with InlineCitation's tests.
+    pub(crate) fn media_rule(query: &str, selector: &str) -> String {
+        let head = format!("@media {query} {{");
+        for (at, _) in COMPONENTS_SRC.match_indices(&head) {
+            let body = &COMPONENTS_SRC[at + head.len()..];
+            let mut depth = 1;
+            let end = body.find(|c| {
+                depth += match c { '{' => 1, '}' => -1, _ => 0 };
+                depth == 0
+            });
+            let block = &body[..end.expect("an unclosed @media block")];
+            let rule = format!("{selector} {{");
+            let found = block.match_indices(&rule).find(|(i, _)| block[..*i].trim_end_matches([' ', '\t']).ends_with(['\n', '{', '}']));
+            if let Some((i, _)) = found {
+                let decl = &block[i + rule.len()..];
+                return decl[..decl.find('}').unwrap()].to_string();
+            }
+        }
+        panic!("no {selector} rule in @media {query}")
+    }
+
     fn declarations(selector: &str) -> String {
         let at = COMPONENTS_SRC.find(&format!("\n{selector} {{")).unwrap_or_else(|| panic!("{selector} rule missing"));
         let body = &COMPONENTS_SRC[at..];
@@ -340,9 +380,32 @@ mod tests {
             assert!(!declarations(rule).contains('#'), "{rule} must use tokens only");
         }
         for side in ["top", "bottom", "start", "end"] {
-            assert!(COMPONENTS_SRC.contains(&format!("\n.popover--{side} .popover-panel {{")), "{side}");
+            assert!(media_rule("(min-width: 48rem)", &format!(".popover--{side} .popover-panel")).contains("var(--space-2)"), "{side}");
         }
         assert_eq!(COMPONENTS_SRC.matches('{').count(), COMPONENTS_SRC.matches('}').count(), "unbalanced braces");
+    }
+
+    #[test]
+    fn closed_it_takes_no_room_and_on_a_phone_it_opens_as_a_sheet_above_the_toasts() {
+        let panel = declarations(".popover-panel");
+        assert!(panel.contains("display: none") && panel.contains("pointer-events: none"), "a closed panel must not widen the page");
+        assert!(panel.contains("position: fixed") && panel.contains("inset: auto var(--space-4)"), "phone first, a sheet: {panel}");
+        assert!(panel.contains("display var(--dur-fast)") && panel.contains("transition-behavior: allow-discrete"), "it fades out: {panel}");
+        assert!(panel.contains("z-index: 40") && declarations(".toast-region").contains("z-index: 30"), "the sheet is over the toasts");
+        assert!(declarations(".toast-region").contains("pointer-events: none"), "taps pass through the toast region");
+        assert!(declarations(r#".popover-panel[data-sheet="top"]"#).contains("auto;"), "the sheet can go to the top edge");
+        assert!(declarations(r#".popover[data-state="open"] .popover-panel"#).contains("display: block"));
+        let wide = media_rule("(min-width: 48rem)", ".popover-panel, .popover-panel[data-sheet]");
+        assert!(wide.contains("position: absolute") && wide.contains("z-index: 30"), "from 48rem it opens beside the trigger: {wide}");
+    }
+
+    #[test]
+    fn on_a_phone_the_sheet_keeps_the_trigger_in_sight_and_the_flip_is_skipped() {
+        let clear = keep_clear_script("a'b", ".popover-trigger", "a'b-panel");
+        assert!(clear.contains(r"getElementById('a\'b')?.querySelector('.popover-trigger')") && clear.contains(r"getElementById('a\'b-panel')"), "{clear}");
+        assert!(clear.contains("position !== 'fixed') return") && clear.contains("s.dataset.sheet = 'top'") && clear.contains("scrollBy("), "{clear}");
+        let open = open_script("p");
+        assert!(open.contains("dioxus.send(getComputedStyle(p).position === 'fixed' ? [] :") && open.contains(".querySelector('.popover-trigger')"), "{open}");
     }
 
     #[test]

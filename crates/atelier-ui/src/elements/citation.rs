@@ -1,5 +1,6 @@
 use dioxus::prelude::*;
 
+use super::popover::keep_clear_script;
 use super::tooltip::{dismisses, is_open};
 
 /// One entry in a [`Sources`] list: a title and, optionally, where it lives.
@@ -65,6 +66,12 @@ pub fn InlineCitation(
     let mut dismissed = use_signal(|| false);
     let open = is_open(hovered(), focused(), dismissed());
     let label = format!("Source {index}: {title}");
+    let clear = keep_clear_script(&base, ".citation-trigger", &card_id);
+    use_effect(use_reactive!(|open| {
+        if open {
+            document::eval(&clear);
+        }
+    }));
     rsx! {
         span {
             class: "citation",
@@ -264,6 +271,19 @@ mod tests {
         let open = rule(r#".citation[data-state="open"] .citation-card"#);
         assert!(open.contains("visibility: visible"), "{open}");
         assert!(rule(".sources-link").contains("min-height: 44px"));
+    }
+
+    #[test]
+    fn hidden_the_card_takes_no_room_and_on_a_phone_it_is_a_sheet_above_the_toasts() {
+        let card = rule(".citation-card");
+        assert!(card.contains("display: none") && card.contains("pointer-events: none"), "a hidden card must not widen the page");
+        assert!(card.contains("position: fixed") && card.contains("inset: auto var(--space-4)"), "phone first, at the bottom: {card}");
+        assert!(card.contains("display var(--dur-fast)") && card.contains("transition-behavior: allow-discrete"), "it fades out: {card}");
+        assert!(card.contains("z-index: 40"), "over the toast region (z-index 30)");
+        assert!(rule(r#".citation-card[data-sheet="top"]"#).contains("auto;"), "the sheet can go to the top edge");
+        assert!(rule(r#".citation[data-state="open"] .citation-card"#).contains("display: grid"));
+        let wide = crate::elements::popover::tests::media_rule("(min-width: 48rem)", ".citation-card, .citation-card[data-sheet]");
+        assert!(wide.contains("position: absolute") && wide.contains("translate: -50% 0"), "from 48rem it sits above its number: {wide}");
     }
 
     #[test]

@@ -38,6 +38,7 @@ def HEADER(pg):
 # Each component has its own page, /<category>/<slug>, with its demo in .component-page-demo. The old long
 # category pages (/widgets, /elements ...) now redirect to their first entry.
 ENTRIES_JS = "[...document.querySelectorAll('.sidebar-link')].map(a => a.getAttribute('href'))"
+RECT_JS = "s => { const r = document.querySelector(s).getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom] }"
 
 
 def first_entry(pg):
@@ -744,10 +745,10 @@ class Sections(BrowserCase):
 
 
 class Phone(BrowserCase):
-    def phone(self, br, width):
+    def phone(self, br, width, height=780):
         # The firefox driver does not support is_mobile, so ask only chromium for it.
         kw = {"is_mobile": True} if br.browser_type.name == "chromium" else {}
-        ctx = br.new_context(viewport={"width": width, "height": 780}, has_touch=True, reduced_motion="reduce", **kw)
+        ctx = br.new_context(viewport={"width": width, "height": height}, has_touch=True, reduced_motion="reduce", **kw)
         self.addCleanup(ctx.close)
         return ctx.new_page()
 
@@ -760,17 +761,9 @@ class Phone(BrowserCase):
       for (const e of document.querySelectorAll('body *')) { const r = e.getBoundingClientRect(); if (r.width > 0 && r.right > right && !clipped(e)) right = r.right }
       return Math.round(right) }"""
 
-    # Known gallery bugs: "<path> at <width>px": how wide the page measures, in both browsers. Left out of the walk,
-    # which still guards every other page, and pinned exactly by the tests below: a change either way fails them.
-    KNOWN_SIDEWAYS = {
-        "/elements/inline-citation at 390px": 408, "/elements/inline-citation at 320px": 436,
-        "/elements/sources at 390px": 408, "/elements/sources at 320px": 436,
-        "/elements/popover at 390px": 489, "/elements/popover at 320px": 329,
-    }
-
     def sideways(self, br, path=None):
         """{"<path> at <width>px": [content width, screen width]} for each page wider than the phone: Home and every
-        component page other than the known ones (together they show every demo the old long pages did), or only `path`."""
+        component page (together they show every demo the old long pages did), or only `path`."""
         found = {}
         for width in (390, 320):
             pg = self.phone(br, width)
@@ -781,12 +774,9 @@ class Phone(BrowserCase):
                 pg.goto(URL + path); pg.wait_for_selector("main h1"); pg.wait_for_timeout(700)   # a timeout here is an error
                 walk = [path]
             for p in walk:
-                key = f"{p} at {width}px"
-                if path is None and key in self.KNOWN_SIDEWAYS:
-                    continue
                 extent = pg.evaluate(self.EXTENT_JS)
                 if extent > width:
-                    found[key] = [extent, width]
+                    found[f"{p} at {width}px"] = [extent, width]
         return found
 
     @per_browser
@@ -795,30 +785,60 @@ class Phone(BrowserCase):
         # the content); EXTENT_JS adds the element-rect measure, which holds in Chromium too.
         self.assertEqual(self.sideways(br), {}, f"{name}: these pages are wider than the phone [content width, screen width]")
 
-    def pin(self, path, bug):
-        """The known bug on `path` is still there, exactly as measured, in both browsers. When it is fixed (or changes),
-        this fails: remove its KNOWN_SIDEWAYS entries and this test."""
-        self.assertEqual(sorted(BROWSERS), ["chromium", "firefox"], "both browsers must run")
-        expected = {k: [v, int(k.split(" at ")[1][:-2])] for k, v in self.KNOWN_SIDEWAYS.items() if k.startswith(path + " at ")}
-        self.assertTrue(expected, path)
-        for name, br in BROWSERS.items():
-            with self.subTest(browser=name):
-                found = self.sideways(br, path)
-                self.assertEqual(sorted(found), sorted(expected), f"{name} {bug}: the pages and widths it shows on changed; update KNOWN_SIDEWAYS")
-                for key, (extent, width) in found.items():
-                    self.assertAlmostEqual(extent, expected[key][0], delta=2, msg=f"{name} {key} {bug}: now {extent}px wide")
+    def check_open(self, pg, name, sheet, trigger, what):
+        """`sheet` is shown, wholly on the screen and clear of `trigger`, and the page is no wider than the screen."""
+        pg.locator(sheet).wait_for(state="visible")
+        w, h = pg.viewport_size["width"], pg.viewport_size["height"]
+        (l, t, r, b), (tl, tt, tr, tb) = pg.evaluate(RECT_JS, sheet), pg.evaluate(RECT_JS, trigger)
+        what = f"{name} {w}x{h} {what}"
+        self.assertTrue(0 <= l and r <= w and 0 <= t and b <= h, f"{what}: spans x {l}..{r}, y {t}..{b}")
+        self.assertTrue(0 <= tt and tb <= h, f"{what}: the trigger is off the screen at y {tt}..{tb}")
+        self.assertTrue(tb <= t or tt >= b or tr <= l or tl >= r, f"{what}: covers its trigger (y {tt}..{tb} under {t}..{b})")
+        self.assertLessEqual(pg.evaluate(self.EXTENT_JS), w, f"{what}: the page got wider than the screen")
 
-    def test_known_bug_the_hidden_citation_card_pushes_the_inline_citation_page_sideways(self):
-        # .citation-card (crates/atelier-ui/assets/atelier-ui.css) is hidden with visibility, not removed, and is centred
-        # on its marker with no edge clamp, so near the right edge it overhangs the screen.
-        self.pin("/elements/inline-citation", "hidden .citation-card")
+    def near_the_bottom(self, pg, sel):
+        pg.evaluate("s => { const r = document.querySelector(s).getBoundingClientRect(); scrollBy({ top: r.bottom - innerHeight + 24, behavior: 'instant' }) }", sel)
+        top, bottom = pg.evaluate(RECT_JS, sel)[1::2]
+        self.assertGreater(top + bottom, pg.viewport_size["height"], f"{sel} could not be scrolled into the lower half")
 
-    def test_known_bug_the_hidden_citation_card_pushes_the_sources_page_sideways(self):
-        self.pin("/elements/sources", "hidden .citation-card")
+    def tap_away(self, pg, *inside):
+        """Tap an empty spot of the page that is not in any of `inside`."""
+        point = pg.evaluate("""sels => { for (const f of [0.5, 0.3, 0.7, 0.15, 0.85]) { const x = innerWidth / 2, y = innerHeight * f, e = document.elementFromPoint(x, y);
+          if (e && !sels.some(s => document.querySelector(s).contains(e)) && !e.closest('a, button, input, label, header, [tabindex]:not([tabindex="-1"])')) return [x, y] } return null }""", list(inside))
+        self.assertTrue(point, f"no empty spot outside {inside}")
+        pg.touchscreen.tap(*point)
 
-    def test_known_bug_the_closed_popover_panel_pushes_the_page_sideways(self):
-        # The closed .popover-panel still takes part in layout and overhangs the right edge.
-        self.pin("/elements/popover", "closed .popover-panel")
+    @per_browser
+    def test_an_open_popover_or_citation_card_stays_on_screen_clear_of_its_trigger_and_a_tap_outside_closes_it(self, name, br):
+        # Once known bugs (DAU-160): the closed panel and the hidden card overhung the right edge, and so did the open ones.
+        for width, height in ((390, 780), (320, 568)):
+            pg = self.phone(br, width, height)
+            pg.goto(URL + "/elements/popover"); pg.wait_for_selector("main h1"); pg.wait_for_timeout(700)
+            for pid, by_keyboard in (("share-popover", False), ("help-popover", True)):
+                trigger, panel = f"#{pid}-trigger", f"#{pid}-panel"
+                self.near_the_bottom(pg, trigger)
+                if by_keyboard:
+                    pg.focus(trigger); pg.keyboard.press("Enter")
+                else:
+                    pg.tap(trigger)
+                self.check_open(pg, name, panel, trigger, f"{pid} opened {'by keyboard' if by_keyboard else 'by tap'}")
+                if by_keyboard:
+                    pg.keyboard.press("Escape")
+                else:
+                    pg.wait_for_selector(f"#{pid}[data-listening]")
+                    self.tap_away(pg, f"#{pid}")
+                pg.locator(panel).wait_for(state="hidden")
+            pg.goto(URL + "/elements/inline-citation"); pg.wait_for_selector("main h1"); pg.wait_for_timeout(700)
+            for cid, by_focus in (("cite-1", True), ("cite-2", False)):
+                trigger, card = f"#{cid} .citation-trigger", f"#{cid}-card"
+                self.near_the_bottom(pg, trigger)
+                if by_focus:
+                    pg.focus(trigger)
+                else:
+                    pg.hover(trigger)
+                self.check_open(pg, name, card, trigger, f"{cid} card on {'focus' if by_focus else 'hover'}")
+                self.tap_away(pg, f"#{cid}")
+                pg.locator(card).wait_for(state="hidden")
 
     @per_browser
     def test_an_attached_button_group_fits_a_320px_phone(self, name, br):
@@ -847,6 +867,60 @@ class Phone(BrowserCase):
         self.assertEqual(pg.evaluate(pad), 56)
         wide = self.open(br, "/elements/button")
         self.assertEqual(wide.evaluate(pad), 96)
+
+
+class Anchored(BrowserCase):
+    """From 48rem the popover panel opens beside its trigger and the citation card sits centred above its number."""
+    def page(self, br, path, width=1280):
+        pg = harness.BrowserCase.open(self, br, path, width=width, reduced="reduce")   # no slide: boxes are where they end up
+        pg.wait_for_timeout(900)
+        return pg
+
+    def beside(self, pg, name, wrap, side):
+        (tl, tt, tr, tb), (pl, pt, pr, pb) = pg.evaluate(RECT_JS, wrap + "-trigger"), pg.evaluate(RECT_JS, wrap + "-panel")
+        gap, align = {"bottom": (pt - tb, pl - tl), "top": (tt - pb, pl - tl), "end": (pl - tr, pt - tt), "start": (tl - pr, pt - tt)}[side]
+        self.assertAlmostEqual(gap, 8, delta=1, msg=f"{name} {wrap} {side}: {gap}px from the trigger")
+        self.assertAlmostEqual(align, 0, delta=1, msg=f"{name} {wrap} {side}: {align}px out of line with the trigger")
+
+    def centred_above(self, pg, name, cid):
+        (cl, ct, cr, cb), (kl, kt, kr, kb) = pg.evaluate(RECT_JS, f"#{cid}"), pg.evaluate(RECT_JS, f"#{cid}-card")
+        self.assertAlmostEqual((kl + kr) / 2, (cl + cr) / 2, delta=1, msg=f"{name} {cid}: the card is not centred on its number")
+        self.assertAlmostEqual(ct - kb, 8, delta=1, msg=f"{name} {cid}: the card is {ct - kb}px above its number")
+
+    @per_browser
+    def test_at_1280_the_panel_opens_beside_its_trigger_on_each_side_and_the_card_centred_above_its_number(self, name, br):
+        pg = self.page(br, "/elements/popover")
+        for pid, side in (("share-popover", "bottom"), ("help-popover", "top")):
+            pg.click(f"#{pid}-trigger"); pg.locator(f"#{pid}-panel").wait_for(state="visible")
+            self.assertIn(f"popover--{side}", pg.get_attribute(f"#{pid}", "class"))
+            self.beside(pg, name, f"#{pid}", side)
+            if side == "bottom":   # the page shows only top and bottom: put this panel on the other two sides too
+                for forced in ("end", "start"):
+                    pg.evaluate("([s, c]) => document.querySelector(s).className = c", [f"#{pid}", f"popover popover--{forced}"])
+                    self.beside(pg, name, f"#{pid}", forced)
+            pg.keyboard.press("Escape"); pg.locator(f"#{pid}-panel").wait_for(state="hidden")
+        pg = self.page(br, "/elements/inline-citation")
+        pg.hover("#cite-1 .citation-trigger"); pg.locator("#cite-1-card").wait_for(state="visible")
+        self.centred_above(pg, name, "cite-1")
+
+    @per_browser
+    def test_the_panel_and_card_are_phone_sheets_at_767_and_anchored_at_768(self, name, br):
+        for width in (767, 768):
+            pg = self.page(br, "/elements/popover", width)
+            pg.click("#share-popover-trigger"); pg.locator("#share-popover-panel").wait_for(state="visible")
+            inner = pg.evaluate("document.documentElement.clientWidth")
+            if width == 767:
+                l, r = pg.evaluate(RECT_JS, "#share-popover-panel")[::2]
+                self.assertEqual([round(l), round(r)], [16, inner - 16], f"{name} 767px: the panel is not a sheet")
+            else:
+                self.beside(pg, name, "#share-popover", "bottom")
+            pg = self.page(br, "/elements/inline-citation", width)
+            pg.hover("#cite-1 .citation-trigger"); pg.locator("#cite-1-card").wait_for(state="visible")
+            if width == 767:
+                l, r = pg.evaluate(RECT_JS, "#cite-1-card")[::2]
+                self.assertEqual([round(l), round(r)], [16, inner - 16], f"{name} 767px: the card is not a sheet")
+            else:
+                self.centred_above(pg, name, "cite-1")
 
 
 class Motion(BrowserCase):
