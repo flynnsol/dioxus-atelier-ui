@@ -188,8 +188,8 @@ class SidebarAndFooter(unittest.TestCase):
                 self.scroll(pg, y)
                 got = pg.evaluate(STICKY_JS)
                 self.assertEqual(got["pos"], "sticky", f"{name} {path}")
-                # --sidebar-top is 64px and the header's bottom edge is at 65px (its 1px border), plus sub-pixel
-                # rounding of the page end: within 2px. At the page end it used to be pushed up to -100px.
+                # --sidebar-top is the header's 65px, border included; 2px allows sub-pixel rounding of the page
+                # end. At the page end it used to be pushed up to -100px.
                 self.assertAlmostEqual(got["top"], got["header"], delta=2, msg=f"{name} {path} at {y}: {got}")
                 self.assertTrue(got["over"] == "auto" and got["scrolls"], f"{name} {path}: {got}")
                 self.assertLessEqual(got["bottom"], got["vh"] + 1, f"{name} {path}: the sidebar runs past the viewport {got}")

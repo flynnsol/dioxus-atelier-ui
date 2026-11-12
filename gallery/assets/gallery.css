@@ -71,8 +71,6 @@ main:focus { outline: none; }
 .code code { font: inherit; white-space: pre; }
 /* One pointer effect and its example, stacked. */
 .pointer-demo { display: grid; align-content: start; gap: var(--space-4); min-width: 0; }
-.pointer-demo .code { margin-top: 0; }
-.pointer-demo .code code { white-space: pre-wrap; overflow-wrap: anywhere; }
 /* A framed live example of a layout component (Section, Nav, Footer). */
 .demo-frame { margin-block: var(--space-6) 0; border: 1px solid var(--color-border); border-radius: var(--radius-card); overflow: hidden; }
 .demo-frame .section { padding-block: var(--space-8); }
@@ -103,6 +101,21 @@ main:focus { outline: none; }
 .component-page > * + * { margin-top: var(--space-12); }
 .component-page .page-title + .component-page-summary { margin-top: 0; }
 .component-page-demo { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); padding: var(--space-8) var(--space-6); background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-card); }
+/* The page is a .section, but sits right under the header: a short top, so the title is no further from the header
+   than the demo is from the summary (DAU-155). The bottom keeps the section padding. */
+.section.component-page { padding-top: var(--space-8); }
+/* A hero clears the controls above it. Scoped to the hero: a blanket sibling rule would also push inline buttons and
+   out-of-flow children (a dialog, a popover) that other demos keep beside their text. */
+.component-page-demo-fill > * + .hero { margin-top: var(--space-8); }
+/* The card's padding is the top inset, whether the demo opens with a wrapper or its first paragraph. */
+.component-page-demo-fill > :first-child, .component-page-demo-fill > :first-child > :first-child { margin-top: 0; }
+/* A hero in the demo card deliberately flattens the library's responsive hero padding (atelier-ui.css .hero, .hero--sm,
+   .hero--lg): the card is already padded. It keeps a little, by size and never more than the card's, so the size
+   picker still shows; a hero with a background gets an inline inset too, so its text clears the panel edge. */
+.component-page-demo-fill > .hero { padding-block: var(--space-6); }
+.component-page-demo-fill > .hero.hero--sm { padding-block: var(--space-4); }
+.component-page-demo-fill > .hero.hero--lg { padding-block: var(--space-8); }
+.component-page-demo-fill > :is(.hero--bg-gradient, .hero--bg-image, .hero--bg-mesh) { padding-inline: var(--space-6); }
 .component-page-code .code { margin-top: 0; }
 .component-page-notes ul { margin: 0; padding-inline-start: var(--space-6); display: grid; gap: var(--space-2); }
 
@@ -110,7 +123,7 @@ main:focus { outline: none; }
 /* Phone first: a "Components" button opens the grouped list below the header. From 64rem the list is a
    sticky column beside the page and the button goes away. Colours come from the tokens only.
    Only the components section has a sidebar (.shell-body--sidebar); elsewhere the page takes the full width. */
-.shell-body { display: block; --sidebar-top: 64px; /* the header's content height; its 1px border overlaps the sidebar's top edge, so the browser test allows 2px */ }
+.shell-body { display: block; --sidebar-top: 65px; /* the header's height, its 1px bottom border included (measured; DAU-155) */ }
 .shell-body > main { min-width: 0; }
 .sidebar { padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--color-border); }
 .sidebar-toggle {

@@ -258,4 +258,16 @@ mod tests {
         let rule = &css[at..at + css[at..].find('}').unwrap()];
         assert!(rule.contains("var(--color-border)") && rule.contains("var(--radius-card)"), "{rule}");
     }
+
+    #[test]
+    fn the_page_top_and_demo_spacing_rules_use_tokens_only() {
+        // The values are measured by tests/browser/test_page_spacing.py; this only guards against raw sizes.
+        let css = include_str!("../assets/gallery.css");
+        let rules: Vec<&str> = css.lines().filter(|l| l.starts_with(".section.component-page") || l.starts_with(".component-page-demo-fill >")).collect();
+        assert!(rules.len() >= 2, "the page-top and demo spacing rules are missing");
+        for rule in rules {
+            let body = rule.split_once('{').map_or("", |(_, b)| b);
+            assert!(!body.contains("px"), "a raw size, not a token: {rule}");
+        }
+    }
 }
