@@ -54,9 +54,19 @@ def go(pg, path, ms=300):
     pg.wait_for_timeout(ms)
 
 
+# At least this many component pages per prefix: the registry's counts when these tests were written. A walk over
+# fewer means the sidebar lost entries (or did not render), not that every page passed. Raise these when entries are added.
+MIN_PAGES = {"/": 78, "/foundations/": 3, "/motion/": 3, "/hover/": 11, "/widgets/": 6, "/elements/": 55}
+
+
 def entries(pg, prefixes=("/",)):
-    """Every component page's path, from the sidebar of the component page open in `pg`, in registry order."""
-    return [p for p in pg.evaluate(ENTRIES_JS) if p.startswith(tuple(prefixes))]
+    """Every component page's path, from the sidebar of the component page open in `pg`, in registry order.
+    Fails if any prefix has fewer pages than MIN_PAGES says."""
+    all_paths = pg.evaluate(ENTRIES_JS)
+    for prefix in prefixes:
+        n = sum(p.startswith(prefix) for p in all_paths)
+        assert n >= MIN_PAGES[prefix], f"the sidebar lists {n} pages under {prefix}, expected at least {MIN_PAGES[prefix]}"
+    return [p for p in all_paths if p.startswith(tuple(prefixes))]
 
 
 def every_page(pg, prefixes=("/",), ms=300):
@@ -64,9 +74,7 @@ def every_page(pg, prefixes=("/",), ms=300):
     assert pg.evaluate("location.pathname") == "/", "open the walk at Home"
     yield "/"
     go(pg, first_entry(pg), ms)
-    paths = entries(pg, prefixes)
-    assert paths, "the sidebar lists no component pages"
-    for path in paths:
+    for path in entries(pg, prefixes):
         go(pg, path, ms)
         yield path
 
@@ -513,11 +521,32 @@ class Elements(BrowserCase):
         # Each effect's example used to sit in a narrow cell of the long hover page; now it is on the effect's own page.
         pg = self.open(br, "/hover/arrow")
         paths = entries(pg, ("/hover/",))
-        self.assertGreater(len(paths), 1, paths)
+        self.assertEqual(len(paths), MIN_PAGES["/hover/"], f"one page per hover effect: {paths}")
         for path in paths:
             go(pg, path)
-            wide = pg.evaluate("[...document.querySelectorAll('.component-page-code pre.code')].filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.textContent.slice(0, 30))")
+            self.assertGreaterEqual(pg.locator("pre.code").count(), 1, f"{path} shows no example")
+            wide = pg.evaluate("[...document.querySelectorAll('pre.code')].filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.textContent.slice(0, 30))")
             self.assertEqual(wide, [], f"{name} {path}: this example needs sideways scrolling")
+
+    def test_on_a_phone_a_long_hover_example_scrolls_inside_its_own_block(self):
+        # The narrow-container check. At 390px the examples do not fit, and by design (.code in gallery.css) they
+        # do not wrap: each is a keyboard-focusable block that scrolls sideways on its own. The page must not.
+        self.assertIn("firefox", BROWSERS)
+        ctx = BROWSERS["firefox"].new_context(viewport={"width": 390, "height": 780}, has_touch=True, reduced_motion="reduce"); self.addCleanup(ctx.close)
+        pg = ctx.new_page(); pg.goto(URL + "/hover/arrow"); pg.wait_for_selector("main h1"); pg.wait_for_timeout(800)
+        paths = entries(pg, ("/hover/",))
+        self.assertEqual(len(paths), MIN_PAGES["/hover/"], paths)
+        for path in paths:
+            go(pg, path)
+            blocks = pg.evaluate("""[...document.querySelectorAll('pre.code')].map(e => { const r = e.getBoundingClientRect(), s = getComputedStyle(e);
+                return { fits: r.left >= 0 && r.right <= innerWidth, scrolls: e.scrollWidth > e.clientWidth + 1, overflow: s.overflowX, tabindex: e.getAttribute('tabindex') } })""")
+            self.assertTrue(blocks, f"{path} shows no example")
+            for b in blocks:
+                self.assertTrue(b["fits"], f"{path}: the example block is wider than the screen: {b}")
+                if b["scrolls"]:
+                    self.assertEqual((b["overflow"], b["tabindex"]), ("auto", "0"), f"{path}: a long example must scroll inside a focusable block: {b}")
+            wide = pg.evaluate("[document.documentElement.scrollWidth, innerWidth]")
+            self.assertLessEqual(wide[0], wide[1], f"{path}: the page scrolls sideways: {wide}")
 
     @per_browser
     def test_the_footer_link_underline_sits_under_the_words(self, name, br):
@@ -722,57 +751,79 @@ class Phone(BrowserCase):
         self.addCleanup(ctx.close)
         return ctx.new_page()
 
-    # Known gallery bugs, each pinned by an expectedFailure test below, so the walk still guards every other page.
-    CITATION = ["/elements/inline-citation at 390px", "/elements/inline-citation at 320px", "/elements/sources at 390px", "/elements/sources at 320px"]
-    POPOVER = ["/elements/popover at 390px", "/elements/popover at 320px"]
-    BUTTON_GROUP = ["/elements/button-group at 320px"]
+    # How wide the page's content really is. Firefox reports it in scrollWidth. Chromium's is_mobile viewport widens
+    # to fit wide content, so there scrollWidth always equals innerWidth and says nothing; the right edge of the
+    # furthest element that no overflow box clips measures it in both browsers.
+    EXTENT_JS = """() => {
+      const clipped = e => { for (let p = e.parentElement; p && p !== document.body; p = p.parentElement) if (getComputedStyle(p).overflowX !== 'visible') return true; return false };
+      let right = document.documentElement.scrollWidth;
+      for (const e of document.querySelectorAll('body *')) { const r = e.getBoundingClientRect(); if (r.width > 0 && r.right > right && !clipped(e)) right = r.right }
+      return Math.round(right) }"""
 
-    def sideways(self, br, pages=None, skip=()):
-        """{"<path> at <width>px": [scrollWidth, innerWidth]} for each page that scrolls sideways on a phone:
-        Home and every component page (together they show every demo the old long pages did), or only `pages`."""
-        def each(pg, paths):
-            for path in paths:
-                pg.goto(URL + path); pg.wait_for_selector("main h1"); pg.wait_for_timeout(700)
-                yield path
+    # Known gallery bugs: "<path> at <width>px": how wide the page measures, in both browsers. Left out of the walk,
+    # which still guards every other page, and pinned exactly by the tests below: a change either way fails them.
+    KNOWN_SIDEWAYS = {
+        "/elements/inline-citation at 390px": 452, "/elements/inline-citation at 320px": 323,
+        "/elements/sources at 390px": 452, "/elements/sources at 320px": 323,
+        "/elements/popover at 390px": 505, "/elements/popover at 320px": 345,
+        "/elements/button-group at 320px": 331,
+    }
 
+    def sideways(self, br, path=None):
+        """{"<path> at <width>px": [content width, screen width]} for each page wider than the phone: Home and every
+        component page other than the known ones (together they show every demo the old long pages did), or only `path`."""
         found = {}
         for width in (390, 320):
             pg = self.phone(br, width)
-            if pages is None:
+            if path is None:
                 pg.goto(URL + "/"); pg.wait_for_selector("main h1"); pg.wait_for_timeout(700)
                 walk = every_page(pg)
             else:
-                walk = each(pg, [k.split(" at ")[0] for k in pages if k.endswith(f" at {width}px")])
-            for path in walk:
-                key = f"{path} at {width}px"
-                if key in skip:
+                pg.goto(URL + path); pg.wait_for_selector("main h1"); pg.wait_for_timeout(700)   # a timeout here is an error
+                walk = [path]
+            for p in walk:
+                key = f"{p} at {width}px"
+                if path is None and key in self.KNOWN_SIDEWAYS:
                     continue
-                wide = pg.evaluate("[document.documentElement.scrollWidth, innerWidth]")
-                if wide[0] > wide[1]:
-                    found[key] = wide
+                extent = pg.evaluate(self.EXTENT_JS)
+                if extent > width:
+                    found[key] = [extent, width]
         return found
 
     @per_browser
     def test_no_page_scrolls_sideways_at_390_or_320(self, name, br):
-        found = self.sideways(br, skip=self.CITATION + self.POPOVER + self.BUTTON_GROUP)
-        self.assertEqual(found, {}, f"{name}: these pages scroll sideways [scrollWidth, innerWidth]")
+        # scrollWidth alone means something only in the Firefox subtest (Chromium's is_mobile viewport widens to fit
+        # the content); EXTENT_JS adds the element-rect measure, which holds in Chromium too.
+        self.assertEqual(self.sideways(br), {}, f"{name}: these pages are wider than the phone [content width, screen width]")
 
-    # Chromium's is_mobile viewport widens to fit wide content, so only Firefox shows these.
-    @unittest.expectedFailure
-    def test_the_hidden_citation_card_does_not_push_a_phone_page_sideways(self):
-        # Bug: .citation-card (crates/atelier-ui/assets/atelier-ui.css) is hidden with visibility, not removed, and is
-        # centred on its marker with no edge clamp, so near the right edge it overhangs the screen: 452px wide at 390.
-        self.assertEqual(self.sideways(BROWSERS["firefox"], pages=self.CITATION), {})
+    def pin(self, path, bug):
+        """The known bug on `path` is still there, exactly as measured, in both browsers. When it is fixed (or changes),
+        this fails: remove its KNOWN_SIDEWAYS entries and this test."""
+        self.assertEqual(sorted(BROWSERS), ["chromium", "firefox"], "both browsers must run")
+        expected = {k: [v, int(k.split(" at ")[1][:-2])] for k, v in self.KNOWN_SIDEWAYS.items() if k.startswith(path + " at ")}
+        self.assertTrue(expected, path)
+        for name, br in BROWSERS.items():
+            with self.subTest(browser=name):
+                found = self.sideways(br, path)
+                self.assertEqual(sorted(found), sorted(expected), f"{name} {bug}: the pages and widths it shows on changed; update KNOWN_SIDEWAYS")
+                for key, (extent, width) in found.items():
+                    self.assertAlmostEqual(extent, expected[key][0], delta=2, msg=f"{name} {key} {bug}: now {extent}px wide")
 
-    @unittest.expectedFailure
-    def test_the_closed_popover_panel_does_not_push_a_phone_page_sideways(self):
-        # Bug: the closed .popover-panel still takes part in layout and overhangs the right edge: 505px wide at 390.
-        self.assertEqual(self.sideways(BROWSERS["firefox"], pages=self.POPOVER), {})
+    def test_known_bug_the_hidden_citation_card_pushes_the_inline_citation_page_sideways(self):
+        # .citation-card (crates/atelier-ui/assets/atelier-ui.css) is hidden with visibility, not removed, and is centred
+        # on its marker with no edge clamp, so near the right edge it overhangs the screen.
+        self.pin("/elements/inline-citation", "hidden .citation-card")
 
-    @unittest.expectedFailure
-    def test_an_attached_button_group_fits_a_320px_phone(self):
-        # Bug: .button-group--horizontal.button-group--attached does not wrap or shrink: 331px wide at 320.
-        self.assertEqual(self.sideways(BROWSERS["firefox"], pages=self.BUTTON_GROUP), {})
+    def test_known_bug_the_hidden_citation_card_pushes_the_sources_page_sideways(self):
+        self.pin("/elements/sources", "hidden .citation-card")
+
+    def test_known_bug_the_closed_popover_panel_pushes_the_page_sideways(self):
+        # The closed .popover-panel still takes part in layout and overhangs the right edge.
+        self.pin("/elements/popover", "closed .popover-panel")
+
+    def test_known_bug_an_attached_button_group_is_wider_than_a_320px_phone(self):
+        # .button-group--horizontal.button-group--attached does not wrap or shrink.
+        self.pin("/elements/button-group", "attached .button-group")
 
     @per_browser
     def test_the_nav_goes_inline_at_768_and_is_a_menu_at_767(self, name, br):
@@ -1015,18 +1066,20 @@ class PalettePicker(BrowserCase):
         "olive-mist light /elements/badge": {("pill", "Beta")},
     }
 
-    @unittest.expectedFailure
-    def test_the_soft_badges_and_muted_labels_on_surface_alt_have_enough_contrast(self):
+    def test_known_bug_soft_badges_and_muted_text_on_surface_alt_are_under_4_5_to_1(self):
+        # One subtest per KNOWN_LOW entry: each known row must still be on its page and still under its threshold.
+        # When one is fixed, its subtest fails: remove that row (or the whole entry) from KNOWN_LOW.
+        self.assertIn("chromium", BROWSERS)
         br = BROWSERS["chromium"]
-        low = {}
         for key, known in self.KNOWN_LOW.items():
-            slug, scheme, path = key.split(" ")
-            ctx = br.new_context(viewport={"width": 1280, "height": 900}, color_scheme=scheme, reduced_motion="reduce"); self.addCleanup(ctx.close)
-            pg = ctx.new_page(); pg.add_init_script(f"localStorage.setItem('atelier-palette','{slug}')")
-            pg.goto(URL + path); pg.wait_for_selector("main h1"); pg.wait_for_timeout(900)
-            if rows := [r for r in pg.evaluate(self.CONTRAST_AUDIT) if (r[0], r[1]) in known]:
-                low[key] = rows
-        self.assertEqual(low, {})
+            with self.subTest(key=key):
+                slug, scheme, path = key.split(" ")
+                ctx = br.new_context(viewport={"width": 1280, "height": 900}, color_scheme=scheme, reduced_motion="reduce"); self.addCleanup(ctx.close)
+                pg = ctx.new_page(); pg.add_init_script(f"localStorage.setItem('atelier-palette','{slug}')")
+                pg.goto(URL + path); pg.wait_for_selector("main h1"); pg.wait_for_timeout(900)   # a timeout here is an error, not "fixed"
+                self.assertEqual(pg.evaluate("[document.documentElement.dataset.palette, location.pathname]"), [slug, path], f"{key}: the page did not load as asked")
+                still = {(r[0], r[1]) for r in pg.evaluate(self.CONTRAST_AUDIT) if (r[0], r[1]) in known and r[2] < r[3]}
+                self.assertEqual(still, known, f"{key}: {sorted(known - still)} now pass: remove them from this KNOWN_LOW entry")
 
 
 class Layout(BrowserCase):
@@ -1038,10 +1091,12 @@ class Layout(BrowserCase):
       // target; the buttons of an attached button group, which share their borders; an input group's parts in one border.
       const GROUP = '.radio-group, .button-group--attached, .input-group';
       const rows = (a, b) => { const g = a.closest(GROUP); return g && g === b.closest(GROUP) };
-      // The part of an element its scrolling ancestors show (the sidebar scrolls on its own), or null if none.
+      // The part of an element its scrolling ancestors show (the sidebar scrolls on its own), or null if none. Only
+      // boxes that scroll count: overflow: hidden ones (the carousel, the demo frames) keep their children measured whole.
+      const scrolls = v => v === 'auto' || v === 'scroll';
       const shown = e => { let r = e.getBoundingClientRect(); r = { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
         for (let p = e.parentElement; p && p !== document.body; p = p.parentElement) {
-          const s = getComputedStyle(p); if (s.overflowX === 'visible' && s.overflowY === 'visible') continue;
+          const s = getComputedStyle(p); if (!scrolls(s.overflowX) && !scrolls(s.overflowY)) continue;
           const c = p.getBoundingClientRect();
           r = { left: Math.max(r.left, c.left), right: Math.min(r.right, c.right), top: Math.max(r.top, c.top), bottom: Math.min(r.bottom, c.bottom) };
         }
@@ -1069,19 +1124,20 @@ class Layout(BrowserCase):
       return [...new Set(out)];
     }"""
 
-    # Known gallery bug, pinned by the expectedFailure test below and left out of the walks, which still check
-    # everything else: in the Reasoning demo (gallery/src/pages/elements.rs, ReasoningDemo) the "Finish streaming"
-    # row has no space under it, so the button sits flush (0px) on the first Reasoning head.
-    KNOWN_TOUCHING = {"/elements/reasoning": {'button.btn("Finish streami") / button.reasoning-head("Thinking")'}}
+    # Known gallery bugs, whole rows (gap included, so another gap on the same pair is still reported), in both
+    # browsers. Left out of the walks, which still check everything else, and pinned exactly by the test below.
+    # In the Reasoning demo (gallery/src/pages/elements.rs, ReasoningDemo) the "Finish streaming" row has no space
+    # under it, so the button sits flush (0px) on the first Reasoning head.
+    KNOWN_TOUCHING = {"/elements/reasoning": {'vertical 0.0px: button.btn("Finish streami") / button.reasoning-head("Thinking")'}}
 
     @staticmethod
     def touching(pg):
         """{path: rows} for Home and every component page (together they show every demo the old long pages did)
-        that has something touching by accident, apart from the known pairs."""
+        that has something touching by accident, apart from the known rows."""
         found = {}
         for path in every_page(pg):
-            pairs = Layout.KNOWN_TOUCHING.get(path, set())
-            rows = [r for r in pg.evaluate(Layout.TOUCHING_JS) if r.split(": ", 1)[1] not in pairs]
+            known = Layout.KNOWN_TOUCHING.get(path, set())
+            rows = [r for r in pg.evaluate(Layout.TOUCHING_JS) if r not in known]
             if rows:
                 found[path] = rows
         return found
@@ -1092,11 +1148,16 @@ class Layout(BrowserCase):
         pg = self.open(br, "/", reduced="reduce")
         self.assertEqual(self.touching(pg), {}, name)
 
-    @unittest.expectedFailure
-    def test_the_reasoning_demo_button_does_not_touch_the_reasoning_below_it(self):
-        pg = self.open(BROWSERS["chromium"], "/elements/reasoning", reduced="reduce")
-        rows = [r for r in pg.evaluate(self.TOUCHING_JS) if r.split(": ", 1)[1] in self.KNOWN_TOUCHING["/elements/reasoning"]]
-        self.assertEqual(rows, [])
+    def test_known_bug_the_reasoning_demo_button_sits_flush_on_the_reasoning_below_it(self):
+        # Each known page shows exactly its known rows, in both browsers. When it is fixed (or changes), this fails:
+        # update or remove its KNOWN_TOUCHING entry.
+        self.assertEqual(sorted(BROWSERS), ["chromium", "firefox"], "both browsers must run")
+        for name, br in BROWSERS.items():
+            for path, known in self.KNOWN_TOUCHING.items():
+                with self.subTest(browser=name, path=path):
+                    pg = self.open(br, path, reduced="reduce")   # a timeout here is an error, not "fixed"
+                    self.assertEqual(pg.evaluate("location.pathname"), path)
+                    self.assertEqual(set(pg.evaluate(self.TOUCHING_JS)), known)
 
     @per_browser
     def test_the_first_frame_with_content_is_already_styled(self, name, br):
