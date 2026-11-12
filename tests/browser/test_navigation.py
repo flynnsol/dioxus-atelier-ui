@@ -130,37 +130,58 @@ class OldUrls(NavCase):
 class Sidebar(NavCase):
     @per_browser
     def test_the_sidebar_is_on_component_pages_only(self, name, br):
-        pg = self.open(br, "/elements/kbd")
-        expect(pg.locator("nav.sidebar")).to_be_visible(); expect(pg.locator("#sidebar-panel")).to_be_visible()
-        expect(pg.locator("#sidebar-toggle")).to_be_hidden()
-        self.assertEqual(self.open(br, "/").locator("nav.sidebar").count(), 0)
+        pg = self.open(br, KBD)
+        expect(pg.locator(SIDEBAR), "a component page has the sidebar").to_be_visible()
+        expect(pg.locator(SIDEBAR_PANEL), "its list shows at desktop width").to_be_visible()
+        expect(pg.locator(SIDEBAR_TOGGLE), "no menu button at desktop width").to_be_hidden()
+        home = self.open(br, "/")
+        self.assertEqual(home.locator(SIDEBAR).count(), 0, "Home has no sidebar")
 
     @per_browser
     def test_a_sidebar_link_navigates_and_becomes_current(self, name, br):
-        pg = self.open(br, "/elements/kbd")
-        link = pg.locator(".sidebar-link[href='/widgets/tabs']"); link.click()
-        self.at(pg, "/widgets/tabs"); self.h1(pg, "Tabs")
-        expect(link).to_have_attribute("aria-current", "page")
-        expect(pg.locator(".sidebar [aria-current=page]")).to_have_count(1)
-        expect(pg.locator(".sidebar-link[href='/elements/kbd']")).not_to_have_attribute("aria-current", "page")
+        pg = self.open(br, KBD)
+        link = sidebar_link(pg, "/widgets/tabs")
+        link.click()
+        self.at(pg, "/widgets/tabs")
+        self.h1(pg, "Tabs")
+        expect(link, "the chosen link is current").to_have_attribute("aria-current", "page")
+        expect(pg.locator(CURRENT_IN_SIDEBAR), "only one sidebar link is current").to_have_count(1)
+        expect(sidebar_link(pg, KBD), "the previous page is no longer current").not_to_have_attribute("aria-current", "page")
+
+    def menu_is(self, toggle, panel, expanded):
+        want = "true" if expanded else "false"
+        expect(toggle, f"aria-expanded is {want}").to_have_attribute("aria-expanded", want)
+        if expanded:
+            expect(panel, "the open list shows").to_be_visible()
+        else:
+            expect(panel, "the closed list is hidden").to_be_hidden()
 
     @per_browser
     def test_on_a_phone_the_list_hides_behind_the_components_button(self, name, br):
-        pg = self.open(br, "/elements/kbd", width=390, height=800)
-        toggle, panel = pg.locator("#sidebar-toggle"), pg.locator("#sidebar-panel")
-        badge = pg.locator(".sidebar-link[href='/elements/badge']")
-        def state(expanded):
-            expect(toggle).to_have_attribute("aria-expanded", "true" if expanded else "false")
-            expect(panel).to_be_visible() if expanded else expect(panel).to_be_hidden()
-        expect(toggle).to_be_visible(); expect(toggle).to_have_text("Components"); state(False)
-        toggle.click(); state(True)
-        toggle.click(); state(False)
+        pg = self.open(br, KBD, width=390, height=800)
+        toggle = pg.locator(SIDEBAR_TOGGLE)
+        panel = pg.locator(SIDEBAR_PANEL)
+        badge = sidebar_link(pg, "/elements/badge")
+        expect(toggle, "the menu button shows on a phone").to_be_visible()
+        expect(toggle).to_have_text("Components")
+        self.menu_is(toggle, panel, False)
+        toggle.click()
+        self.menu_is(toggle, panel, True)
+        toggle.click()
+        self.menu_is(toggle, panel, False)
         # Escape from inside the list closes it and gives focus back to the button.
-        toggle.click(); badge.focus(); pg.keyboard.press("Escape"); state(False); expect(toggle).to_be_focused()
+        toggle.click()
+        badge.focus()
+        pg.keyboard.press("Escape")
+        self.menu_is(toggle, panel, False)
+        expect(toggle, "Escape returns focus to the button").to_be_focused()
         # Choosing a link closes it and goes there.
-        toggle.click(); badge.click()
-        self.at(pg, "/elements/badge"); self.h1(pg, "Badge"); state(False)
-        self.assertEqual(pg.errs, [])
+        toggle.click()
+        badge.click()
+        self.at(pg, "/elements/badge")
+        self.h1(pg, "Badge")
+        self.menu_is(toggle, panel, False)
+        self.assertEqual(pg.errs, [], "no page errors")
 
 
 class PreviousNext(NavCase):
@@ -297,11 +318,14 @@ class CommandPalette(NavCase):
 class HeaderNav(NavCase):
     @per_browser
     def test_the_header_shows_home_and_components_and_marks_the_current_one(self, name, br):
-        for path, current in (("/elements/kbd", 1), ("/", 0)):
-            links = self.open(br, path).locator("header.nav").first.locator(".nav-list a")
-            expect(links).to_have_text(["Home", "Components"])
-            expect(links.nth(current)).to_have_attribute("aria-current", "page")
-            self.assertIsNone(links.nth(1 - current).get_attribute("aria-current"), path)
+        for path, current in ((KBD, 1), ("/", 0)):
+            with self.subTest(url=path):
+                pg = self.open(br, path)
+                links = pg.locator("header.nav").first.locator(HEADER_LINKS)
+                expect(links, "the header links only Home and Components").to_have_text(["Home", "Components"])
+                expect(links.nth(current), "the section's link is current").to_have_attribute("aria-current", "page")
+                self.assertIsNone(links.nth(1 - current).get_attribute("aria-current"), "the other link is not current")
+                pg.context.close()
 
 
 class Home(NavCase):
