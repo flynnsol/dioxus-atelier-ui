@@ -146,11 +146,11 @@ cargo test                 # library and gallery tests (server-side rendering)
 cd gallery && dx serve     # run the gallery
 ```
 
-Work is test-first: write the failing test, then the code. Tests render components with `dioxus-ssr`; the browser tests cover behaviour that needs a real browser (Playwright, Chromium and Firefox). Setup and options are in the docstring of `tests/browser/test_widgets.py`:
+Work is test-first: write the failing test, then the code. Tests render components with `dioxus-ssr`; the browser tests cover behaviour that needs a real browser (Playwright, Chromium and Firefox). Setup is in the docstring of `tests/browser/test_widgets.py`. Both browser test files share one build, server and set of settings (`GALLERY_URL`, `ATELIER_UI_TARGET_DIR`, `ATELIER_CHROME`, `ATELIER_FIREFOX`) through `tests/browser/harness.py`, so running them together builds once:
 
 ```sh
-.venv/bin/python tests/browser/test_widgets.py
-.venv/bin/python tests/browser/test_navigation.py
+.venv/bin/python -m unittest discover -s tests/browser     # every browser test
+.venv/bin/python tests/browser/test_navigation.py          # or one file
 ```
 
 ## License

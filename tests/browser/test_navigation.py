@@ -6,15 +6,15 @@ palette and the header nav. Every test runs in Chromium and Firefox. Run from th
     .venv/bin/python tests/browser/test_navigation.py
 
 The build, the server with its fallback to index.html, the browsers and the settings (GALLERY_URL,
-ATELIER_UI_TARGET_DIR, ATELIER_CHROME, ATELIER_FIREFOX) are shared with test_widgets.py; see its docstring.
+ATELIER_UI_TARGET_DIR, ATELIER_CHROME, ATELIER_FIREFOX) are shared with test_widgets.py in harness.py.
 Why in a browser: redirects that rewrite the address bar, client-side navigation, focus, the keyboard shortcut and
 the phone layout only exist there; the Rust tests render one URL on the host.
 """
-import unittest
+import os, sys, unittest
 from urllib.parse import urlparse
-
-import test_widgets as harness
-from test_widgets import per_browser, setUpModule, tearDownModule  # noqa: F401  (unittest calls the module hooks)
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # finds harness however the tests are started
+import harness
+from harness import per_browser
 
 try:
     from playwright.sync_api import expect
@@ -23,17 +23,21 @@ except ImportError:  # pragma: no cover
 
 PALETTE = ".palette-host dialog"
 
-class NavCase(unittest.TestCase):
-    def open(self, browser, path, width=1280, height=900):
-        ctx = browser.new_context(viewport={"width": width, "height": height}, reduced_motion="reduce")
-        self.addCleanup(ctx.close); pg = ctx.new_page(); pg.errs = []
-        pg.on("pageerror", lambda e: pg.errs.append(str(e)))
-        pg.goto(harness.URL + path); pg.wait_for_selector("main h1")
-        return pg
+
+def setUpModule():
+    harness.start()
+
+
+def tearDownModule():
+    harness.stop()
+
+
+class NavCase(harness.BrowserCase):
+    REDUCED = "reduce"
 
     def at(self, pg, path):
         """Waits for the address bar to show `path`."""
-        expect(pg).to_have_url(harness.URL + path)
+        expect(pg).to_have_url(harness.url() + path)
 
     def h1(self, pg, text):
         expect(pg.locator("main h1")).to_have_text(text)
