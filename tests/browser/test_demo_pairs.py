@@ -15,7 +15,12 @@ from harness import BrowserCase, per_browser
 VIEWPORTS = ((1280, 900), (390, 844))
 SLACK = 3  # px the label's centre may sit from its block's centre
 RATIOS = ("16 : 9", "4 : 3", "1 : 1")
-PAIRS = (("/elements/spinner", "/elements/kbd"), ("/elements/toggle", "/elements/toggle-group"))
+PAIRS = (("/elements/spinner", "/elements/kbd"), ("/elements/toggle", "/elements/toggle-group"),
+         # DAU-167
+         ("/elements/attachments", "/elements/attachment"), ("/elements/inline-citation", "/elements/sources"),
+         ("/elements/drawer", "/elements/sheet"), ("/elements/message", "/elements/bubble"))
+
+ACTIVE_JS = "() => { const e = document.activeElement; return e.id || e.getAttribute('aria-label') || e.tagName }"
 
 SETTLE_JS = "() => document.fonts.ready.then(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))))"
 
@@ -74,6 +79,26 @@ class DemoPairs(BrowserCase):
         self.assertEqual(self.settled(br, "/elements/kbd").locator(".component-page-demo .spinner").count(), 0, name)
         self.assertEqual(self.settled(br, "/elements/spinner").locator(".component-page-demo .kbd").count(), 0, name)
         self.assertEqual(self.settled(br, "/elements/toggle").locator(".component-page-demo .toggle-group").count(), 0, name)
+        self.assertEqual(self.settled(br, "/elements/attachment").locator(".component-page-demo .attachments").count(), 0, name)
+        self.assertEqual(self.settled(br, "/elements/sources").locator(".component-page-demo .citation").count(), 0, name)
+        self.assertEqual(self.settled(br, "/elements/drawer").locator(".component-page-demo .drawer--sheet").count(), 0, name)
+        self.assertEqual(self.settled(br, "/elements/bubble").locator(".component-page-demo article.message").count(), 0, name)
+
+    def press(self, pg, selector, expected, what):
+        """Focus `selector`, press Enter, and wait for focus to land on `expected` (an id or an aria-label)."""
+        pg.focus(selector); pg.keyboard.press("Enter")
+        pg.wait_for_function("e => { const a = document.activeElement; return a.id === e || a.getAttribute('aria-label') === e }", arg=expected, timeout=3000)
+        self.assertEqual(pg.evaluate(ACTIVE_JS), expected, what)
+
+    @per_browser
+    def test_removing_a_chip_or_putting_it_back_keeps_keyboard_focus_nearby(self, name, br):
+        # DAU-167: the pressed remove button left the page, so focus fell back to the top of the document.
+        pg = self.settled(br, "/elements/attachments")
+        self.press(pg, '[aria-label="Remove report.pdf"]', "Remove photo.svg", f"{name}: after a removal focus goes to the next chip")
+        self.press(pg, "#attachments-restore", "Remove report.pdf", f"{name}: after a restore focus goes to the first chip")
+        pg = self.settled(br, "/elements/attachment")
+        self.press(pg, '[aria-label="Remove brief.pdf"]', "attachment-restore", f"{name}: after a removal focus goes to the button that brings it back")
+        self.press(pg, "#attachment-restore", "Remove brief.pdf", f"{name}: after bringing it back focus returns to its remove button")
 
 
 if __name__ == "__main__":

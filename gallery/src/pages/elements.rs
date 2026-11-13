@@ -2,6 +2,7 @@ use super::Demo;
 use crate::snippets;
 use atelier_ui::elements::AspectRatio;
 use atelier_ui::elements::Checkbox;
+use atelier_ui::elements::format_size;
 use atelier_ui::prelude::*;
 use atelier_ui::elements::{Separator, SeparatorOrientation};
 use atelier_ui::elements::{Skeleton, SkeletonShape};
@@ -128,19 +129,23 @@ pub fn demo(slug: &str) -> Option<Demo> {
         "table" => rsx! { TableDemo {} },
         "tooltip" => rsx! { TooltipDemo {} },
         "code-block" => rsx! { CodeBlockDemo {} },
-        // Shared on purpose too: one demo builds both halves of each pair.
-        "message" | "bubble" => rsx! { MessageDemo {} },
+        "message" => rsx! { MessageDemo {} },
+        "bubble" => rsx! { BubbleDemo {} },
         "prompt-input" => rsx! { PromptInputDemo {} },
+        // Shared on purpose: one demo builds both halves of the pair.
         "suggestions" | "suggestion" => rsx! { SuggestionsDemo {} },
         "reasoning" => rsx! { ReasoningDemo {} },
-        "attachments" | "attachment" => rsx! { AttachmentsDemo {} },
-        "inline-citation" | "sources" => rsx! { CitationsDemo {} },
+        "attachments" => rsx! { AttachmentsDemo {} },
+        "attachment" => rsx! { AttachmentDemo {} },
+        "inline-citation" => rsx! { InlineCitationDemo {} },
+        "sources" => rsx! { SourcesDemo {} },
         "streaming" => rsx! { StreamingDemo {} },
         "tool-call" => rsx! { ToolCallDemo {} },
         "toast-region" => rsx! { ToastRegionDemo {} },
         "message-scroller" => rsx! { MessageScrollerDemo {} },
         "popover" => rsx! { PopoverDemo {} },
-        "drawer" | "sheet" => rsx! { DrawerDemo {} },
+        "drawer" => rsx! { DrawerDemo {} },
+        "sheet" => rsx! { SheetDemo {} },
         "typography" => rsx! { TypographyDemo {} },
         _ => return None,
     };
@@ -1124,22 +1129,62 @@ fn CodeBlockDemo() -> Element {
     }
 }
 
-/// Two messages, one with actions, and a bubble on its own.
+/// The two roles, then a reply with every part: author, avatar, time and actions.
 #[component]
 fn MessageDemo() -> Element {
+    let mut done = use_signal(|| None::<&'static str>);
     rsx! {
         div {
-            p { class: "muted", "Yours sit at the end and replies at the start. Each is an article named by its author, and its actions are a named group of 44px buttons." }
+            p { class: "muted", "Yours sit at the end and replies at the start. Each is an article named by its author, or by You and Assistant when there is none." }
             div { style: "display: grid; gap: var(--space-4); max-width: 40rem;",
-                Message { time: "09:41", "Can you summarise this thread?" }
-                Message { role: MessageRole::Assistant, author: "Atelier", avatar: "", time: "09:41",
+                Message { "Can you summarise this thread?" }
+                Message { role: MessageRole::Assistant, "Of course. Give me a moment to read it." }
+            }
+            h2 { class: "element-subtitle", "Every part" }
+            div { style: "display: grid; gap: var(--space-4); max-width: 40rem;",
+                Message { time: "09:40", datetime: "2026-11-11T09:40", "Who agreed to ship on Friday?" }
+                Message { role: MessageRole::Assistant, author: "Atelier", avatar: "", time: "09:41", datetime: "2026-11-11T09:41",
+                    actions_label: "Reply actions",
                     actions: rsx! {
-                        Button { variant: ButtonVariant::Ghost, size: ButtonSize::Small, "Copy" }
-                        Button { variant: ButtonVariant::Ghost, size: ButtonSize::Small, "Retry" }
+                        for action in ["Copy", "Retry", "Share"] {
+                            Button { key: "{action}", variant: ButtonVariant::Ghost, size: ButtonSize::Small, onclick: move |_| done.set(Some(action)), "{action}" }
+                        }
                     },
                     "Three people agreed to ship on Friday; one asked for more tests first."
                 }
-                Bubble { role: MessageRole::Assistant, "A bubble on its own, without the article around it." }
+                p { class: "field-hint", role: "status",
+                    if let Some(action) = done() { "Pressed {action}." } else { "The actions are a named group of 44px buttons." }
+                }
+            }
+        }
+    }
+}
+
+/// Both tones on their own, placed at each side by the page, and a bubble with richer content.
+#[component]
+fn BubbleDemo() -> Element {
+    rsx! {
+        div {
+            p { class: "muted", "Just the box, with no author, time or actions around it. It has no alignment of its own, so the page places it." }
+            div { class: "element-row", style: "align-items: flex-start;",
+                Bubble { role: MessageRole::User, "In the accent, for the person" }
+                Bubble { role: MessageRole::Assistant, "On the surface, for the reply" }
+            }
+            h2 { class: "element-subtitle", "Placed at each side" }
+            div { style: "display: grid; gap: var(--space-2); max-width: 40rem;",
+                div { style: "justify-self: end; max-width: 80%;", Bubble { role: MessageRole::User, "Is the release still on for Friday?" } }
+                div { style: "justify-self: start; max-width: 80%;", Bubble { role: MessageRole::Assistant, "Yes. The last two fixes landed this morning." } }
+                div { style: "justify-self: end; max-width: 80%;", Bubble { role: MessageRole::User, "Great, thanks." } }
+            }
+            h2 { class: "element-subtitle", "Richer content" }
+            div { style: "max-width: 40rem;",
+                Bubble { role: MessageRole::Assistant,
+                    p { "Two things are left before the release:" }
+                    ul {
+                        li { "write the release notes" }
+                        li { "tag the version" }
+                    }
+                }
             }
         }
     }
@@ -1217,21 +1262,63 @@ fn ReasoningDemo() -> Element {
     }
 }
 
-/// A list of removable file chips.
+/// The files the attachments demo starts with: one long name, so the list shows a chip cut short.
+const ATTACHMENTS_FILES: [(&str, u64); 6] = [
+    ("report.pdf", 1_258_291),
+    ("photo.svg", 48_230),
+    ("site.zip", 73_400_320),
+    ("notes.txt", 2_048),
+    ("budget.xlsx", 5_242_880),
+    ("draft-for-the-quarterly-review-meeting.docx", 102_400),
+];
+
+/// After a render, focuses the remove button at `index` among `#{list} .attachment-remove` (or the last one), or
+/// the element with id `fallback` when there is none, so focus is not lost with the control that was pressed.
+fn focus_after_render(list: &str, index: usize, fallback: &str) {
+    document::eval(&format!(
+        "requestAnimationFrame(() => {{ const b = document.querySelectorAll('#{list} .attachment-remove'); \
+         const t = b[Math.min({index}, b.length - 1)] || document.getElementById('{fallback}'); if (t) t.focus(); }})"
+    ));
+}
+
+/// A list of removable file chips that wraps, with a count above it and a way to put the files back.
 #[component]
 fn AttachmentsDemo() -> Element {
-    let mut files = use_signal(|| vec![("brief.pdf", Some(1_258_291u64)), ("photo.svg", Some(48_200)), ("site.zip", Some(73_400_320)), ("notes", None)]);
+    let mut files = use_signal(|| ATTACHMENTS_FILES.to_vec());
+    // The chip to focus once the list has re-rendered: the one after a removed chip, or the first after a restore.
+    let mut refocus = use_signal(|| None::<usize>);
+    use_effect(move || {
+        if let Some(i) = refocus() {
+            focus_after_render("attachments-files", i, "attachments-restore");
+            refocus.set(None);
+        }
+    });
+    let total: u64 = files().iter().map(|(_, size)| size).sum();
+    let count = match files().len() {
+        0 => "Nothing attached".to_string(),
+        1 => format!("1 file, {}", format_size(total)),
+        n => format!("{n} files, {}", format_size(total)),
+    };
     rsx! {
         div {
-            p { class: "muted", "The kind and size are in words, and each remove button is named for its file. Remove one to see the list close up." }
-            Attachments { label: "Files to send",
-                for (i, (name, size)) in files().into_iter().enumerate() {
-                    Attachment {
-                        key: "{name}",
-                        name,
-                        size,
-                        preview: name.ends_with(".svg").then(|| PREVIEW_SVG.to_string()),
-                        onremove: move |_| { files.write().remove(i); },
+            p { class: "muted", "The chips wrap onto new lines and a long name is cut short. Remove one to see the list close up; the count is the page's own." }
+            div { class: "element-row", style: "justify-content: space-between;",
+                p { class: "field-hint", id: "attachments-count", role: "status", style: "margin: 0;", "{count}" }
+                // Disabling it takes focus with it, so the first chip takes focus after a restore.
+                Button { id: "attachments-restore", variant: ButtonVariant::Secondary, size: ButtonSize::Small, disabled: files().len() == ATTACHMENTS_FILES.len(),
+                    onclick: move |_| { files.set(ATTACHMENTS_FILES.to_vec()); refocus.set(Some(0)); }, "Put them back"
+                }
+            }
+            div { id: "attachments-files", style: "max-width: 40rem;",
+                Attachments { label: "Files to send",
+                    for (i, (name, size)) in files().into_iter().enumerate() {
+                        Attachment {
+                            key: "{name}",
+                            name,
+                            size,
+                            preview: name.ends_with(".svg").then(|| PREVIEW_SVG.to_string()),
+                            onremove: move |_| { files.write().remove(i); refocus.set(Some(i)); },
+                        }
                     }
                 }
             }
@@ -1239,25 +1326,112 @@ fn AttachmentsDemo() -> Element {
     }
 }
 
-/// Two inline citations in a sentence, and the sources list they point to.
+/// One chip of each kind, then a chip with its kind set, and one without a remove button.
 #[component]
-fn CitationsDemo() -> Element {
+fn AttachmentDemo() -> Element {
+    let mut removed = use_signal(|| false);
+    // Focus follows the swap: to the button that brings the chip back, then to the chip's remove button again.
+    let mut moved = use_signal(|| false);
+    use_effect(move || {
+        if moved() {
+            focus_after_render("attachment-removable", 0, "attachment-restore");
+            moved.set(false);
+        }
+    });
+    let kinds = [
+        ("notes", 812u64),
+        ("photo.svg", 48_230),
+        ("brief.pdf", 1_258_291),
+        ("interview.mp3", 4_299_161),
+        ("clip.mp4", 73_400_320),
+        ("site.zip", 3_145_728),
+    ];
     rsx! {
         div {
-            p { class: "muted", "Escape closes the card. The sources list below repeats the numbers, and only http, https and relative links are written." }
-            p { style: "max-width: 40rem;",
-                "Dioxus renders the same components on the web, the desktop and the server"
-                InlineCitation { index: 1, title: "Dioxus guide", href: "https://dioxuslabs.com/learn", id: "cite-1" }
-                ", and every colour here comes from the theme tokens"
-                InlineCitation { index: 2, title: "Atelier tokens", href: "#sources-2", id: "cite-2" }
-                "."
+            p { class: "muted", "The kind comes from the extension and is written in words beside the size; an image can show a preview instead of its icon." }
+            div { style: "display: grid; gap: var(--space-2); justify-items: start; max-width: 100%;",
+                for (name, size) in kinds {
+                    Attachment { key: "{name}", name, size, preview: name.ends_with(".svg").then(|| PREVIEW_SVG.to_string()) }
+                }
             }
-            Sources {
-                id: "sources",
-                items: vec![
-                    Source::new("Dioxus guide", "https://dioxuslabs.com/learn"),
-                    Source::unlinked("Atelier tokens"),
-                ],
+            h2 { class: "element-subtitle", "Kind set and remove" }
+            div { id: "attachment-removable", style: "display: grid; gap: var(--space-2); justify-items: start; max-width: 100%;",
+                Attachment { name: "export.dat", kind: AttachmentKind::Document }
+                if removed() {
+                    Button { id: "attachment-restore", variant: ButtonVariant::Secondary, size: ButtonSize::Small,
+                        onclick: move |_| { removed.set(false); moved.set(true); }, "Attach brief.pdf again"
+                    }
+                } else {
+                    Attachment { name: "brief.pdf", size: 1_258_291, onremove: move |_| { removed.set(true); moved.set(true); } }
+                }
+            }
+        }
+    }
+}
+
+/// Citations in running text: two links that open their card on hover or focus, and one with no link.
+#[component]
+fn InlineCitationDemo() -> Element {
+    rsx! {
+        div {
+            p { class: "muted", "Hover a number or move focus to it to open its card; Escape closes it. On a phone the card is a sheet at the foot of the screen." }
+            // A line may break on either side of a citation (an inline block), which left a comma or the number
+            // alone at the start of a line, so each number is held to its word and punctuation. The card inherits
+            // the nowrap; these titles and links are short enough to fit it at any width.
+            p { style: "max-width: 40rem;",
+                "Dioxus renders the same components on the web, the desktop and the "
+                span { style: "white-space: nowrap;",
+                    "server"
+                    InlineCitation { index: 1, title: "Dioxus guide", href: "https://dioxuslabs.com/learn", id: "cite-1" }
+                    ","
+                }
+                " and every colour here comes from the theme "
+                span { style: "white-space: nowrap;",
+                    "tokens"
+                    InlineCitation { index: 2, title: "Atelier tokens", href: "/foundations/theme-provider", id: "cite-2" }
+                    "."
+                }
+            }
+            p { style: "max-width: 40rem;",
+                "A source with no link, such as a printed book, is a button, and its card shows only the "
+                span { style: "white-space: nowrap;",
+                    "title"
+                    InlineCitation { index: 3, title: "A printed style guide", id: "cite-3" }
+                    "."
+                }
+            }
+        }
+    }
+}
+
+/// A references list with every kind of entry, and a sources footer under a short answer.
+#[component]
+fn SourcesDemo() -> Element {
+    rsx! {
+        div {
+            p { class: "muted", "An ordered list whose numbers match the citations. Only http, https and relative links are written, and a new tab is announced." }
+            div { style: "max-width: 40rem;",
+                Sources {
+                    id: "references",
+                    label: "References",
+                    items: vec![
+                        Source::new("Dioxus guide", "https://dioxuslabs.com/learn"),
+                        Source::new("Atelier tokens", "/foundations/theme-provider"),
+                        Source::unlinked("A printed style guide"),
+                        Source::new("A link that is not written", "javascript:alert(1)"),
+                    ],
+                }
+            }
+            h2 { class: "element-subtitle", "Under an answer" }
+            div { class: "card", style: "display: grid; gap: var(--space-3); max-width: 40rem;",
+                p { style: "margin: 0;", "Signals hold state, and a component reads them to update when they change [1]. Effects run after the render [2]." }
+                Sources {
+                    id: "answer-sources",
+                    items: vec![
+                        Source::new("Reactivity in Dioxus", "https://dioxuslabs.com/learn/0.7/essentials/basics/reactivity"),
+                        Source::new("Effects", "https://dioxuslabs.com/learn/0.7/essentials/basics/effects"),
+                    ],
+                }
             }
         }
     }
@@ -1545,19 +1719,17 @@ fn NavigationLinkCardDemo() -> Element {
     }
 }
 
-/// A drawer from each edge and a sheet, each opened by its own button.
+/// One drawer that opens from whichever edge's button was pressed.
 #[component]
 fn DrawerDemo() -> Element {
     let mut drawer_side = use_signal(|| None::<DrawerSide>);
-    let mut sheet_open = use_signal(|| false);
     rsx! {
         div {
-            p { class: "muted", "It is built on the native dialog, and the close button closes it too. On touch, drag the 44px handle towards the edge. The slide is off under reduced motion." }
+            p { class: "muted", "It is built on the native dialog: focus stays inside, and Escape, the backdrop and the close button close it. Start and End follow the writing direction; the slide is off under reduced motion." }
             div { style: "display: flex; flex-wrap: wrap; gap: var(--space-3);",
                 for (side, name) in [(DrawerSide::Start, "Start"), (DrawerSide::End, "End"), (DrawerSide::Top, "Top"), (DrawerSide::Bottom, "Bottom")] {
                     Button { key: "{name}", onclick: move |_| drawer_side.set(Some(side)), "From {name}" }
                 }
-                Button { variant: ButtonVariant::Primary, onclick: move |_| sheet_open.set(true), "Open sheet" }
             }
             Drawer {
                 open: drawer_side().is_some(),
@@ -1567,8 +1739,30 @@ fn DrawerDemo() -> Element {
                 p { "Narrow the list, then close the panel." }
                 Button { onclick: move |_| drawer_side.set(None), "Done" }
             }
-            Sheet { open: sheet_open(), onclose: move |_| sheet_open.set(false), label: "Share",
-                p { "Send a link to this page." }
+        }
+    }
+}
+
+/// A share sheet: a short list of actions at the bottom of the screen, and what the last one did.
+#[component]
+fn SheetDemo() -> Element {
+    let mut open = use_signal(|| false);
+    let mut picked = use_signal(|| None::<&'static str>);
+    rsx! {
+        div {
+            p { class: "muted", "It rises from the bottom with rounded top corners. On touch, drag its 44px handle down to close it. It suits a few quick choices on a phone." }
+            div { class: "element-row",
+                Button { variant: ButtonVariant::Primary, onclick: move |_| open.set(true), "Share this page" }
+                p { class: "field-hint", id: "sheet-picked", role: "status", style: "margin: 0;",
+                    if let Some(action) = picked() { "Chose {action}." } else { "Nothing chosen yet." }
+                }
+            }
+            Sheet { open: open(), onclose: move |_| open.set(false), label: "Share",
+                div { style: "display: grid; gap: var(--space-2); padding-block-end: var(--space-4);",
+                    for action in ["Copy link", "Email", "Embed"] {
+                        Button { key: "{action}", variant: ButtonVariant::Secondary, onclick: move |_| { picked.set(Some(action)); open.set(false); }, "{action}" }
+                    }
+                }
             }
         }
     }
@@ -1643,9 +1837,8 @@ mod tests {
 
     /// Every Elements entry: a control its demo renders, and the snippet its page must show. The
     /// snippets are listed by hand so the test does not trust `demo()`.
-    /// Field, Input, Textarea and Select share one demo, as do Avatar and AvatarGroup, Message and
-    /// Bubble, Suggestions and Suggestion, Attachments and Attachment, InlineCitation and Sources, and
-    /// Drawer and Sheet, so within those groups the demo marker only proves the slug's own control is
+    /// Field, Input, Textarea and Select share one demo, as do Avatar and AvatarGroup, and Suggestions
+    /// and Suggestion, so within those groups the demo marker only proves the slug's own control is
     /// there. Where the snippet is shared too, see `SHARED_SNIPPETS`.
     fn own_pages() -> Vec<(&'static str, &'static str, &'static str)> {
         vec![
@@ -1695,34 +1888,30 @@ mod tests {
         ("tooltip", r#"id="copy-tip-demo-tip""#, snippets::TOOLTIP),
         ("code-block", r#"class="code-block""#, snippets::CODE_BLOCK),
         ("message", r#"<article class="message message--user" aria-label="You">"#, snippets::MESSAGE),
-        ("bubble", r#"<div class="bubble bubble--assistant">A bubble on its own"#, snippets::MESSAGE),
+        ("bubble", r#"<div class="bubble bubble--user">In the accent, for the person"#, snippets::BUBBLE),
         ("prompt-input", r#"<textarea class="prompt-input-field" id="prompt""#, snippets::PROMPT_INPUT),
         ("suggestions", r#"class="suggestions" role="group" aria-label="Try asking""#, snippets::SUGGESTIONS),
         ("suggestion", r#"<button class="suggestion" type="button">Draft a reply</button>"#, snippets::SUGGESTIONS),
         ("reasoning", r#"class="reasoning reasoning--streaming open""#, snippets::REASONING),
         ("attachments", r#"class="attachments" role="list" aria-label="Files to send""#, snippets::ATTACHMENTS),
-        ("attachment", r#"aria-label="Remove brief.pdf""#, snippets::ATTACHMENTS),
-        ("inline-citation", r#"<span class="citation" id="cite-1""#, snippets::CITATIONS),
-        ("sources", r#"<ol class="sources-list""#, snippets::CITATIONS),
+        ("attachment", r#"<span class="attachment-meta">Audio, 4.1 MB</span>"#, snippets::ATTACHMENT),
+        ("inline-citation", r#"<span class="citation" id="cite-1""#, snippets::INLINE_CITATION),
+        ("sources", r#"<ol class="sources-list" aria-labelledby="references-label">"#, snippets::SOURCES),
         ("streaming", "streaming-marker streaming-marker--caret", snippets::STREAMING),
         ("tool-call", r#"class="tool-call tool-call--failed""#, snippets::TOOL_CALL),
         ("toast-region", r#"class="toast-region" role="region""#, snippets::TOAST),
         ("message-scroller", r#"id="transcript" role="region""#, snippets::MESSAGE_SCROLLER),
         ("popover", r#"id="share-popover""#, snippets::POPOVER),
         ("drawer", r#"<dialog class="drawer drawer--end""#, snippets::DRAWER),
-        ("sheet", "drawer--sheet", snippets::DRAWER),
+        ("sheet", "drawer--sheet", snippets::SHEET),
         ("typography", r#"<article class="prose">"#, snippets::TYPOGRAPHY),
         ]
     }
 
     /// Groups of slugs that intentionally show one snippet: each group's single example builds all of them.
-    const SHARED_SNIPPETS: [&[&str]; 6] = [
+    const SHARED_SNIPPETS: [&[&str]; 2] = [
         &["avatar", "avatar-group"],
-        &["message", "bubble"],
         &["suggestions", "suggestion"],
-        &["attachments", "attachment"],
-        &["inline-citation", "sources"],
-        &["drawer", "sheet"],
     ];
 
     /// The navigation pages, in `NAV_MARKERS` order: each demo shows its own block in its own look.
@@ -2020,14 +2209,32 @@ mod tests {
     }
 
     #[test]
-    fn its_page_demonstrates_drawers_and_sheets_that_match_their_example() {
-        let html = render_at("/elements/drawer");
-        assert!(html.contains(r#"<dialog class="drawer drawer--end""#), "{html}");
-        assert!(html.contains(r#"<dialog class="drawer drawer--bottom drawer--sheet""#), "{html}");
-        for text in ["Drawer {", "Sheet {", "DrawerSide::", "onclose", "label"] {
+    fn its_page_demonstrates_a_drawer_from_each_edge() {
+        let demo = demo_html("drawer");
+        assert!(demo.contains(r#"<dialog class="drawer drawer--end""#), "{demo}");
+        for side in ["Start", "End", "Top", "Bottom"] {
+            assert!(demo.contains(&format!(">From {side}</button>")), "no {side} button: {demo}");
+        }
+        assert!(!demo.contains("drawer--sheet"), "{demo}");
+        for text in ["Drawer {", "DrawerSide::Start", "DrawerSide::Top", "DrawerSide::Bottom", "onclose", "label"] {
             assert!(snippets::DRAWER.contains(text), "the example leaves out {text:?}");
         }
         assert!(snippets::all().contains(&snippets::DRAWER));
+    }
+
+    #[test]
+    fn its_page_demonstrates_a_sheet_with_its_actions() {
+        let demo = demo_html("sheet");
+        assert!(demo.contains(r#"<dialog class="drawer drawer--bottom drawer--sheet""#), "{demo}");
+        for action in ["Copy link", "Email", "Embed"] {
+            assert!(demo.contains(&format!(">{action}</button>")), "no {action}: {demo}");
+        }
+        assert!(demo.contains(r#"id="sheet-picked""#), "the demo shows what the sheet did: {demo}");
+        assert!(!demo.contains("drawer--end") && !demo.contains("From Start"), "{demo}");
+        for text in ["Sheet {", "onclose", "label: \"Share\""] {
+            assert!(snippets::SHEET.contains(text), "the example leaves out {text:?}");
+        }
+        assert!(snippets::all().contains(&snippets::SHEET));
     }
 
     #[test]
@@ -2054,27 +2261,83 @@ mod tests {
     }
 
     #[test]
-    fn its_page_demonstrates_attachments_that_match_their_example() {
-        let html = render_at("/elements/attachments");
-        assert!(html.contains(r#"<div class="attachments" role="list" aria-label="Files to send">"#), "{html}");
-        assert!(html.contains(r#"aria-label="Remove brief.pdf""#) && html.contains(">Document, 1.2 MB<"), "{html}");
-        assert!(html.contains(r#"<img class="attachment-preview""#), "{html}");
-        for text in ["Attachments {", "Attachment {", "size:", "preview:", "onremove", "AttachmentKind::"] {
+    fn its_page_demonstrates_a_list_with_a_count_remove_buttons_and_wrapping() {
+        let demo = demo_html("attachments");
+        assert!(demo.contains(r#"<div class="attachments" role="list" aria-label="Files to send">"#), "{demo}");
+        assert_eq!(demo.matches(r#"role="listitem""#).count(), 6, "{demo}");
+        assert_eq!(demo.matches(r#"class="attachment-remove""#).count(), 6, "every chip can be removed: {demo}");
+        assert!(demo.contains(r#"id="attachments-count" role="status""#) && demo.contains("6 files, 76.3 MB"), "{demo}");
+        assert!(demo.contains("quarterly-review"), "a long name to show the chips wrap and truncate: {demo}");
+        assert!(!demo.contains("Audio,"), "{demo}");
+        for text in ["Attachments {", "Attachment {", "onremove", "files().len()"] {
             assert!(snippets::ATTACHMENTS.contains(text), "the example leaves out {text:?}");
         }
         assert!(snippets::all().contains(&snippets::ATTACHMENTS));
     }
 
     #[test]
-    fn its_page_demonstrates_citations_that_match_their_example() {
-        let html = render_at("/elements/inline-citation");
-        assert!(html.contains(r#"<span class="citation" id="cite-1" data-state="closed">"#), "{html}");
-        assert!(html.contains(r#"rel="noopener noreferrer" aria-label="Source 1: Dioxus guide" aria-describedby="cite-1-card">1</a>"#), "{html}");
-        assert!(html.contains(r#"<ol class="sources-list" aria-labelledby="sources-label">"#), "{html}");
-        for text in ["InlineCitation {", "Sources {", "Source::new", "Source::unlinked", "index", "href"] {
-            assert!(snippets::CITATIONS.contains(text), "the example leaves out {text:?}");
+    fn its_page_demonstrates_one_chip_of_each_kind_with_and_without_remove() {
+        let demo = demo_html("attachment");
+        for meta in ["File, 812 B", "Image, 47.1 KB", "Document, 1.2 MB", "Audio, 4.1 MB", "Video, 70 MB", "Archive, 3 MB"] {
+            assert!(demo.contains(&format!(r#"<span class="attachment-meta">{meta}</span>"#)), "no {meta}: {demo}");
         }
-        assert!(snippets::all().contains(&snippets::CITATIONS));
+        assert!(demo.contains(r#"<img class="attachment-preview""#), "{demo}");
+        assert!(demo.contains(r#"aria-label="Remove brief.pdf""#), "{demo}");
+        assert!(demo.contains(r#"<span class="attachment-meta">Document</span>"#), "a chip with its kind set and no size: {demo}");
+        assert!(!demo.contains(r#"class="attachments""#) && !demo.contains("listitem"), "lone chips, not a list: {demo}");
+        for text in ["Attachment {", "AttachmentKind::Document", "preview:", "onremove", "size:"] {
+            assert!(snippets::ATTACHMENT.contains(text), "the example leaves out {text:?}");
+        }
+        assert!(snippets::all().contains(&snippets::ATTACHMENT));
+    }
+
+    #[test]
+    fn its_page_demonstrates_citations_in_a_sentence_as_links_and_a_button() {
+        let demo = demo_html("inline-citation");
+        assert!(demo.contains(r#"<span class="citation" id="cite-1" data-state="closed">"#), "{demo}");
+        assert!(demo.contains(r#"rel="noopener noreferrer" aria-label="Source 1: Dioxus guide" aria-describedby="cite-1-card">1</a>"#), "{demo}");
+        assert!(demo.contains(r#"<a class="citation-trigger" href="/foundations/theme-provider" aria-label="Source 2: Atelier tokens""#), "{demo}");
+        assert!(demo.contains(r#"<button class="citation-trigger" type="button" aria-label="Source 3: A printed style guide""#), "{demo}");
+        assert!(!demo.contains("sources-list"), "{demo}");
+        for text in ["InlineCitation {", "index", "href", "id: \"cite-1\""] {
+            assert!(snippets::INLINE_CITATION.contains(text), "the example leaves out {text:?}");
+        }
+        assert!(snippets::all().contains(&snippets::INLINE_CITATION));
+    }
+
+    #[test]
+    fn its_page_demonstrates_a_references_list_and_a_sources_footer() {
+        let demo = demo_html("sources");
+        assert!(demo.contains(r#"<p class="sources-label" id="references-label">References</p>"#), "{demo}");
+        assert_eq!(demo.matches(r#"class="sources-item""#).count(), 6, "four references and two sources: {demo}");
+        assert!(demo.contains(r#"<span class="sr-only"> (opens in a new tab)</span>"#), "{demo}");
+        assert!(demo.contains(r#"<a class="sources-link" href="/foundations/theme-provider">"#), "{demo}");
+        assert!(demo.contains(r#"<span class="sources-title">"#), "an unlinked source: {demo}");
+        assert!(demo.contains(r#"<p class="sources-label" id="answer-sources-label">Sources</p>"#), "{demo}");
+        assert!(!demo.contains(r#"class="citation""#), "{demo}");
+        for text in ["Sources {", "Source::new", "Source::unlinked", "label: \"References\"", "id:"] {
+            assert!(snippets::SOURCES.contains(text), "the example leaves out {text:?}");
+        }
+        assert!(snippets::all().contains(&snippets::SOURCES));
+    }
+
+    /// The four pairs below used to share a demo and a snippet (DAU-167). Each page now shows its own component,
+    /// so its marker is missing from its partner's page and the two examples differ.
+    #[test]
+    fn attachments_citation_drawer_and_message_pairs_each_have_a_demo_and_snippet_of_their_own() {
+        let marker = |slug: &str| own_pages().into_iter().find(|(s, _, _)| *s == slug).unwrap().1;
+        for (a, b) in [("attachments", "attachment"), ("inline-citation", "sources"), ("drawer", "sheet"), ("message", "bubble")] {
+            let (da, db) = (demo_html(a), demo_html(b));
+            assert_ne!(da, db, "{a} and {b} show the same demo");
+            assert!(!db.contains(marker(a)), "the {b} page shows {a}'s {}: {db}", marker(a));
+            assert!(!da.contains(marker(b)), "the {a} page shows {b}'s {}: {da}", marker(b));
+            assert_ne!(snippets::snippet(a), snippets::snippet(b), "{a} and {b} show the same code");
+            assert!(snippet_group(a).is_none() && snippet_group(b).is_none(), "{a} or {b} is still in SHARED_SNIPPETS");
+        }
+        assert!(!snippets::ATTACHMENT.contains("Attachments {"));
+        assert!(!snippets::INLINE_CITATION.contains("Sources {") && !snippets::SOURCES.contains("InlineCitation {"));
+        assert!(!snippets::DRAWER.contains("Sheet {") && !snippets::SHEET.contains("Drawer {"));
+        assert!(!snippets::MESSAGE.contains("Bubble {") && !snippets::BUBBLE.contains("Message {"));
     }
 
     #[test]
@@ -2090,14 +2353,32 @@ mod tests {
     }
 
     #[test]
-    fn its_page_demonstrates_messages_that_match_their_example() {
-        let html = render_at("/elements/message");
-        assert!(html.contains(r#"<article class="message message--user" aria-label="You">"#), "{html}");
-        assert!(html.contains(r#"<article class="message message--assistant" aria-label="Atelier">"#), "{html}");
-        assert!(html.contains(r#"class="message-actions" role="group" aria-label="Message actions""#), "{html}");
-        for text in ["Message {", "Bubble {", "MessageRole::Assistant", "actions: rsx!", "avatar"] {
+    fn its_page_demonstrates_both_roles_and_a_full_message_with_actions() {
+        let demo = demo_html("message");
+        assert!(demo.contains(r#"<article class="message message--user" aria-label="You">"#), "{demo}");
+        assert!(demo.contains(r#"<article class="message message--assistant" aria-label="Atelier">"#), "{demo}");
+        assert!(demo.contains(r#"<time class="message-time" datetime="2026-11-11T09:41">09:41</time>"#), "{demo}");
+        assert!(demo.contains(r#"<span class="message-avatar" aria-hidden="true">"#), "{demo}");
+        assert!(demo.contains(r#"class="message-actions" role="group" aria-label="Reply actions""#), "{demo}");
+        for action in ["Copy", "Retry", "Share"] {
+            assert!(demo.contains(&format!(">{action}</button>")), "no {action}: {demo}");
+        }
+        for text in ["Message {", "MessageRole::Assistant", "actions: rsx!", "actions_label", "avatar", "datetime"] {
             assert!(snippets::MESSAGE.contains(text), "the example leaves out {text:?}");
         }
+    }
+
+    #[test]
+    fn its_page_demonstrates_both_bubble_tones_and_placing_them() {
+        let demo = demo_html("bubble");
+        assert!(demo.contains(r#"<div class="bubble bubble--user">"#) && demo.contains(r#"<div class="bubble bubble--assistant">"#), "{demo}");
+        assert!(demo.contains("justify-self: end") && demo.contains("justify-self: start"), "the bubbles are placed at each side: {demo}");
+        assert!(demo.contains("<ul>"), "a bubble holds richer content too: {demo}");
+        assert!(!demo.contains("<article") && !demo.contains("message-actions"), "{demo}");
+        for text in ["Bubble {", "MessageRole::User", "MessageRole::Assistant", "justify-self"] {
+            assert!(snippets::BUBBLE.contains(text), "the example leaves out {text:?}");
+        }
+        assert!(snippets::all().contains(&snippets::BUBBLE));
     }
 
     #[test]

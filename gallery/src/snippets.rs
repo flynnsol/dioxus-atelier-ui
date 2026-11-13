@@ -220,16 +220,25 @@ pub const SUGGESTIONS: &str = r#"Suggestions {
 }
 Suggestions { label: "More prompts", scroll: true, items, onselect }   // one line that scrolls sideways
 Suggestion { text: "Explain this error", onselect }   // a single chip on its own"#;
-pub const MESSAGE: &str =r#"Message { time: "09:41", "Can you summarise this thread?" }   // MessageRole::User is the default; read as "You"
+pub const MESSAGE: &str = r#"Message { time: "09:41", "Can you summarise this thread?" }   // MessageRole::User is the default; read as "You"
+Message { role: MessageRole::Assistant, "Of course." }   // with no author it is read as "Assistant"
 Message {
     role: MessageRole::Assistant,
-    author: "Atelier",   // names the article; without it the role is the name
+    author: "Atelier",   // names the article and shows above the text
     avatar: "",          // a picture src, or "" for initials; hidden from screen readers
     time: "09:41", datetime: "2026-11-11T09:41",
-    actions: rsx! { Button { "Copy" } Button { "Retry" } },   // a group named "Message actions"; 44px each
+    actions_label: "Reply actions",   // names the group; "Message actions" by default
+    actions: rsx! { Button { "Copy" } Button { "Retry" } Button { "Share" } },   // 44px each, after the text
     "Three people agreed to ship on Friday."
+}"#;
+pub const BUBBLE: &str = r#"Bubble { role: MessageRole::User, "Can you summarise this thread?" }   // the accent, its end corner squared
+Bubble { role: MessageRole::Assistant, "Three people agreed." }   // the surface with a border, its start corner squared
+// A bubble has no alignment of its own; place it in your layout (Message does this for you).
+div { style: "display: grid; gap: var(--space-2);",
+    div { style: "justify-self: end; max-width: 80%;", Bubble { role: MessageRole::User, "Mine" } }
+    div { style: "justify-self: start; max-width: 80%;", Bubble { role: MessageRole::Assistant, "The reply" } }
 }
-Bubble { role: MessageRole::Assistant, "Just the bubble, without the article." }"#;
+Bubble { role: MessageRole::Assistant, p { "It holds any content:" } ul { li { "lists" } li { "and paragraphs" } } }"#;
 pub const PROMPT_INPUT: &str = r#"let mut draft = use_signal(String::new);
 PromptInput {
     id: "prompt",
@@ -249,24 +258,37 @@ Reasoning {
     ontoggle: move |open: bool| log(open),
     "The thinking goes here."
 }"#;
-pub const ATTACHMENTS: &str = r#"Attachments { label: "Files to send",   // a list named for a screen reader
-    Attachment { name: "brief.pdf", size: 1_258_291, onremove: move |_| remove(0) }   // Document, 1.2 MB
-    Attachment { name: "cat.png", preview: "/cat.png", onremove }   // the src goes only in an img src
-    Attachment { name: "notes", kind: AttachmentKind::Document }   // no remove button without onremove
-}   // the remove button is named "Remove brief.pdf" and is a 44px target"#;
-pub const CITATIONS: &str = r##"p {
+pub const ATTACHMENTS: &str = r#"let mut files = use_signal(|| vec![("report.pdf", 1_258_291), ("photo.svg", 48_230)]);
+let total: u64 = files().iter().map(|(_, size)| size).sum();
+p { role: "status", "{files().len()} files, {format_size(total)}" }   // the count is yours to show
+Attachments { label: "Files to send",   // a list named for a screen reader; each chip is a list item
+    for (i, (name, size)) in files().into_iter().enumerate() {
+        Attachment { key: "{name}", name, size, onremove: move |_| { files.write().remove(i); } }
+    }
+}   // the chips wrap onto new lines, and a long name is cut short with an ellipsis"#;
+pub const ATTACHMENT: &str = r#"Attachment { name: "brief.pdf", size: 1_258_291 }   // PDF icon, "Document, 1.2 MB"
+Attachment { name: "photo.svg", size: 48_230, preview: "/photo.svg" }   // the src goes only in an img src
+Attachment { name: "interview.mp3", size: 4_299_161 }   // the kind comes from the extension: Audio
+Attachment { name: "export.dat", kind: AttachmentKind::Document }   // or set it; with no size only the kind shows
+Attachment { name: "brief.pdf", onremove: move |_| remove() }   // a 44px button named "Remove brief.pdf""#;
+pub const INLINE_CITATION: &str = r##"p {
     "Dioxus renders on the web, the desktop and the server"
-    InlineCitation { index: 1, title: "Dioxus guide", href: "https://dioxuslabs.com/learn" }   // opens in a new tab
-    InlineCitation { index: 2, title: "A printed book" }   // no href: a button; the card shows the title only
-}   // hover or focus opens the card; Escape closes it; javascript: and data: hrefs are never written
-Sources {
-    id: "sources",          // each item gets sources-N, so a citation can use href: "#sources-N"
-    label: "References",    // names the list; "Sources" by default
+    InlineCitation { index: 1, title: "Dioxus guide", href: "https://dioxuslabs.com/learn", id: "cite-1" }   // a new tab
+    ", and every colour comes from the tokens"
+    InlineCitation { index: 2, title: "Atelier tokens", href: "/foundations/theme-provider" }   // stays in the tab
+    "."
+    InlineCitation { index: 3, title: "A printed style guide" }   // no href: a button; the card has the title only
+}   // hover or focus opens the card (a sheet at the foot of a phone); Escape closes it; javascript: is never written"##;
+pub const SOURCES: &str = r##"Sources {
+    id: "references",      // each item gets references-N, so a citation can use href: "#references-N"
+    label: "References",   // names the list; "Sources" by default
     items: vec![
-        Source::new("Dioxus guide", "https://dioxuslabs.com/learn"),   // rel="noopener noreferrer"
-        Source::unlinked("A printed book"),
+        Source::new("Dioxus guide", "https://dioxuslabs.com/learn"),   // a new tab, rel="noopener noreferrer"
+        Source::new("Atelier tokens", "/foundations/theme-provider"),  // a relative link stays in the tab
+        Source::unlinked("A printed style guide"),                     // just the title
+        Source::new("Not a link", "javascript:alert(1)"),              // an unsafe href is dropped
     ],
-}"##;
+}   // an ordered list; each link is a 44px target"##;
 pub const STREAMING: &str = r#"Streaming { active: is_streaming(), "{reply}" }   // a blinking caret after the text while true
 Streaming {
     active: true,
@@ -384,16 +406,26 @@ NavigationLinkCard { href: "/launch", title: "Launch week", description: "Five d
 NavigationLinkCard { href: "/status", title: "Status", description: "All systems normal",
     variant: NavigationLinkCardStyle::Compact,   // a short row with an arrow at the end
 }   // works inside a NavigationPanel or on its own"#;
-pub const DRAWER: &str = r#"Drawer {
-    open: filters_open(),                     // the single source of truth
-    onclose: move |_| filters_open.set(false),   // Escape, the backdrop, the close button or a drag
-    side: DrawerSide::Start,                  // Start, End (default), Top or Bottom
-    label: "Filters",                         // the visible heading and the accessible name
+pub const DRAWER: &str = r#"let mut side = use_signal(|| None);   // which edge is open, if any
+Button { onclick: move |_| side.set(Some(DrawerSide::Start)), "From Start" }   // and End, Top, Bottom
+Drawer {
+    open: side().is_some(),                 // the single source of truth
+    onclose: move |_| side.set(None),       // Escape, the backdrop, the close button or a drag
+    side: side().unwrap_or_default(),       // DrawerSide::Start, End (default), DrawerSide::Top or DrawerSide::Bottom
+    label: "Filters",                       // the visible heading and the accessible name
     p { "Narrow the list." }
-}
-Sheet { open: share_open(), onclose: move |_| share_open.set(false), label: "Share",
-    p { "Send a link." }   // a bottom drawer with a 44px drag handle
-}"#;
+}   // Start and End follow the writing direction; the slide is off under reduced motion"#;
+pub const SHEET: &str = r#"let mut open = use_signal(|| false);
+Button { onclick: move |_| open.set(true), "Share" }
+Sheet {
+    open: open(),
+    onclose: move |_| open.set(false),   // Escape, the backdrop, the close button or a drag down
+    label: "Share",                      // the visible heading and the accessible name
+    div { style: "display: grid; gap: var(--space-2);",
+        Button { onclick: move |_| { copy(); open.set(false); }, "Copy link" }
+        Button { "Email" }
+    }
+}   // from the bottom, with rounded top corners and a 44px handle to drag it closed"#;
 pub const TYPOGRAPHY: &str = r#"h1 { class: "h1", "Display heading" }   // also .h2, .h3 and .h4, on any element
 p { class: "lead", "An opening paragraph, larger and quieter." }
 p { class: "muted", "A caption or supporting line." }
@@ -765,7 +797,7 @@ pub fn hover_slug(effect: atelier_ui::prelude::Hover) -> &'static str {
 /// This is the only slug-to-example mapping: the component pages' demos take their code from here.
 ///
 /// An entry with no example of its own points at the example of the component it is shown with
-/// (Bubble at Message's, Sheet at Drawer's). ThemeProvider, Styles and Fonts are
+/// (AvatarGroup at Avatar's, Suggestion at Suggestions'). ThemeProvider, Styles and Fonts are
 /// set up together, so all three point at the one SETUP example.
 pub fn snippet(slug: &str) -> Option<&'static str> {
     use atelier_ui::prelude::Hover;
@@ -802,18 +834,22 @@ pub fn snippet(slug: &str) -> Option<&'static str> {
         "table" => TABLE,
         "tooltip" => TOOLTIP,
         "code-block" => CODE_BLOCK,
-        "message" | "bubble" => MESSAGE,
+        "message" => MESSAGE,
+        "bubble" => BUBBLE,
         "prompt-input" => PROMPT_INPUT,
         "suggestions" | "suggestion" => SUGGESTIONS,
-        "attachments" | "attachment" => ATTACHMENTS,
+        "attachments" => ATTACHMENTS,
+        "attachment" => ATTACHMENT,
         "reasoning" => REASONING,
-        "inline-citation" | "sources" => CITATIONS,
+        "inline-citation" => INLINE_CITATION,
+        "sources" => SOURCES,
         "streaming" => STREAMING,
         "popover" => POPOVER,
         "tool-call" => TOOL_CALL,
         "toast-region" => TOAST,
         "message-scroller" => MESSAGE_SCROLLER,
-        "drawer" | "sheet" => DRAWER,
+        "drawer" => DRAWER,
+        "sheet" => SHEET,
         "aspect-ratio" => ASPECT_RATIO,
         "kbd" => KBD,
         "field" => FIELD,
@@ -888,17 +924,21 @@ pub fn all() -> Vec<&'static str> {
     all.push(TOOLTIP);
     all.push(CODE_BLOCK);
     all.push(MESSAGE);
+    all.push(BUBBLE);
     all.push(PROMPT_INPUT);
     all.push(SUGGESTIONS);
     all.push(REASONING);
     all.push(ATTACHMENTS);
-    all.push(CITATIONS);
+    all.push(ATTACHMENT);
+    all.push(INLINE_CITATION);
+    all.push(SOURCES);
     all.push(STREAMING);
     all.push(TOOL_CALL);
     all.push(TOAST);
     all.push(MESSAGE_SCROLLER);
     all.push(POPOVER);
     all.push(DRAWER);
+    all.push(SHEET);
     all.extend([NAVIGATION_MENU, NAVIGATION_ITEM, NAVIGATION_TRIGGER, NAVIGATION_PANEL, NAVIGATION_LINK_CARD]);
     all.push(TYPOGRAPHY);
     all
@@ -950,13 +990,8 @@ mod tests {
     #[test]
     fn an_entry_shown_with_another_component_gets_that_components_example() {
         let expected = [
-            ("bubble", MESSAGE),
-            ("sheet", DRAWER),
             ("avatar-group", AVATAR),
             ("suggestion", SUGGESTIONS),
-            ("attachment", ATTACHMENTS),
-            ("sources", CITATIONS),
-            ("inline-citation", CITATIONS),
             ("input", INPUT),
             ("select", SELECT),
             ("native-select", NATIVE_SELECT),
@@ -964,6 +999,29 @@ mod tests {
         ];
         for (slug, code) in expected {
             assert_eq!(snippet(slug), Some(code), "{slug}");
+        }
+    }
+
+    /// Message and Bubble, Attachments and Attachment, InlineCitation and Sources, and Drawer and Sheet used to
+    /// share one example per pair (DAU-167); each now has its own.
+    #[test]
+    fn each_half_of_the_split_pairs_has_its_own_example() {
+        let expected = [
+            ("message", MESSAGE),
+            ("bubble", BUBBLE),
+            ("attachments", ATTACHMENTS),
+            ("attachment", ATTACHMENT),
+            ("inline-citation", INLINE_CITATION),
+            ("sources", SOURCES),
+            ("drawer", DRAWER),
+            ("sheet", SHEET),
+        ];
+        for (i, (slug, code)) in expected.iter().enumerate() {
+            assert_eq!(snippet(slug), Some(*code), "{slug}");
+            assert!(all().contains(code), "{slug} is missing from all()");
+            for (other, theirs) in &expected[i + 1..] {
+                assert_ne!(code, theirs, "{slug} and {other} share an example");
+            }
         }
     }
 
