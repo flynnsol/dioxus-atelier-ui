@@ -550,6 +550,53 @@ html:has(dialog.modal[open]) { overflow: hidden; scrollbar-gutter: stable; }
   .nav-panel, .nav-toggle-bars, .nav-toggle-bars::before, .nav-toggle-bars::after { transition: none; }
 }
 
+/* Nav variants (NavVariant). A second list (end_links) is a second row of the phone panel, which opens with the first,
+   and sits beside the first from 48rem. */
+.nav-panel:has(> .nav-list--end) { grid-template-rows: 0fr 0fr; }
+.nav-panel.is-open:has(> .nav-list--end) { grid-template-rows: 1fr 1fr; }
+/* Floating: a raised surface held clear of the edges; a rounded card on a phone, so the open menu fits inside it. */
+.nav--floating {
+  top: var(--space-3);
+  margin: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  box-shadow: 0 var(--space-3) var(--space-8) color-mix(in srgb, var(--color-text) 14%, transparent);
+}
+.nav--floating::before { border-radius: inherit; background: color-mix(in srgb, var(--color-surface) 90%, transparent); }
+/* Minimal: no glass, a strong rule, small uppercase links; the current one has an accent bar (beside it on a phone). */
+.nav--minimal { border-bottom: calc(var(--space-1) / 2) solid var(--color-text); }
+.nav--minimal::before { background: var(--color-bg); backdrop-filter: none; }
+.nav--minimal .nav-list a { font-size: var(--text-small); font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; text-decoration: none; }
+.nav--minimal .nav-list a[aria-current="page"] { color: var(--color-accent-text); border-inline-start: var(--space-1) solid var(--color-accent); padding-inline-start: var(--space-3); }
+@media (min-width: 48rem) {
+  .nav-panel:has(> .nav-list--end) { display: flex; gap: var(--space-6); }
+  .nav--floating { border-radius: var(--radius-pill); }
+  .nav--floating .nav-inner { min-height: 56px; }
+  /* The links run the bar's full height, so the current one's bar sits on the rule. */
+  .nav--minimal .nav-inner { align-items: stretch; }
+  .nav--minimal :is(.nav-brand, .nav-actions) { align-self: center; }
+  .nav--minimal .nav-list { height: 100%; }
+  .nav--minimal .nav-list a { display: flex; align-items: center; height: 100%; }
+  .nav--minimal .nav-list a[aria-current="page"] { border-inline-start: 0; box-shadow: inset 0 calc(-1 * var(--space-1)) 0 var(--color-accent); padding-inline-start: 0; }
+}
+/* Centered, from 48rem where subgrid is supported (else it keeps the bar's layout): four columns, the start links, the
+   brand, the end links and the actions. The panel spans the first three as a subgrid, its lists in the outer two, the
+   brand over the middle one with more room either side than between links. The link columns are never narrower than
+   their links, so nothing overlaps; equal when there is room, which centres the brand in the space before the actions.
+   The brand comes first in the DOM, so it is first in the focus order although it sits between the lists. */
+@supports (grid-template-columns: subgrid) {
+  @media (min-width: 48rem) {
+    .nav.nav--centered .nav-inner { display: grid; grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr) auto; column-gap: 0; }
+    .nav--centered .nav-brand { grid-column: 2; grid-row: 1; position: relative; z-index: 1; padding-inline: var(--space-8); }
+    .nav--centered .nav-panel, .nav--centered .nav-panel:has(> .nav-list--end) { grid-column: 1 / 4; grid-row: 1; display: grid; grid-template-columns: subgrid; grid-template-rows: auto; margin: 0; }
+    .nav--centered .nav-list { grid-column: 1; grid-row: 1; justify-self: end; }
+    .nav--centered .nav-list--end { grid-column: 3; grid-row: 1; justify-self: start; }
+    .nav--centered .nav-actions { grid-column: 4; grid-row: 1; }
+    .nav--centered .nav-actions:not(:empty) { padding-inline-start: var(--space-6); }
+  }
+}
+/* end Nav variants */
+
 .footer { border-top: 1px solid var(--color-border); padding-block: var(--space-12); }
 .footer-inner { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-6); }
 .footer-brand p { margin: 0; }
@@ -2326,7 +2373,8 @@ html:has(dialog.drawer[open]) { overflow: hidden; scrollbar-gutter: stable; }
    and is hidden, so its links are out of the tab order and it never widens the page. Colours, spacing, radii and type
    sizes come from tokens; the only lengths of its own are 1px borders, 44px targets, the 48rem breakpoint, the widest
    panel (52rem) and the narrowest column (15rem). Reduced motion drops the fade, slide and turn. */
-.navigation-menu { position: relative; }
+/* The panel widths, one place for the stylesheet and NavigationPanelLayout::rem (PANEL_REM, MEGA_REM, COMPACT_REM). */
+.navigation-menu { position: relative; --navigation-panel-width: 52rem; --navigation-mega-width: 64rem; --navigation-compact-width: 20rem; }
 .navigation-menu-list { display: flex; flex-direction: column; gap: var(--space-1); list-style: none; margin: 0; padding: 0; }
 .navigation-menu-trigger, .navigation-menu-link {
   display: inline-flex;
@@ -2417,7 +2465,7 @@ html:has(dialog.drawer[open]) { overflow: hidden; scrollbar-gutter: stable; }
     z-index: 30;
     top: calc(100% + var(--space-2));
     inset-inline-start: var(--navigation-panel-shift, 0);
-    width: min(52rem, var(--navigation-panel-max, 52rem));
+    width: min(var(--navigation-panel-width), var(--navigation-panel-max, var(--navigation-panel-width)));
     padding: var(--space-3);
     border: 1px solid var(--color-border);
     border-radius: var(--radius-card);
@@ -2445,5 +2493,123 @@ html:has(dialog.drawer[open]) { overflow: hidden; scrollbar-gutter: stable; }
 @media (prefers-reduced-motion: reduce) {
   .navigation-menu-panel, .navigation-menu-chevron, .navigation-menu-trigger, .navigation-menu-link, .navigation-link-card { transition: none !important; }
   .navigation-menu-panel { transform: none; }
+}
+/* An item's icon and badge, and a trigger's count. The badge is accent on accent-contrast and the count the text colour on
+   the page colour, pairs that hold their contrast in every palette; on a filled (pill) item they swap. */
+.navigation-menu-link-icon { display: inline-grid; place-items: center; flex: none; margin-inline-end: var(--space-1); }
+.navigation-menu-link-icon svg { width: var(--space-4); height: var(--space-4); }
+.navigation-menu-badge, .navigation-menu-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: calc(var(--space-4) + var(--space-1));
+  margin-inline-start: var(--space-1);
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-pill);
+  font-size: var(--text-label);
+  font-weight: 700;
+  line-height: 1.6;
+  font-variant-numeric: tabular-nums;
+}
+.navigation-menu-badge { background: var(--color-accent); color: var(--color-accent-contrast); }
+/* Beside the label, not halfway along a phone's full-width trigger. */
+.navigation-menu-count { margin-inline-end: auto; background: var(--color-text); color: var(--color-bg); }
+/* Underline: square items on a rule, an accent bar beside the current link and the open trigger on a phone, under them
+   from 48rem. Borders, not shadows, so the bar follows the writing direction. */
+.navigation-menu--underline .navigation-menu-list { border-inline-start: 1px solid var(--color-border); }
+.navigation-menu--underline :is(.navigation-menu-trigger, .navigation-menu-link) { border-radius: var(--radius-none); border-inline-start: calc(var(--space-1) * 0.75) solid transparent; }
+.navigation-menu--underline :is(.navigation-menu-link[aria-current="page"], .navigation-menu-trigger[aria-expanded="true"]) { border-color: var(--color-accent); background: transparent; font-weight: 700; }
+/* Pill: a rounded track on the alternate surface; the current link and the open trigger are filled with the accent. */
+.navigation-menu--pill .navigation-menu-list { padding: var(--space-1); border-radius: var(--radius-card); background: var(--color-surface-alt); }
+.navigation-menu--pill :is(.navigation-menu-link[aria-current="page"], .navigation-menu-trigger[aria-expanded="true"]) { background: var(--color-accent); color: var(--color-accent-contrast); font-weight: 700; }
+.navigation-menu--pill [aria-current="page"] .navigation-menu-badge, .navigation-menu--pill [aria-expanded="true"] .navigation-menu-count { background: var(--color-accent-contrast); color: var(--color-accent); }
+/* Segmented: a boxed control on the page colour; the current link and the open trigger are raised tiles, bold, the link
+   with an accent dot. */
+.navigation-menu--segmented .navigation-menu-list { padding: var(--space-1); border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-bg); }
+.navigation-menu--segmented :is(.navigation-menu-trigger, .navigation-menu-link) { border: 1px solid transparent; border-radius: var(--radius-sm); }
+.navigation-menu--segmented :is(.navigation-menu-link[aria-current="page"], .navigation-menu-trigger[aria-expanded="true"]) {
+  border-color: var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-weight: 700;
+  box-shadow: 0 1px var(--space-1) color-mix(in srgb, var(--color-text) 12%, transparent);
+}
+.navigation-menu--segmented .navigation-menu-link[aria-current="page"]::before {
+  content: "";
+  flex: none;
+  width: calc(var(--space-1) * 1.5);
+  height: calc(var(--space-1) * 1.5);
+  margin-inline-end: var(--space-1);
+  border-radius: var(--radius-pill);
+  background: var(--color-accent);
+}
+@media (hover: hover) and (pointer: fine) {
+  .navigation-menu--underline :is(.navigation-menu-trigger, .navigation-menu-link):hover { background: transparent; border-color: var(--color-text-muted); }
+  .navigation-menu--underline :is(.navigation-menu-link[aria-current="page"], .navigation-menu-trigger[aria-expanded="true"]):hover { border-color: var(--color-accent); }
+  .navigation-menu--pill :is(.navigation-menu-trigger, .navigation-menu-link):not([aria-current="page"], [aria-expanded="true"]):hover { background: var(--color-surface); }
+  .navigation-menu--segmented :is(.navigation-menu-trigger, .navigation-menu-link):not([aria-current="page"], [aria-expanded="true"]):hover { background: var(--color-surface-alt); }
+}
+/* Panel layouts (NavigationPanelLayout). Mega: an accent edge, rules between the groups and an accent-filled featured
+   block, whose text all takes the contrast colour. Compact: one narrow column, rules between the groups. */
+.navigation-menu-panel--mega .navigation-menu-group-title { color: var(--color-accent-text); }
+.navigation-menu-panel--mega .navigation-menu-featured { border-color: transparent; background: var(--color-accent); color: var(--color-accent-contrast); }
+.navigation-menu-panel--mega .navigation-menu-featured * { color: inherit; }
+.navigation-menu-panel--mega .navigation-menu-featured a { font-weight: 700; text-underline-offset: var(--space-1); }
+/* On the accent fill the accent-text focus ring and the surface-alt hover tint would lose their contrast: the ring takes
+   the contrast colour, and a card in it is underlined on hover rather than tinted. */
+.navigation-menu-panel--mega .navigation-menu-featured :focus-visible { outline-color: var(--color-accent-contrast); }
+@media (hover: hover) and (pointer: fine) {
+  .navigation-menu-panel--mega .navigation-menu-featured .navigation-link-card:hover { background: transparent; text-decoration-line: underline; }
+}
+.navigation-menu-panel--compact { gap: var(--space-2); }
+.navigation-menu-panel--compact .navigation-menu-group + .navigation-menu-group { padding-top: var(--space-2); border-top: 1px solid var(--color-border); }
+@media (min-width: 48rem) {
+  .navigation-menu--underline .navigation-menu-list { gap: var(--space-2); border-inline-start: 0; border-bottom: 1px solid var(--color-border); }
+  .navigation-menu--underline :is(.navigation-menu-trigger, .navigation-menu-link) { margin-bottom: -1px; border-inline-start: 0; border-bottom: calc(var(--space-1) * 0.75) solid transparent; }
+  .navigation-menu--pill .navigation-menu-list, .navigation-menu--segmented .navigation-menu-list { width: fit-content; max-width: 100%; }
+  .navigation-menu--pill .navigation-menu-list { border-radius: var(--radius-pill); }
+  .navigation-menu-panel--mega {
+    grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr));
+    width: min(var(--navigation-mega-width), var(--navigation-panel-max, var(--navigation-mega-width)));
+    padding: var(--space-6);
+    border-top: var(--space-1) solid var(--color-accent);
+  }
+  .navigation-menu-panel--mega .navigation-menu-group + .navigation-menu-group { padding-inline-start: var(--space-4); border-inline-start: 1px solid var(--color-border); }
+  .navigation-menu-panel--compact { grid-template-columns: minmax(0, 1fr); width: min(var(--navigation-compact-width), var(--navigation-panel-max, var(--navigation-compact-width))); padding: var(--space-2); }
+}
+/* Card styles (NavigationLinkCardStyle). Feature: a bordered tile with a filled icon over two lines of text. Compact: a
+   short row, the description after the title and an arrow at the end. */
+.navigation-link-card--feature {
+  flex-direction: column;
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
+}
+.navigation-link-card--feature .navigation-link-card-icon { width: var(--space-12); height: var(--space-12); border-radius: var(--radius-md); background: var(--color-accent); color: var(--color-accent-contrast); }
+.navigation-link-card--feature .navigation-link-card-icon svg { width: var(--space-6); height: var(--space-6); }
+.navigation-link-card--feature .navigation-link-card-text { gap: var(--space-1); }
+.navigation-link-card--feature .navigation-link-card-title { font-family: var(--font-display); font-size: var(--text-body); font-weight: 700; }
+.navigation-link-card--feature .navigation-link-card-description { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; }
+.navigation-link-card--compact { align-items: center; padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); }
+.navigation-link-card--compact .navigation-link-card-icon { width: var(--space-6); height: var(--space-6); background: transparent; }
+.navigation-link-card--compact .navigation-link-card-text { display: flex; flex: 1; align-items: baseline; gap: var(--space-2); }
+.navigation-link-card--compact .navigation-link-card-title { flex: none; font-weight: 500; }
+.navigation-link-card--compact .navigation-link-card-description { min-width: 0; font-size: var(--text-label); }
+.navigation-link-card--compact::after {
+  content: "";
+  flex: none;
+  width: var(--space-2);
+  height: var(--space-2);
+  border-block-start: 1px solid var(--color-text-muted);
+  border-inline-end: 1px solid var(--color-text-muted);
+  transform: rotate(45deg);
+}
+/* Right to left the arrow points left: the dir attribute everywhere, :dir() too where it is supported (separate rules,
+   so a browser without :dir() still applies the first). */
+[dir="rtl"] .navigation-link-card--compact::after { transform: rotate(-45deg); }
+.navigation-link-card--compact:dir(rtl)::after { transform: rotate(-45deg); }
+@media (hover: hover) and (pointer: fine) {
+  .navigation-link-card--feature:hover { border-color: var(--color-accent); }
 }
 /* end NavigationMenu */

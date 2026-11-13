@@ -59,7 +59,7 @@ pub use footer::Footer;
 pub use hero::{Hero, HeroAlign, HeroBackground, HeroImage, HeroMedia, HeroRatio, HeroSize, HeroVariant, HeroWidth};
 pub use hero_layouts::{EmailCapture, HeroStat, HeroStats, LogoItem, LogoStrip};
 pub use input::{Input, InputType};
-pub use nav::Nav;
+pub use nav::{Nav, NavVariant};
 pub use section::{Section, SectionTone};
 pub use select::{Select, SelectOption};
 pub use spinner::Spinner;
@@ -98,7 +98,7 @@ pub use toast::{use_toasts, Toast, ToastQueue, ToastRegion, Toasts};
 pub use message_scroller::{is_at_bottom, scroller_jump_behavior, scroller_pinned, MessageScroller};
 pub use popover::{popover_flip, Popover, PopoverPlacement, PopoverRect};
 pub use drawer::{drag_distance, should_close, Drawer, DrawerSide, Sheet};
-pub use navigation_menu::{NavigationItem, NavigationLinkCard, NavigationMenu, NavigationPanel, NavigationTrigger};
+pub use navigation_menu::{NavigationItem, NavigationLinkCard, NavigationLinkCardStyle, NavigationMenu, NavigationMenuStyle, NavigationPanel, NavigationPanelLayout, NavigationTrigger};
 
 #[cfg(test)]
 pub(crate) fn render(app: fn() -> dioxus::prelude::Element) -> String {

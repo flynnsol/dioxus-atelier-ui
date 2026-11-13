@@ -1,6 +1,7 @@
 //! A header menu: plain links and triggers that open panels of link cards, with a disclosure list on a phone.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::rc::Rc;
 
 use dioxus::core::Task;
@@ -14,8 +15,109 @@ pub(crate) const INTENT_MS: u32 = 150;
 pub(crate) const CLOSE_MS: u32 = 300;
 /// The space kept clear between a wide-layout panel and the viewport's edges, in CSS pixels (`--space-4`).
 pub(crate) const GUTTER: f64 = 16.0;
-/// The widest a panel gets, in rem; the same number as `min(52rem, ...)` in the stylesheet.
+/// The widest a panel gets, in rem; the same number as `--navigation-panel-width` in the stylesheet.
 pub(crate) const PANEL_REM: f64 = 52.0;
+/// The widest a mega panel gets, in rem (`--navigation-mega-width`).
+pub(crate) const MEGA_REM: f64 = 64.0;
+/// A compact panel's width, in rem (`--navigation-compact-width`).
+pub(crate) const COMPACT_REM: f64 = 20.0;
+
+/// How a [`NavigationMenu`]'s top-level row looks. Every style marks the current link and the open trigger by more
+/// than colour, and keeps 44px targets; on a phone each stays a stacked list.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum NavigationMenuStyle {
+    /// Quiet pills that tint on hover and while open (the header's look).
+    #[default]
+    Plain,
+    /// Square items on a rule; the current link and the open trigger get an accent bar under them (beside them on a
+    /// phone).
+    Underline,
+    /// A rounded track on the alternate surface; the current link and the open trigger are filled with the accent.
+    Pill,
+    /// A boxed control on the page colour; the current link and the open trigger are raised tiles with a bold label
+    /// and an accent dot.
+    Segmented,
+}
+
+impl NavigationMenuStyle {
+    /// The `nav`'s classes.
+    pub fn class(self) -> &'static str {
+        match self {
+            NavigationMenuStyle::Plain => "navigation-menu",
+            NavigationMenuStyle::Underline => "navigation-menu navigation-menu--underline",
+            NavigationMenuStyle::Pill => "navigation-menu navigation-menu--pill",
+            NavigationMenuStyle::Segmented => "navigation-menu navigation-menu--segmented",
+        }
+    }
+}
+
+/// How a [`NavigationPanel`] lays out its groups from 48rem; on a phone every layout opens in place.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum NavigationPanelLayout {
+    /// Up to 52rem: the groups and the featured block as columns that wrap.
+    #[default]
+    Columns,
+    /// Up to 64rem, with an accent edge: the groups split by rules and the featured block filled with the accent.
+    Mega,
+    /// A 20rem list: one column, the groups split by rules.
+    Compact,
+}
+
+impl NavigationPanelLayout {
+    /// The panel's classes.
+    pub fn class(self) -> &'static str {
+        match self {
+            NavigationPanelLayout::Columns => "navigation-menu-panel",
+            NavigationPanelLayout::Mega => "navigation-menu-panel navigation-menu-panel--mega",
+            NavigationPanelLayout::Compact => "navigation-menu-panel navigation-menu-panel--compact",
+        }
+    }
+    /// Its widest, in rem, as the stylesheet sets it.
+    pub(crate) fn rem(self) -> f64 {
+        match self {
+            NavigationPanelLayout::Columns => PANEL_REM,
+            NavigationPanelLayout::Mega => MEGA_REM,
+            NavigationPanelLayout::Compact => COMPACT_REM,
+        }
+    }
+}
+
+/// How a [`NavigationLinkCard`] looks.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum NavigationLinkCardStyle {
+    /// An icon tile, the title and one line of description.
+    #[default]
+    Standard,
+    /// A large bordered tile: a filled icon above the title and up to two lines of description.
+    Feature,
+    /// One short row: the title, the description after it in small muted type, and an arrow at the end.
+    Compact,
+}
+
+impl NavigationLinkCardStyle {
+    /// The card's classes.
+    pub fn class(self) -> &'static str {
+        match self {
+            NavigationLinkCardStyle::Standard => "navigation-link-card",
+            NavigationLinkCardStyle::Feature => "navigation-link-card navigation-link-card--feature",
+            NavigationLinkCardStyle::Compact => "navigation-link-card navigation-link-card--compact",
+        }
+    }
+}
+
+/// The width to place a panel by: its own laid-out width, or its layout's widest before it has one.
+pub(crate) fn panel_width(measured: f64, rem: f64, layout: NavigationPanelLayout) -> f64 {
+    if measured > 0.0 {
+        measured
+    } else {
+        layout.rem() * rem
+    }
+}
+
+/// The panel `default_open` opens on mount: only a top-level item that has a panel (a trigger), never a plain link.
+pub(crate) fn initial_open(default_open: Option<usize>, panels: &HashMap<usize, NavigationPanelLayout>) -> Option<usize> {
+    default_open.filter(|i| panels.contains_key(i))
+}
 
 /// Which top-level item's panel is open, and whether hover (rather than a click or a key) opened it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -111,24 +213,29 @@ pub(crate) fn menu_move(current: usize, len: usize, key: MenuKey) -> usize {
     }
 }
 
-/// Where a wide-layout panel goes so that it stays `GUTTER` inside a `viewport` that wide: its shift along
-/// the inline axis from its trigger's start edge, and the widest it may be. `start` is the trigger's distance
-/// from the viewport's start edge (the left, or the right when right to left); `width` is the panel's widest.
-pub(crate) fn panel_place(start: f64, width: f64, viewport: f64) -> (f64, f64) {
-    let max = (viewport - 2.0 * GUTTER).max(0.0);
+/// Where a wide-layout panel goes so that it stays inside its region, `room` wide: its shift along the inline axis
+/// from its trigger's start edge, and the widest it may be. `start` is the trigger's distance from the region's start
+/// edge (the left, or the right when right to left); `width` is the panel's widest.
+pub(crate) fn panel_place(start: f64, width: f64, room: f64) -> (f64, f64) {
+    let max = room.max(0.0);
     let width = width.min(max);
-    (0f64.min(viewport - GUTTER - width - start).max(GUTTER - start), max)
+    (0f64.min(max - width - start).max(-start), max)
 }
 
-/// Measure, for the wide layout only, where the trigger's item starts, the root font size and the viewport
-/// width (without its scrollbar); send an empty list on a phone.
-fn place_script(base: &str, trigger: &str) -> String {
-    let (base, trigger) = (js_str(base), js_str(trigger));
+/// Measure, for the wide layout only, the region a panel must stay inside, where the trigger's item starts in it,
+/// the root font size and the panel's own width (`offsetWidth`, which a transform does not change); send an empty
+/// list on a phone. The region is the nearest ancestor with `data-navigation-bounds`, else the nearest `main`, else
+/// the page, and never closer than `GUTTER` to the viewport's edges (its width without the scrollbar).
+fn place_script(base: &str, trigger: &str, panel: &str) -> String {
+    let (base, trigger, panel) = (js_str(base), js_str(trigger), js_str(panel));
     format!(
         "const m = document.getElementById('{base}'), li = document.getElementById('{trigger}')?.closest('li'); \
          if (!m || !li || !matchMedia('(min-width: 48rem)').matches) {{ dioxus.send([]); }} else {{ \
-         const r = li.getBoundingClientRect(), vw = document.documentElement.clientWidth; \
-         dioxus.send([getComputedStyle(m).direction === 'rtl' ? document.documentElement.getBoundingClientRect().right - r.right : r.left, parseFloat(getComputedStyle(document.documentElement).fontSize), vw]); }}"
+         const r = li.getBoundingClientRect(), page = document.documentElement.getBoundingClientRect(), vw = document.documentElement.clientWidth; \
+         let lo = page.left + {GUTTER}, hi = page.left + vw - {GUTTER}; \
+         const b = m.closest('[data-navigation-bounds]') || m.closest('main'); \
+         if (b) {{ const br = b.getBoundingClientRect(); lo = Math.max(lo, br.left); hi = Math.min(hi, br.right); }} \
+         dioxus.send([getComputedStyle(m).direction === 'rtl' ? hi - r.right : r.left - lo, parseFloat(getComputedStyle(document.documentElement).fontSize), hi - lo, document.getElementById('{panel}')?.offsetWidth || 0]); }}"
     )
 }
 
@@ -152,6 +259,8 @@ struct Menu {
     count: Rc<Cell<usize>>,
     timer: Rc<Cell<Option<Task>>>,
     rtl: Rc<Cell<bool>>,
+    /// Each panel's layout, by its trigger's index, as the panels first render.
+    panels: Rc<RefCell<HashMap<usize, NavigationPanelLayout>>>,
 }
 
 impl Menu {
@@ -212,7 +321,9 @@ impl Menu {
 /// `NavigationLinkCard`s.
 ///
 /// From 48rem the items sit in a row and a panel drops below its trigger as a card, moved and narrowed as
-/// needed to stay inside the viewport; below 48rem they stack and a panel opens in place, as a disclosure.
+/// needed to stay inside its region: the nearest ancestor with a `data-navigation-bounds` attribute, else the
+/// nearest `main`, else the viewport, and never within 16px of the viewport's edges. Below 48rem they stack and a
+/// panel opens in place, as a disclosure.
 /// A trigger is a native button with `aria-expanded` and `aria-controls`; a closed panel is not displayed,
 /// so it is out of the tab order. Click, Enter, Space or ArrowDown open a panel (the keys also move focus to
 /// its first link); Escape closes it and puts focus back on its trigger; Left, Right (swapped right to
@@ -234,6 +345,15 @@ pub fn NavigationMenu(
     /// order) is `{id}-item-{n}` and a trigger's panel `{id}-panel-{n}`. Made up when empty.
     #[props(default)]
     id: String,
+    /// The look of the top-level row; see [`NavigationMenuStyle`].
+    #[props(default)]
+    variant: NavigationMenuStyle,
+    /// The trigger (counted as in `id`) whose panel opens, pinned as if clicked, once the menu is mounted in the
+    /// browser: for a showcase or a first-visit hint. It must name a `NavigationTrigger` with a `NavigationPanel`; a
+    /// plain `NavigationItem`'s index, or one with no panel, is ignored. It is read once, on mount: changing it later
+    /// does nothing. Escape, a press outside or another trigger closes the panel as usual.
+    #[props(default, into)]
+    default_open: Option<usize>,
     /// The items: `NavigationItem`s and `NavigationTrigger`s.
     children: Element,
 ) -> Element {
@@ -241,13 +361,26 @@ pub fn NavigationMenu(
     let state = use_signal(MenuState::default);
     let mut place = use_signal(|| None);
     let mut ready = use_signal(|| false);
-    let menu = use_context_provider(|| Menu { base: base.clone(), state, place, count: Rc::default(), timer: Rc::default(), rtl: Rc::default() });
+    let menu = use_context_provider(|| Menu {
+        base: base.clone(),
+        state,
+        place,
+        count: Rc::default(),
+        timer: Rc::default(),
+        rtl: Rc::default(),
+        panels: Rc::default(),
+    });
     let listening = use_hook(|| Rc::new(Listening::default()));
     let placing = use_hook(|| Rc::new(Cell::new(None::<Task>)));
 
     let mount = menu.clone();
     use_effect(move || {
         let menu = mount.clone();
+        // The panels have all rendered by now, so a plain link's index can be told from a trigger's.
+        let first = initial_open(default_open, &menu.panels.borrow());
+        if let Some(i) = first {
+            menu.send(MenuEvent::Open(i));
+        }
         spawn(async move {
             let script = format!("dioxus.send(getComputedStyle(document.getElementById('{}')).direction === 'rtl')", js_str(&menu.base));
             if let Ok(rtl) = document::eval(&script).recv::<bool>().await {
@@ -277,13 +410,14 @@ pub fn NavigationMenu(
             }
         });
         watching.set(Some((task, outside)));
-        let (menu, script) = (watch.clone(), place_script(&watch.base, &watch.item(i)));
+        let (menu, script) = (watch.clone(), place_script(&watch.base, &watch.item(i), &watch.panel(i)));
         measuring.set(Some(spawn(async move {
             if let Ok(m) = document::eval(&script).recv::<Vec<f64>>().await {
                 // Only for the panel still open: copy the state out rather than hold a read guard over the set.
                 let still_open = menu.state.peek().open == Some(i);
-                if let (&[start, rem, viewport], true) = (&m[..], still_open) {
-                    let (shift, max) = panel_place(start, PANEL_REM * rem, viewport);
+                if let (&[start, rem, room, width], true) = (&m[..], still_open) {
+                    let layout = menu.panels.borrow().get(&i).copied().unwrap_or_default();
+                    let (shift, max) = panel_place(start, panel_width(width, rem, layout), room);
                     place.set(Some((i, shift, max)));
                 }
             }
@@ -301,7 +435,7 @@ pub fn NavigationMenu(
     let (keys, leave) = (menu.clone(), menu.clone());
     rsx! {
         nav {
-            class: "navigation-menu",
+            class: variant.class(),
             id: "{base}",
             aria_label: "{label}",
             "data-state": if open.is_some() { "open" } else { "closed" },
@@ -333,6 +467,13 @@ pub fn NavigationItem(
     /// Marks the link as the page you are on (`aria-current="page"`).
     #[props(default)]
     current: bool,
+    /// A decorative icon (an inline SVG) before the text; hidden from screen readers.
+    #[props(default)]
+    icon: Option<Element>,
+    /// A short count or word in an accent chip after the text, such as "12" or "New"; part of the link's name, so
+    /// make it read well after the text. Left out when empty.
+    #[props(default, into)]
+    badge: String,
     /// The link text.
     children: Element,
 ) -> Element {
@@ -349,7 +490,13 @@ pub fn NavigationItem(
                 onkeydown: move |e: KeyboardEvent| {
                     keys.keys(&e, i, false);
                 },
+                if let Some(icon) = icon {
+                    span { class: "navigation-menu-link-icon", aria_hidden: "true", {icon} }
+                }
                 {children}
+                if !badge.is_empty() {
+                    span { class: "navigation-menu-badge", "{badge}" }
+                }
             }
         }
     }
@@ -369,6 +516,11 @@ pub fn NavigationTrigger(
     /// a trigger beside a link that already says what it opens.
     #[props(default)]
     icon_only: bool,
+    /// A number in a high-contrast chip between the label and the chevron, such as how many updates the panel holds.
+    /// The button is then named `"{label} {count}"` ("Updates 3") by an `aria-label`, whatever the CSS does to the
+    /// spacing, so pick a label it completes.
+    #[props(default, into)]
+    count: Option<u32>,
     /// One `NavigationPanel`.
     children: Element,
 ) -> Element {
@@ -404,6 +556,7 @@ pub fn NavigationTrigger(
                 r#type: "button",
                 aria_expanded: "{open}",
                 aria_controls: menu.panel(i),
+                aria_label: count.map(|n| format!("{label} {n}")),
                 onclick: move |_| {
                     click.cancel();
                     click.send(MenuEvent::Click(i));
@@ -427,6 +580,9 @@ pub fn NavigationTrigger(
                 } else {
                     "{label}"
                 }
+                if let Some(n) = count {
+                    span { class: "navigation-menu-count", "{n}" }
+                }
                 svg { class: "navigation-menu-chevron", view_box: "0 0 16 16", "aria-hidden": "true", "focusable": "false",
                     path { d: "M4 6l4 4 4-4", fill: "none", stroke: "currentColor", stroke_width: "1.5", stroke_linecap: "round", stroke_linejoin: "round" }
                 }
@@ -443,6 +599,9 @@ pub fn NavigationPanel(
     /// such as an announcement with a link.
     #[props(default)]
     featured: Option<Element>,
+    /// How the groups are laid out from 48rem; see [`NavigationPanelLayout`].
+    #[props(default)]
+    layout: NavigationPanelLayout,
     /// The groups of links. Wrap each group in `div { class: "navigation-menu-group" }`, optionally starting
     /// with a `p { class: "navigation-menu-group-title" }`, and fill it with `NavigationLinkCard`s. Each group
     /// is a column on the wide layout; the columns wrap rather than overflow.
@@ -450,13 +609,14 @@ pub fn NavigationPanel(
 ) -> Element {
     let menu = use_context::<Menu>();
     let PanelOf(i) = use_context::<PanelOf>();
+    use_hook(|| menu.panels.borrow_mut().insert(i, layout));
     let open = (menu.state)().open == Some(i);
     let style = match (menu.place)() {
         Some((j, shift, max)) if j == i => Some(format!("--navigation-panel-shift: {shift}px; --navigation-panel-max: {max}px;")),
         _ => None,
     };
     rsx! {
-        div { class: "navigation-menu-panel", id: menu.panel(i), "data-state": if open { "open" } else { "closed" }, tabindex: "-1", style,
+        div { class: layout.class(), id: menu.panel(i), "data-state": if open { "open" } else { "closed" }, tabindex: "-1", style,
             div { class: "navigation-menu-groups", {children} }
             if let Some(featured) = featured {
                 div { class: "navigation-menu-featured", {featured} }
@@ -483,6 +643,9 @@ pub fn NavigationLinkCard(
     /// Marks the card as the page you are on (`aria-current="page"`, drawn underlined and bolder).
     #[props(default)]
     current: bool,
+    /// The card's look; see [`NavigationLinkCardStyle`].
+    #[props(default)]
+    variant: NavigationLinkCardStyle,
     /// Takes over a plain left click: the browser's navigation is prevented and this gets `href`, for example to
     /// push a router route. Clicks with a modifier key are left to the browser (a new tab, a download).
     #[props(default)]
@@ -492,7 +655,7 @@ pub fn NavigationLinkCard(
     let to = href.clone();
     rsx! {
         a {
-            class: "navigation-link-card",
+            class: variant.class(),
             href: "{href}",
             aria_current: if current { Some("page") } else { None },
             onclick: move |e: MouseEvent| {
@@ -611,23 +774,59 @@ mod tests {
     }
 
     #[test]
-    fn a_panel_stays_inside_the_viewport() {
-        assert_eq!(panel_place(300.0, 700.0, 1280.0), (0.0, 1248.0), "it fits under its trigger");
-        let (shift, max) = panel_place(700.0, 832.0, 960.0);
+    fn a_panel_stays_inside_its_region() {
+        // A 1280px viewport with no region: 16px gutters, so the room is 1248px and starts are from x = 16.
+        assert_eq!(panel_place(284.0, 700.0, 1248.0), (0.0, 1248.0), "it fits under its trigger");
+        let (shift, max) = panel_place(684.0, 832.0, 928.0);
         assert_eq!((shift, max), (-588.0, 928.0), "it moves back from the end edge");
-        assert_eq!(700.0 + shift + 832.0, 960.0 - GUTTER);
-        let (shift, max) = panel_place(400.0, 832.0, 768.0);
-        assert_eq!((shift, max), (-384.0, 736.0), "too wide: narrowed to the viewport and moved to its start");
-        assert_eq!(panel_place(4.0, 200.0, 1000.0).0, 12.0, "it never starts inside the gutter");
-        assert_eq!(panel_place(0.0, 100.0, 20.0), (16.0, 0.0), "a tiny viewport does not panic");
+        assert_eq!(684.0 + shift + 832.0, 928.0, "and ends on it");
+        let (shift, max) = panel_place(384.0, 832.0, 736.0);
+        assert_eq!((shift, max), (-384.0, 736.0), "too wide: narrowed to the region and moved to its start");
+        assert_eq!(panel_place(-12.0, 200.0, 968.0).0, 12.0, "it never starts before the region");
+        assert_eq!(panel_place(16.0, 100.0, -12.0), (-16.0, 0.0), "a region with no room does not panic");
+        // A demo slot from x = 296 to 1224 (beside a sidebar): a 64rem mega panel under a trigger at x = 320 is
+        // narrowed to the slot and starts on its edge, not under the sidebar.
+        let (shift, max) = panel_place(320.0 - 296.0, MEGA_REM * 16.0, 1224.0 - 296.0);
+        assert_eq!((320.0 + shift, max), (296.0, 928.0));
+    }
+
+    #[test]
+    fn the_measured_width_is_used_and_the_layouts_widest_when_there_is_none() {
+        use NavigationPanelLayout::*;
+        assert_eq!(panel_width(320.0, 16.0, Compact), 320.0, "measured");
+        for (layout, rem) in [(Columns, PANEL_REM), (Mega, MEGA_REM), (Compact, COMPACT_REM)] {
+            assert_eq!(panel_width(0.0, 16.0, layout), rem * 16.0, "{layout:?} not laid out yet");
+        }
+        // A 20rem compact panel near the end edge moves back only as far as it must.
+        assert_eq!(panel_place(884.0, panel_width(0.0, 16.0, Compact), 1248.0).0, 0.0);
+        assert_eq!(panel_place(884.0, panel_width(0.0, 16.0, Columns), 1248.0).0, -468.0);
+        // The stylesheet's widths are the same numbers.
+        let css = section();
+        for (name, rem) in [("--navigation-panel-width", PANEL_REM), ("--navigation-mega-width", MEGA_REM), ("--navigation-compact-width", COMPACT_REM)] {
+            assert!(declarations(".navigation-menu").contains(&format!("{name}: {rem}rem")), "{name}");
+            assert!(css.contains(&format!("min(var({name}), var(--navigation-panel-max, var({name})))")), "{name} sets a width");
+        }
+    }
+
+    #[test]
+    fn default_open_only_opens_a_trigger_with_a_panel() {
+        let panels = HashMap::from([(1, NavigationPanelLayout::Mega)]);
+        assert_eq!(initial_open(Some(1), &panels), Some(1));
+        assert_eq!(initial_open(Some(0), &panels), None, "item 0 is a plain link");
+        assert_eq!(initial_open(Some(7), &panels), None, "no such item");
+        assert_eq!(initial_open(None, &panels), None);
     }
 
     #[test]
     fn its_scripts_escape_the_ids() {
-        let place = place_script("m'\n", "m'\n-item-0");
+        let place = place_script("m'\n", "m'\n-item-0", "m'\n-panel-0");
         assert!(place.contains(r"getElementById('m\'\n')") && place.contains("clientWidth") && place.contains("rtl"), "{place}");
-        // Right to left, the start distance is from the page's right edge (not innerWidth, which counts the scrollbar).
-        assert!(place.contains("document.documentElement.getBoundingClientRect().right - r.right"), "{place}");
+        // The panel's own width (a mega or compact panel is not 52rem), measured untransformed.
+        assert!(place.contains(r"getElementById('m\'\n-panel-0')") && place.contains("offsetWidth"), "{place}");
+        // The region: a marked ancestor, else main, inside the viewport's gutters (clientWidth leaves out the scrollbar).
+        assert!(place.contains("closest('[data-navigation-bounds]') || m.closest('main')") && place.contains("+ 16"), "{place}");
+        // Right to left, the start distance is from the region's right edge.
+        assert!(place.contains("hi - r.right : r.left - lo"), "{place}");
     }
 
     fn sample() -> Element {
@@ -714,6 +913,98 @@ mod tests {
     }
 
     #[test]
+    fn each_menu_style_adds_its_own_class_and_the_plain_one_none() {
+        assert_eq!(NavigationMenuStyle::default().class(), "navigation-menu");
+        for (style, class) in [
+            (NavigationMenuStyle::Underline, "navigation-menu navigation-menu--underline"),
+            (NavigationMenuStyle::Pill, "navigation-menu navigation-menu--pill"),
+            (NavigationMenuStyle::Segmented, "navigation-menu navigation-menu--segmented"),
+        ] {
+            assert_eq!(style.class(), class);
+        }
+        fn app() -> Element {
+            rsx! { NavigationMenu { id: "m", label: "Main", variant: NavigationMenuStyle::Pill, NavigationItem { href: "/", "Home" } } }
+        }
+        assert!(render(app).starts_with(r#"<nav class="navigation-menu navigation-menu--pill" id="m""#));
+        // Each marks the current link its own way.
+        let current = |style: &str| declarations(&format!(".navigation-menu--{style} :is(.navigation-menu-link[aria-current=\"page\"], .navigation-menu-trigger[aria-expanded=\"true\"])"));
+        assert!(current("underline").contains("border-color: var(--color-accent)"));
+        assert!(current("pill").contains("background: var(--color-accent)"));
+        assert!(current("segmented").contains("box-shadow") && current("segmented").contains("font-weight: 700"));
+    }
+
+    #[test]
+    fn an_item_can_carry_an_icon_and_a_badge_and_a_trigger_a_count() {
+        fn app() -> Element {
+            rsx! {
+                NavigationMenu { id: "m", label: "Main",
+                    NavigationItem { href: "/inbox", icon: rsx! { svg {} }, badge: "12", "Inbox" }
+                    NavigationTrigger { label: "Updates", count: 3,
+                        NavigationPanel { NavigationLinkCard { href: "/a", title: "A" } }
+                    }
+                }
+            }
+        }
+        let html = render(app);
+        assert!(
+            html.contains(r#"<a class="navigation-menu-link" id="m-item-0" href="/inbox"><span class="navigation-menu-link-icon" aria-hidden="true"><svg></svg></span>Inbox<span class="navigation-menu-badge">12</span></a>"#),
+            "{html}"
+        );
+        assert!(html.contains(r#"aria-controls="m-panel-1" aria-label="Updates 3">Updates<span class="navigation-menu-count">3</span><svg class="navigation-menu-chevron""#), "{html}");
+        fn plain() -> Element {
+            rsx! { NavigationMenu { id: "m", label: "Main", NavigationItem { href: "/", "Home" } NavigationTrigger { label: "T", NavigationPanel { "x" } } } }
+        }
+        let html = render(plain);
+        assert!(!html.contains("navigation-menu-badge") && !html.contains("navigation-menu-count") && !html.contains("link-icon"), "{html}");
+    }
+
+    #[test]
+    fn panels_and_cards_have_layouts_with_their_own_classes() {
+        assert_eq!(NavigationPanelLayout::default().class(), "navigation-menu-panel");
+        assert_eq!(NavigationPanelLayout::Mega.class(), "navigation-menu-panel navigation-menu-panel--mega");
+        assert_eq!(NavigationPanelLayout::Compact.class(), "navigation-menu-panel navigation-menu-panel--compact");
+        assert_eq!(NavigationLinkCardStyle::default().class(), "navigation-link-card");
+        assert_eq!(NavigationLinkCardStyle::Feature.class(), "navigation-link-card navigation-link-card--feature");
+        assert_eq!(NavigationLinkCardStyle::Compact.class(), "navigation-link-card navigation-link-card--compact");
+        fn app() -> Element {
+            rsx! {
+                NavigationMenu { id: "m", label: "Main",
+                    NavigationTrigger { label: "P",
+                        NavigationPanel { layout: NavigationPanelLayout::Mega,
+                            NavigationLinkCard { href: "/a", title: "A", variant: NavigationLinkCardStyle::Feature }
+                        }
+                    }
+                }
+                NavigationLinkCard { href: "/b", title: "B", variant: NavigationLinkCardStyle::Compact }
+            }
+        }
+        let html = render(app);
+        assert!(html.contains(r#"<div class="navigation-menu-panel navigation-menu-panel--mega" id="m-panel-0" data-state="closed""#), "{html}");
+        assert!(html.contains(r#"<a class="navigation-link-card navigation-link-card--feature" href="/a">"#), "{html}");
+        assert!(html.contains(r#"<a class="navigation-link-card navigation-link-card--compact" href="/b">"#), "a card works outside a menu: {html}");
+        let feature = declarations(".navigation-link-card--feature");
+        assert!(feature.contains("flex-direction: column") && feature.contains("border:"), "{feature}");
+        assert!(declarations(".navigation-link-card--compact .navigation-link-card-text").contains("display: flex"));
+        assert!(declarations(".navigation-menu-panel--mega .navigation-menu-featured").contains("background: var(--color-accent)"));
+    }
+
+    #[test]
+    fn default_open_waits_for_the_browser_and_never_opens_a_plain_link() {
+        // It opens on mount (an effect), once the panels have said which items are triggers, so the first render is
+        // closed, with or without it; `default_open_only_opens_a_trigger_with_a_panel` covers the choice.
+        fn app() -> Element {
+            rsx! {
+                NavigationMenu { id: "m", label: "Main", default_open: 0usize,
+                    NavigationItem { href: "/", "Home" }
+                    NavigationTrigger { label: "P", NavigationPanel { NavigationLinkCard { href: "/a", title: "A" } } }
+                }
+            }
+        }
+        let html = render(app);
+        assert!(!html.contains(r#"data-state="open""#) && !html.contains(r#"aria-expanded="true""#), "{html}");
+    }
+
+    #[test]
     fn onnavigate_takes_plain_clicks_only() {
         use dioxus::html::input_data::MouseButton;
         assert!(plain_click(Some(MouseButton::Primary), Modifiers::empty()));
@@ -749,12 +1040,15 @@ mod tests {
     }
 
     /// The lengths the menu may write itself, each with its reason; everything else comes from a token.
-    const OWN_LENGTHS: [&str; 5] = [
+    const OWN_LENGTHS: [&str; 8] = [
         "1px",   // borders
         "44px",  // touch targets
         "48rem", // the breakpoint (a media query cannot read a custom property)
         "52rem", // the widest panel, PANEL_REM
         "15rem", // the narrowest column before the panel wraps
+        "64rem", // the widest mega panel
+        "12rem", // the narrowest mega column
+        "20rem", // the compact panel
     ];
 
     #[test]
@@ -770,7 +1064,7 @@ mod tests {
                 assert!(css[at + property.len()..].trim_start().starts_with(token), "{}", &css[at..at + 60]);
             }
         }
-        assert!(css.contains("min(52rem") && PANEL_REM == 52.0, "the stylesheet and PANEL_REM agree");
+        assert!(declarations(".navigation-menu").contains("--navigation-panel-width: 52rem") && PANEL_REM == 52.0, "the stylesheet and PANEL_REM agree");
         assert!(css.contains("var(--color-surface)") && css.contains("var(--color-border)"));
     }
 

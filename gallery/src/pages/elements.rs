@@ -110,8 +110,11 @@ pub fn demo(slug: &str) -> Option<Demo> {
         "card" => rsx! { CardsDemo {} },
         "section" => rsx! { SectionsDemo {} },
         "nav" => rsx! { NavDemo {} },
-        // Shared on purpose: the five parts only make sense together.
-        "navigation-menu" | "navigation-item" | "navigation-trigger" | "navigation-panel" | "navigation-link-card" => rsx! { NavigationMenuDemo {} },
+        "navigation-menu" => rsx! { NavigationMenuDemo {} },
+        "navigation-item" => rsx! { NavigationItemDemo {} },
+        "navigation-trigger" => rsx! { NavigationTriggerDemo {} },
+        "navigation-panel" => rsx! { NavigationPanelDemo {} },
+        "navigation-link-card" => rsx! { NavigationLinkCardDemo {} },
         "footer" => rsx! { FooterDemo {} },
         "empty-state" => rsx! { EmptyStateDemo {} },
         "alert" => rsx! { AlertDemo {} },
@@ -787,20 +790,50 @@ fn SectionsDemo() -> Element {
     }
 }
 
-/// A Nav in a frame.
+/// The three Nav variants other than the plain bar (the gallery's own header), each in a frame.
 #[component]
 fn NavDemo() -> Element {
     rsx! {
         div {
-            p { class: "muted", "The header above is a Nav. Narrow the window to see the menu button; the actions stay beside it." }
+            p { class: "muted", "The header above is the plain bar. Narrow the window and each of these becomes its brand, its actions and a menu button." }
+            p { class: "nav-demo-caption", "Centered: the brand in the middle, the links split either side, the actions in a column of their own" }
+            p { class: "muted nav-demo-note", "Tab follows the page order, not the picture: the brand, the links before it, the links after it, then the actions." }
             div { class: "demo-frame",
                 Nav {
                     label: "Example navigation",
+                    variant: NavVariant::Centered,
                     brand: rsx! { span { class: "brand", "Brand" } },
-                    actions: rsx! { Button { size: ButtonSize::Small, variant: ButtonVariant::Primary, "Sign up" } },
+                    actions: rsx! { Button { size: ButtonSize::Small, variant: ButtonVariant::Ghost, "Sign in" } },
+                    end_links: rsx! {
+                        li { a { class: "link-draw", href: "#main", "About" } }
+                        li { a { class: "link-draw", href: "#main", "Blog" } }
+                    },
                     li { a { class: "link-draw", href: "#main", "Docs" } }
                     li { a { class: "link-draw", href: "#main", "Pricing" } }
-                    li { a { class: "link-draw", href: "#main", "About" } }
+                }
+            }
+            p { class: "nav-demo-caption", "Floating: a raised pill, clear of the edges" }
+            div { class: "demo-frame nav-demo-stage",
+                Nav {
+                    label: "Floating example",
+                    variant: NavVariant::Floating,
+                    brand: rsx! { span { class: "brand", "Studio" } },
+                    actions: rsx! { Button { size: ButtonSize::Small, variant: ButtonVariant::Secondary, "Log in" } },
+                    li { a { class: "link-draw", href: "#main", "Work" } }
+                    li { a { class: "link-draw", href: "#main", "Services" } }
+                    li { a { class: "link-draw", href: "#main", "Contact" } }
+                }
+            }
+            p { class: "nav-demo-caption", "Minimal: a strong rule, an accent bar under the current link and a call to action" }
+            div { class: "demo-frame",
+                Nav {
+                    label: "Minimal example",
+                    variant: NavVariant::Minimal,
+                    brand: rsx! { span { class: "brand", "Ledger" } },
+                    actions: rsx! { Button { size: ButtonSize::Small, variant: ButtonVariant::Primary, "Get started" } },
+                    li { a { href: "#main", aria_current: "page", "Product" } }
+                    li { a { href: "#main", "Customers" } }
+                    li { a { href: "#main", "Pricing" } }
                 }
             }
         }
@@ -1320,42 +1353,193 @@ fn menu_icon(d: &'static str) -> Element {
     }
 }
 
-/// Two triggers with panels and a plain link.
+/// One menu of the style demo: two triggers with panels and a plain, current link. All three share it, so only the
+/// style differs.
+fn styled_menu(id: &'static str, label: &'static str, variant: NavigationMenuStyle) -> Element {
+    rsx! {
+        NavigationMenu { id, label, variant,
+            NavigationTrigger { label: "Components",
+                NavigationPanel {
+                    featured: rsx! {
+                        p { class: "navigation-menu-group-title", "New" }
+                        p { strong { "Popover and Drawer" } }
+                        p { class: "muted", "Anchored panels and edge sheets, keyboard ready." }
+                        a { href: "/elements/popover", "See what is new" }
+                    },
+                    div { class: "navigation-menu-group",
+                        p { class: "navigation-menu-group-title", "Inputs" }
+                        NavigationLinkCard { href: "/elements/button", title: "Button", description: "Actions in three variants", icon: menu_icon("M4 8h16v8H4zM8 12h8") }
+                        NavigationLinkCard { href: "/elements/field", title: "Field", description: "Labels, hints and errors", icon: menu_icon("M4 6h16M4 12h10M4 18h7") }
+                    }
+                    div { class: "navigation-menu-group",
+                        p { class: "navigation-menu-group-title", "Feedback" }
+                        NavigationLinkCard { href: "/elements/alert", title: "Alert", description: "Inline status messages", icon: menu_icon("M12 4l9 16H3zM12 10v4M12 17v.5") }
+                        NavigationLinkCard { href: "/elements/toast-region", title: "Toast", description: "Notes that go by themselves", icon: menu_icon("M5 5h14v10H9l-4 4z") }
+                    }
+                }
+            }
+            NavigationTrigger { label: "Guides",
+                NavigationPanel {
+                    div { class: "navigation-menu-group",
+                        NavigationLinkCard { href: "/foundations/theme-provider", title: "Theming", description: "Light, dark and seven palettes" }
+                        NavigationLinkCard { href: "/motion/reveal", title: "Motion", description: "Reveals that respect reduced motion" }
+                    }
+                }
+            }
+            NavigationItem { href: "/elements/navigation-menu", current: true, "Overview" }
+        }
+    }
+}
+
+/// The same menu in the underline, pill and segmented styles.
 #[component]
 fn NavigationMenuDemo() -> Element {
     rsx! {
-        div { style: "min-height: 24rem;",
-            p { class: "muted", "Rest the pointer on a trigger, click it, or focus it and press Enter or the down arrow. Escape returns to the trigger; the arrows move along the row. Below 48rem it becomes a list that opens in place." }
-            NavigationMenu { id: "site-menu", label: "Example menu",
-                NavigationTrigger { label: "Components",
+        div { class: "nav-demo-stack nav-demo-room nav-demo-room--menus", "data-navigation-bounds": "true",
+            p { class: "muted", "Rest the pointer on a trigger, click it, or focus it and press Enter or the down arrow. Escape returns to the trigger; the arrows move along the row. Below 48rem each becomes a list that opens in place." }
+            p { class: "nav-demo-caption", "Underline: an accent bar under the current link" }
+            {styled_menu("site-menu", "Example menu", NavigationMenuStyle::Underline)}
+            p { class: "nav-demo-caption", "Pill: the current link filled with the accent" }
+            {styled_menu("pill-menu", "Example pill menu", NavigationMenuStyle::Pill)}
+            p { class: "nav-demo-caption", "Segmented: the current link a raised tile" }
+            {styled_menu("boxed-menu", "Example segmented menu", NavigationMenuStyle::Segmented)}
+        }
+    }
+}
+
+/// Top-level links in their states: current, with an icon, with a badge.
+#[component]
+fn NavigationItemDemo() -> Element {
+    rsx! {
+        div { class: "nav-demo-stack",
+            p { class: "muted", "The current link is filled and bold; with a pointer, the others light up under it. An icon leads a link and a badge follows it." }
+            NavigationMenu { id: "item-menu", label: "Workspace", variant: NavigationMenuStyle::Pill,
+                NavigationItem { href: "#main", current: true, icon: menu_icon("M4 11l8-7 8 7v9H4zM10 20v-5h4v5"), "Overview" }
+                NavigationItem { href: "#main", badge: "12", "Inbox" }
+                NavigationItem { href: "#main", icon: menu_icon("M5 19V11M12 19V5M19 19v-6"), "Reports" }
+                NavigationItem { href: "#main", badge: "New", "Billing" }
+            }
+        }
+    }
+}
+
+/// A text trigger, an icon-only trigger beside its link and a trigger with a count, each opening a compact list.
+#[component]
+fn NavigationTriggerDemo() -> Element {
+    rsx! {
+        div { class: "nav-demo-stack nav-demo-room", "data-navigation-bounds": "true",
+            p { class: "muted", "Products is a text trigger; the chevron after Docs is an icon-only trigger named \"More docs\"; Updates carries a count. Each opens a compact list." }
+            NavigationMenu { id: "trigger-menu", label: "Docs", variant: NavigationMenuStyle::Segmented,
+                NavigationTrigger { label: "Products",
+                    NavigationPanel { layout: NavigationPanelLayout::Compact,
+                        div { class: "navigation-menu-group",
+                            NavigationLinkCard { href: "/elements/button", title: "Buttons", description: "Three variants", variant: NavigationLinkCardStyle::Compact }
+                            NavigationLinkCard { href: "/elements/field", title: "Forms", description: "Fields and inputs", variant: NavigationLinkCardStyle::Compact }
+                            NavigationLinkCard { href: "/elements/alert", title: "Feedback", description: "Alerts and toasts", variant: NavigationLinkCardStyle::Compact }
+                        }
+                    }
+                }
+                NavigationItem { href: "#main", "Docs" }
+                NavigationTrigger { label: "More docs", icon_only: true,
+                    NavigationPanel { layout: NavigationPanelLayout::Compact,
+                        div { class: "navigation-menu-group",
+                            NavigationLinkCard { href: "/foundations/theme-provider", title: "Theming", description: "Palettes", variant: NavigationLinkCardStyle::Compact }
+                            NavigationLinkCard { href: "/motion/reveal", title: "Motion", description: "Reveals", variant: NavigationLinkCardStyle::Compact }
+                        }
+                    }
+                }
+                NavigationTrigger { label: "Updates", count: 3u32,
+                    NavigationPanel { layout: NavigationPanelLayout::Compact,
+                        div { class: "navigation-menu-group",
+                            NavigationLinkCard { href: "/elements/popover", title: "Popover", description: "New", variant: NavigationLinkCardStyle::Compact }
+                            NavigationLinkCard { href: "/elements/drawer", title: "Drawer", description: "New", variant: NavigationLinkCardStyle::Compact }
+                            NavigationLinkCard { href: "/elements/navigation-menu", title: "Menu styles", description: "Changed", variant: NavigationLinkCardStyle::Compact }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// A mega panel (open from the start) and a compact one.
+#[component]
+fn NavigationPanelDemo() -> Element {
+    rsx! {
+        div { class: "nav-demo-stack nav-demo-room nav-demo-room--mega", "data-navigation-bounds": "true",
+            p { class: "muted", "Platform's mega panel starts open: its groups split by rules, the featured block filled with the accent. Company opens a compact list. Press Escape or outside to close." }
+            NavigationMenu { id: "panel-menu", label: "Site", default_open: 0usize,
+                NavigationTrigger { label: "Platform",
                     NavigationPanel {
+                        layout: NavigationPanelLayout::Mega,
                         featured: rsx! {
                             p { class: "navigation-menu-group-title", "New" }
-                            p { strong { "Popover and Drawer" } }
-                            p { class: "muted", "Anchored panels and edge sheets, keyboard ready." }
-                            a { href: "/elements/popover", "See what is new" }
+                            p { strong { "Release 2.0" } }
+                            p { "Menus in three styles, mega panels and feature cards." }
+                            a { href: "/elements/navigation-menu", "Read the notes" }
                         },
                         div { class: "navigation-menu-group",
-                            p { class: "navigation-menu-group-title", "Inputs" }
-                            NavigationLinkCard { href: "/elements/button", title: "Button", description: "Actions in three variants", icon: menu_icon("M4 8h16v8H4zM8 12h8") }
-                            NavigationLinkCard { href: "/elements/field", title: "Field", description: "Labels, hints and errors", icon: menu_icon("M4 6h16M4 12h10M4 18h7") }
+                            p { class: "navigation-menu-group-title", "Build" }
+                            NavigationLinkCard { href: "/elements/code-block", title: "Editor", description: "Write and preview", icon: menu_icon("M8 7l-5 5 5 5M16 7l5 5-5 5") }
+                            NavigationLinkCard { href: "/elements/table", title: "Data", description: "Tables and exports", icon: menu_icon("M4 5h16v14H4zM4 10h16M10 10v9") }
                         }
                         div { class: "navigation-menu-group",
-                            p { class: "navigation-menu-group-title", "Feedback" }
-                            NavigationLinkCard { href: "/elements/alert", title: "Alert", description: "Inline status messages", icon: menu_icon("M12 4l9 16H3zM12 10v4M12 17v.5") }
-                            NavigationLinkCard { href: "/elements/toast-region", title: "Toast", description: "Notes that go by themselves", icon: menu_icon("M5 5h14v10H9l-4 4z") }
+                            p { class: "navigation-menu-group-title", "Ship" }
+                            NavigationLinkCard { href: "/elements/progress", title: "Deploys", description: "Every push, tracked", icon: menu_icon("M12 3v12M7 10l5 5 5-5M5 21h14") }
+                            NavigationLinkCard { href: "/elements/badge", title: "Domains", description: "Names and certificates", icon: menu_icon("M12 3a9 9 0 100 18 9 9 0 000-18zM3 12h18M12 3c3 3 3 15 0 18") }
+                        }
+                        div { class: "navigation-menu-group",
+                            p { class: "navigation-menu-group-title", "Grow" }
+                            NavigationLinkCard { href: "/elements/slider", title: "Analytics", description: "See what happens", icon: menu_icon("M5 19V11M12 19V5M19 19v-6") }
+                            NavigationLinkCard { href: "/elements/toggle", title: "Experiments", description: "Test before you ship", icon: menu_icon("M9 3h6M10 3v6l-5 10h14L14 9V3") }
                         }
                     }
                 }
-                NavigationTrigger { label: "Guides",
-                    NavigationPanel {
+                NavigationTrigger { label: "Company",
+                    NavigationPanel { layout: NavigationPanelLayout::Compact,
                         div { class: "navigation-menu-group",
-                            NavigationLinkCard { href: "/foundations/theme-provider", title: "Theming", description: "Light, dark and seven palettes" }
-                            NavigationLinkCard { href: "/motion/reveal", title: "Motion", description: "Reveals that respect reduced motion" }
+                            NavigationLinkCard { href: "#main", title: "About", variant: NavigationLinkCardStyle::Compact }
+                            NavigationLinkCard { href: "#main", title: "Careers", description: "4 open roles", variant: NavigationLinkCardStyle::Compact }
+                        }
+                        div { class: "navigation-menu-group",
+                            NavigationLinkCard { href: "#main", title: "Press", variant: NavigationLinkCardStyle::Compact }
+                            NavigationLinkCard { href: "#main", title: "Contact", variant: NavigationLinkCardStyle::Compact }
                         }
                     }
                 }
-                NavigationItem { href: "/elements/navigation-menu", current: true, "Overview" }
+                NavigationItem { href: "#main", "Pricing" }
+            }
+        }
+    }
+}
+
+/// The three card styles on their own, outside a menu: feature tiles, standard cards and compact rows.
+#[component]
+fn NavigationLinkCardDemo() -> Element {
+    rsx! {
+        div { class: "link-card-demo",
+            p { class: "muted", "A card works in a panel or on its own. Feature tiles lead, standard cards list, compact rows summarise; the current card is underlined and bolder." }
+            div { class: "link-card-demo-features",
+                NavigationLinkCard { href: "#main", title: "Launch week", description: "Five days of releases, one a day, with notes and short videos.", icon: menu_icon("M12 3l2.5 6H21l-5 4 2 7-6-4-6 4 2-7-5-4h6.5z"), variant: NavigationLinkCardStyle::Feature }
+                NavigationLinkCard { href: "#main", title: "Design tokens", description: "Colour, type and space that follow every palette.", icon: menu_icon("M12 3a9 9 0 100 18c1 0 2-1 1-2s0-3 2-3h3a3 3 0 003-3 9 9 0 00-9-10z"), variant: NavigationLinkCardStyle::Feature }
+                NavigationLinkCard { href: "#main", title: "Templates", description: "Start from a landing page, a dashboard or a chat.", icon: menu_icon("M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"), variant: NavigationLinkCardStyle::Feature }
+            }
+            div { class: "link-card-demo-split",
+                div { class: "link-card-demo-list",
+                    p { class: "nav-demo-caption", "Standard" }
+                    NavigationLinkCard { href: "#main", title: "Analytics", description: "See what happens", icon: menu_icon("M5 19V11M12 19V5M19 19v-6"), current: true }
+                    NavigationLinkCard { href: "#main", title: "Billing", description: "Plans, invoices and tax", icon: menu_icon("M3 7h18v10H3zM3 11h18") }
+                    NavigationLinkCard { href: "#main", title: "Security", description: "Keys, sessions and audit logs", icon: menu_icon("M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6z") }
+                }
+                div { class: "link-card-demo-list",
+                    p { class: "nav-demo-caption", "Compact" }
+                    div { class: "link-card-demo-rows",
+                        NavigationLinkCard { href: "#main", title: "Status", description: "All systems normal", variant: NavigationLinkCardStyle::Compact }
+                        NavigationLinkCard { href: "#main", title: "Changelog", description: "Version 2.4", variant: NavigationLinkCardStyle::Compact }
+                        NavigationLinkCard { href: "#main", title: "Roadmap", description: "What is next", variant: NavigationLinkCardStyle::Compact }
+                        NavigationLinkCard { href: "#main", title: "Support", description: "Talk to a person", variant: NavigationLinkCardStyle::Compact }
+                    }
+                }
             }
         }
     }
@@ -1490,12 +1674,12 @@ mod tests {
         ("email-capture", r#"<input class="input" id="newsletter""#, snippets::EMAIL_CAPTURE),
         ("card", r#"class="card card--highlight""#, snippets::CARD),
         ("section", "section--accent", snippets::section()),
-        ("nav", r#"aria-label="Example navigation""#, snippets::NAV),
-        ("navigation-menu", r#"<nav class="navigation-menu" id="site-menu""#, snippets::NAVIGATION_MENU),
-        ("navigation-item", r#"class="navigation-menu-link""#, snippets::NAVIGATION_MENU),
-        ("navigation-trigger", r#"aria-controls="site-menu-panel-0""#, snippets::NAVIGATION_MENU),
-        ("navigation-panel", r#"id="site-menu-panel-0""#, snippets::NAVIGATION_MENU),
-        ("navigation-link-card", r#"class="navigation-link-card""#, snippets::NAVIGATION_MENU),
+        ("nav", NAV_MARKERS[0], snippets::NAV),
+        ("navigation-menu", NAV_MARKERS[1], snippets::NAVIGATION_MENU),
+        ("navigation-item", NAV_MARKERS[2], snippets::NAVIGATION_ITEM),
+        ("navigation-trigger", NAV_MARKERS[3], snippets::NAVIGATION_TRIGGER),
+        ("navigation-panel", NAV_MARKERS[4], snippets::NAVIGATION_PANEL),
+        ("navigation-link-card", NAV_MARKERS[5], snippets::NAVIGATION_LINK_CARD),
         ("footer", r#"<footer class="footer">"#, snippets::FOOTER),
         ("empty-state", r#"<h3 class="empty-state-title">No messages yet</h3>"#, snippets::EMPTY_STATE),
         ("alert", r#"class="alert-close""#, snippets::ALERT),
@@ -1532,15 +1716,92 @@ mod tests {
     }
 
     /// Groups of slugs that intentionally show one snippet: each group's single example builds all of them.
-    const SHARED_SNIPPETS: [&[&str]; 7] = [
+    const SHARED_SNIPPETS: [&[&str]; 6] = [
         &["avatar", "avatar-group"],
         &["message", "bubble"],
         &["suggestions", "suggestion"],
         &["attachments", "attachment"],
         &["inline-citation", "sources"],
         &["drawer", "sheet"],
-        &["navigation-menu", "navigation-item", "navigation-trigger", "navigation-panel", "navigation-link-card"],
     ];
+
+    /// The navigation pages, in `NAV_MARKERS` order: each demo shows its own block in its own look.
+    const NAV_SLUGS: [&str; 6] = ["nav", "navigation-menu", "navigation-item", "navigation-trigger", "navigation-panel", "navigation-link-card"];
+    /// What only that page's demo renders: a centred Nav, the underline menu, an item badge, a trigger count, a mega
+    /// panel open from the start and a feature card.
+    const NAV_MARKERS: [&str; 6] = [
+        r#"<header class="nav nav--centered">"#,
+        r#"<nav class="navigation-menu navigation-menu--underline" id="site-menu""#,
+        r#"<span class="navigation-menu-badge">12</span>"#,
+        r#"<span class="navigation-menu-count">3</span>"#,
+        r#"<div class="navigation-menu-panel navigation-menu-panel--mega" id="panel-menu-panel-0""#,
+        r#"class="navigation-link-card navigation-link-card--feature""#,
+    ];
+
+    /// The demo part of a page: between its demo slot and its code.
+    fn demo_of(slug: &str) -> String {
+        let html = render_at(&format!("/elements/{slug}"));
+        let page = html.split(r#"class="component-page-demo""#).nth(1).unwrap_or_else(|| panic!("{slug} has no demo")).to_string();
+        page.split(r#"class="component-page-code""#).next().unwrap().to_string()
+    }
+
+    #[test]
+    fn each_navigation_page_has_its_own_demo_marker_and_snippet() {
+        let demos: Vec<String> = NAV_SLUGS.iter().map(|s| demo_of(s)).collect();
+        for (i, slug) in NAV_SLUGS.iter().enumerate() {
+            for (j, other) in NAV_SLUGS.iter().enumerate() {
+                assert_eq!(demos[j].contains(NAV_MARKERS[i]), i == j, "{slug}'s marker on the {other} page is {}", i != j);
+            }
+            assert!(snippet_group(slug).is_none(), "{slug} shares a snippet");
+        }
+        // Every demo with a panel keeps it inside the demo: its wrapper is the panels' region.
+        for (slug, demo) in NAV_SLUGS.iter().zip(&demos) {
+            assert_eq!(demo.contains(r#"data-navigation-bounds="true""#), demo.contains("navigation-menu-panel"), "{slug}");
+        }
+        let mut snippets: Vec<&str> = NAV_SLUGS.iter().map(|s| snippets::snippet(s).unwrap()).collect();
+        snippets.sort();
+        snippets.dedup();
+        assert_eq!(snippets.len(), NAV_SLUGS.len(), "a navigation snippet is shared");
+    }
+
+    #[test]
+    fn the_nav_page_shows_the_centred_floating_and_minimal_bars() {
+        let demo = demo_of("nav");
+        for class in ["nav nav--centered", "nav nav--floating", "nav nav--minimal"] {
+            assert_eq!(demo.matches(&format!(r#"<header class="{class}">"#)).count(), 1, "{class}: {demo}");
+        }
+        assert!(demo.contains(r#"<ul class="nav-list nav-list--end">"#), "the centred links split either side: {demo}");
+        assert!(demo.contains(r#"aria-current="page""#), "the minimal bar marks the current link");
+        for text in ["NavVariant::Centered", "NavVariant::Floating", "NavVariant::Minimal", "end_links:"] {
+            assert!(snippets::NAV.contains(text), "the example leaves out {text:?}");
+        }
+    }
+
+    #[test]
+    fn the_item_trigger_panel_and_card_pages_show_their_own_states() {
+        let item = demo_of("navigation-item");
+        assert!(item.contains("navigation-menu navigation-menu--pill") && item.contains(r#"class="navigation-menu-link-icon""#), "{item}");
+        assert!(item.contains(r#"aria-current="page""#), "{item}");
+        let trigger = demo_of("navigation-trigger");
+        assert!(trigger.contains("navigation-menu navigation-menu--segmented") && trigger.contains("navigation-menu-trigger navigation-menu-trigger--icon"), "{trigger}");
+        assert!(trigger.matches(r#"<button class="navigation-menu-trigger""#).count() >= 2, "a text trigger and a counted one: {trigger}");
+        let panel = demo_of("navigation-panel");
+        assert!(panel.contains(r#"class="navigation-menu-panel navigation-menu-panel--compact" id="panel-menu-panel-1" data-state="closed""#), "{panel}");
+        assert!(panel.contains(r#"class="navigation-menu-featured""#), "{panel}");
+        let card = demo_of("navigation-link-card");
+        assert!(card.contains("navigation-link-card navigation-link-card--compact") && card.contains(r#"<a class="navigation-link-card" href="#), "{card}");
+        for (code, texts) in [
+            (snippets::NAVIGATION_ITEM, &["NavigationItem {", "current: true", "icon:", "badge:"][..]),
+            (snippets::NAVIGATION_TRIGGER, &["NavigationTrigger {", "icon_only: true", "count:"][..]),
+            (snippets::NAVIGATION_PANEL, &["NavigationPanel {", "NavigationPanelLayout::Mega", "NavigationPanelLayout::Compact", "featured:", "navigation-menu-group", "default_open:"][..]),
+            (snippets::NAVIGATION_LINK_CARD, &["NavigationLinkCard {", "NavigationLinkCardStyle::Feature", "NavigationLinkCardStyle::Compact", "description:", "icon:", "current:", "onnavigate:"][..]),
+        ] {
+            for text in texts {
+                assert!(code.contains(text), "the example leaves out {text:?}: {code}");
+            }
+            assert!(snippets::all().contains(&code));
+        }
+    }
 
     /// The shared-snippet group `slug` belongs to, if any.
     fn snippet_group(slug: &str) -> Option<usize> {
@@ -1747,10 +2008,12 @@ mod tests {
     #[test]
     fn its_page_demonstrates_a_navigation_menu_that_matches_its_example() {
         let html = render_at("/elements/navigation-menu");
-        assert!(html.contains(r#"<nav class="navigation-menu" id="site-menu" aria-label="Example menu" data-state="closed">"#), "{html}");
+        assert!(html.contains(r#"<nav class="navigation-menu navigation-menu--underline" id="site-menu" aria-label="Example menu" data-state="closed">"#), "{html}");
+        assert!(html.contains(r#"<nav class="navigation-menu navigation-menu--pill" id="pill-menu""#), "{html}");
+        assert!(html.contains(r#"<nav class="navigation-menu navigation-menu--segmented" id="boxed-menu""#), "{html}");
         assert!(html.contains(r#"type="button" aria-expanded="false" aria-controls="site-menu-panel-0""#), "{html}");
         assert!(html.contains(r#"class="navigation-menu-featured""#) && html.contains(r#"class="navigation-link-card-icon""#), "{html}");
-        for text in ["NavigationMenu {", "NavigationItem {", "NavigationTrigger {", "NavigationPanel {", "NavigationLinkCard {", "featured:", "icon:", "navigation-menu-group", "icon_only:", "current: false", "onnavigate:"] {
+        for text in ["NavigationMenu {", "NavigationItem {", "NavigationTrigger {", "NavigationPanel {", "NavigationLinkCard {", "NavigationMenuStyle::Underline", "NavigationMenuStyle::Pill", "NavigationMenuStyle::Segmented"] {
             assert!(snippets::NAVIGATION_MENU.contains(text), "the example leaves out {text:?}");
         }
         assert!(snippets::all().contains(&snippets::NAVIGATION_MENU));

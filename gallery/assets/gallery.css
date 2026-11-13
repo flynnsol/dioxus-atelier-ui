@@ -266,3 +266,36 @@ main:focus { outline: none; }
 @media (prefers-reduced-motion: reduce) {
   .page-turn-link { transition: none; }
 }
+
+/* ---------- Navigation demos (DAU-171) ---------- */
+/* Demo-only layout for the Nav, NavigationMenu, NavigationItem, NavigationTrigger, NavigationPanel and NavigationLinkCard
+   pages; the blocks' own looks live in atelier-ui.css. Not the header: these never match header.nav or .gallery-menu. */
+.nav-demo-caption { margin: var(--space-8) 0 0; font-weight: 600; }
+.nav-demo-caption + .demo-frame { margin-top: var(--space-3); }
+.nav-demo-caption + .nav-demo-note { margin: var(--space-1) 0 0; font-size: var(--text-small); }
+.nav-demo-note + .demo-frame { margin-top: var(--space-3); }
+/* A tinted stage, so the floating bar's shadow and edges show. */
+.nav-demo-stage { padding-block: var(--space-3); background: linear-gradient(160deg, color-mix(in srgb, var(--color-accent) 18%, var(--color-bg)), var(--color-bg) 70%); }
+.nav-demo-stack { display: grid; gap: var(--space-4); align-content: start; }
+.nav-demo-stack > * { margin: 0; }
+.nav-demo-stack > .nav-demo-caption { margin-top: var(--space-4); }
+/* From 48rem a panel drops over the page: room for it inside the demo card, which is also the panel's region
+   (data-navigation-bounds), so a panel never runs under the sidebar or out of the card. The mega panel wraps its
+   featured block onto a second row until the card is wide enough for four columns. */
+@media (min-width: 48rem) {
+  .nav-demo-room { min-height: 20rem; }
+  .nav-demo-room--mega { min-height: 36rem; }
+  .nav-demo-room--menus { min-height: 52rem; }
+}
+@media (min-width: 80rem) {
+  .nav-demo-room--mega { min-height: 28rem; }
+  .nav-demo-room--menus { min-height: 44rem; }
+}
+.link-card-demo { display: grid; gap: var(--space-6); }
+.link-card-demo > p { margin: 0; }
+.link-card-demo-features { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr)); gap: var(--space-4); }
+.link-card-demo-split { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr)); gap: var(--space-6); }
+.link-card-demo-list { display: grid; gap: var(--space-2); align-content: start; min-width: 0; }
+.link-card-demo-list > .nav-demo-caption { margin: 0; }
+.link-card-demo-rows { display: grid; gap: var(--space-1); padding: var(--space-1); border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-bg); }
+/* end Navigation demos */

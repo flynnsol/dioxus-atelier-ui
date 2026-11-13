@@ -313,25 +313,77 @@ Popover {
     "A named value that every component reads from the theme."
 }"#;
 pub const NAVIGATION_MENU: &str = r#"NavigationMenu { label: "Main",   // names the nav landmark; a row from 48rem, a disclosure list below
+    variant: NavigationMenuStyle::Underline,   // Plain (default), Underline, Pill or Segmented
     NavigationTrigger { label: "Components",   // a button: click, Enter, Space or the down arrow opens its panel
-        icon_only: false,   // true: just the chevron, with the label as its visually hidden name (beside a link)
         NavigationPanel {
-            featured: rsx! { p { "New this month" } a { href: "/new", "See what is new" } },   // optional, beside the groups
             div { class: "navigation-menu-group",
-                p { class: "navigation-menu-group-title", "Inputs" }
-                NavigationLinkCard {
-                    href: "/button",
-                    title: "Button",
-                    description: "Actions in three variants",   // one line
-                    icon: rsx! { svg { /* decorative */ } },
-                    current: false,   // true on the page you are on: aria-current, underlined and bolder
-                    onnavigate: move |href: String| { navigator().push(href); },   // plain clicks via the router
-                }
+                NavigationLinkCard { href: "/button", title: "Button", description: "Actions in three variants" }
             }
         }
     }
-    NavigationItem { href: "/pricing", current: true, "Pricing" }   // a plain link; current sets aria-current
-}   // Escape returns focus to the trigger; Left and Right move along the row; one panel open at a time"#;
+    NavigationItem { href: "/pricing", current: true, "Pricing" }   // the current link: an accent bar under it
+}   // Escape returns focus to the trigger; Left and Right move along the row; one panel open at a time
+NavigationMenu { label: "Account", variant: NavigationMenuStyle::Pill, /* the current one filled with the accent */ }
+NavigationMenu { label: "Views", variant: NavigationMenuStyle::Segmented, /* the current one a raised tile */ }"#;
+pub const NAVIGATION_ITEM: &str = r#"NavigationMenu { label: "Workspace", variant: NavigationMenuStyle::Pill,
+    NavigationItem { href: "/overview", current: true,   // aria-current="page": filled, bold
+        icon: rsx! { svg { /* decorative, hidden from screen readers */ } },
+        "Overview"
+    }
+    NavigationItem { href: "/inbox", badge: "12", "Inbox" }   // read as "Inbox 12"
+    NavigationItem { href: "/reports", icon: rsx! { svg { /* chart */ } }, "Reports" }
+    NavigationItem { href: "/billing", badge: "New", "Billing" }
+}   // hover tints a link with a pointer; the arrows, Home and End move between items"#;
+pub const NAVIGATION_TRIGGER: &str = r#"NavigationMenu { label: "Docs", variant: NavigationMenuStyle::Segmented,
+    NavigationTrigger { label: "Products",   // a text trigger: the label and a chevron that turns over
+        NavigationPanel { layout: NavigationPanelLayout::Compact, /* link cards */ }
+    }
+    NavigationItem { href: "/docs", "Docs" }
+    NavigationTrigger { label: "More docs", icon_only: true,   // just the chevron, named "More docs"
+        NavigationPanel { layout: NavigationPanelLayout::Compact, /* link cards */ }
+    }
+    NavigationTrigger { label: "Updates", count: 3,   // a count chip before the chevron: "Updates 3"
+        NavigationPanel { layout: NavigationPanelLayout::Compact, /* link cards */ }
+    }
+}   // click, Enter, Space or the down arrow opens; Escape returns here"#;
+pub const NAVIGATION_PANEL: &str = r#"NavigationMenu { label: "Site", default_open: 0usize,   // item 0's panel open from the start
+    NavigationTrigger { label: "Platform",
+        NavigationPanel {
+            layout: NavigationPanelLayout::Mega,   // up to 64rem: rules between the groups, an accent edge
+            featured: rsx! {   // the accent-filled column, last (below the groups on a phone)
+                p { class: "navigation-menu-group-title", "New" }
+                p { "Release 2.0" }
+                a { href: "/changelog", "Read the notes" }
+            },
+            div { class: "navigation-menu-group",
+                p { class: "navigation-menu-group-title", "Build" }
+                NavigationLinkCard { href: "/editor", title: "Editor", description: "Write and preview" }
+            }
+            div { class: "navigation-menu-group", /* one column each */ }
+        }
+    }
+    NavigationTrigger { label: "Company",
+        NavigationPanel { layout: NavigationPanelLayout::Compact,   // one 20rem column
+            div { class: "navigation-menu-group", /* NavigationLinkCards */ }
+        }
+    }
+}   // from 48rem a panel is moved and narrowed to stay inside its region: the nearest
+    // ancestor with a data-navigation-bounds attribute, else the nearest main, else the viewport"#;
+pub const NAVIGATION_LINK_CARD: &str = r#"NavigationLinkCard {
+    href: "/analytics",
+    title: "Analytics",
+    description: "See what happens",   // one line, cut off with an ellipsis
+    icon: rsx! { svg { /* decorative */ } },   // in a tinted tile
+    current: false,   // true on the page you are on: aria-current, underlined and bolder
+    onnavigate: move |href: String| { navigator().push(href); },   // plain clicks via the router
+}
+NavigationLinkCard { href: "/launch", title: "Launch week", description: "Five days of releases",
+    icon: rsx! { svg {} },
+    variant: NavigationLinkCardStyle::Feature,   // a large tile: a filled icon over two lines
+}
+NavigationLinkCard { href: "/status", title: "Status", description: "All systems normal",
+    variant: NavigationLinkCardStyle::Compact,   // a short row with an arrow at the end
+}   // works inside a NavigationPanel or on its own"#;
 pub const DRAWER: &str = r#"Drawer {
     open: filters_open(),                     // the single source of truth
     onclose: move |_| filters_open.set(false),   // Escape, the backdrop, the close button or a drag
@@ -525,12 +577,25 @@ EmailCapture {
 
 pub const NAV: &str =r#"Nav {
     label: "Example navigation",
+    variant: NavVariant::Centered,   // Bar (default), Centered, Floating or Minimal
+    brand: rsx! { span { class: "brand", "Brand" } },   // first in the tab order, though drawn in the middle
+    actions: rsx! { Button { size: ButtonSize::Small, variant: ButtonVariant::Ghost, "Sign in" } },   // their own column
+    li { a { class: "link-draw", href: "/docs", "Docs" } }   // before the brand
+    li { a { class: "link-draw", href: "/pricing", "Pricing" } }
+    end_links: rsx! {   // after the brand; below the first list on a phone
+        li { a { class: "link-draw", href: "/about", "About" } }
+        li { a { class: "link-draw", href: "/blog", "Blog" } }
+    },
+}
+Nav { label: "Floating", variant: NavVariant::Floating,   // a pill with a shadow, clear of the edges
+    brand: rsx! { span { class: "brand", "Brand" } },
+    li { a { href: "/docs", "Docs" } }
+}
+Nav { label: "Minimal", variant: NavVariant::Minimal,   // a strong rule; the current link has an accent bar
     brand: rsx! { span { class: "brand", "Brand" } },
     // Optional: stays beside the menu button on a phone.
     actions: rsx! { Button { size: ButtonSize::Small, variant: ButtonVariant::Primary, "Sign up" } },
-    li { a { class: "link-draw", href: "/docs", "Docs" } }
-    li { a { class: "link-draw", href: "/pricing", "Pricing" } }
-    li { a { class: "link-draw", href: "/about", "About" } }
+    li { a { href: "/docs", aria_current: "page", "Docs" } }
 }"#;
 
 pub const FOOTER: &str = r#"Footer {
@@ -765,7 +830,11 @@ pub fn snippet(slug: &str) -> Option<&'static str> {
         "card" => CARD,
         "section" => section(),
         "nav" => NAV,
-        "navigation-menu" | "navigation-item" | "navigation-trigger" | "navigation-panel" | "navigation-link-card" => NAVIGATION_MENU,
+        "navigation-menu" => NAVIGATION_MENU,
+        "navigation-item" => NAVIGATION_ITEM,
+        "navigation-trigger" => NAVIGATION_TRIGGER,
+        "navigation-panel" => NAVIGATION_PANEL,
+        "navigation-link-card" => NAVIGATION_LINK_CARD,
         "footer" => FOOTER,
         "typography" => TYPOGRAPHY,
         // A hover effect, by its slug: `arrow`, `icon-pop`, `roll-text` and so on.
@@ -830,7 +899,7 @@ pub fn all() -> Vec<&'static str> {
     all.push(MESSAGE_SCROLLER);
     all.push(POPOVER);
     all.push(DRAWER);
-    all.push(NAVIGATION_MENU);
+    all.extend([NAVIGATION_MENU, NAVIGATION_ITEM, NAVIGATION_TRIGGER, NAVIGATION_PANEL, NAVIGATION_LINK_CARD]);
     all.push(TYPOGRAPHY);
     all
 }

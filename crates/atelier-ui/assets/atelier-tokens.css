@@ -50,6 +50,7 @@
   --radius-pill: 999px;
   --radius-md: 12px;   /* a card inside a card: menu links, featured blocks */
   --radius-sm: 8px;    /* small tiles: icon wells */
+  --radius-none: 0;    /* square on purpose: an underlined menu item */
 
   --space-1: 4px;
   --space-2: 8px;
