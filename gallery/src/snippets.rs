@@ -455,24 +455,36 @@ pub const FIELD: &str = r#"form { onsubmit: move |e| { e.prevent_default(); /* c
         oninput: move |v: String| email.set(v),
     }
     Field { id: "nickname", label: "Nickname", hint: "Optional.", value: nickname(), oninput: move |v: String| nickname.set(v) }
-    Field {
-        id: "topic",
-        label: "Topic",
+    Field {                                  // the same label, hint and error around the custom Select
+        id: "role",
+        label: "Role",
         control: FieldControl::Select,
-        options: vec![SelectOption::new("question", "A question"), SelectOption::new("bug", "A bug"), SelectOption::new("idea", "An idea")],
-        placeholder: "Choose a topic",
-        value: topic(),
-        oninput: move |v: String| topic.set(v),
+        options: vec![SelectOption::new("design", "Designer"), SelectOption::new("dev", "Developer"), SelectOption::new("lead", "Manager")],
+        placeholder: "Choose a role",
+        value: role(),
+        oninput: move |v: String| role.set(v),
     }
-    Field { id: "message", label: "Message", control: FieldControl::Textarea, hint: "Optional.", value: message(), oninput: move |v: String| message.set(v) }
+    Field { id: "about", label: "About you", control: FieldControl::Textarea, hint: "Optional.", value: about(), oninput: move |v: String| about.set(v) }
     Field { id: "plan", label: "Plan", value: "Free", disabled: true }      // a disabled field is skipped by the keyboard
     Button { submit: true, variant: ButtonVariant::Primary, "Sign up" }
     if let Some(address) = done() { p { role: "status", "Thanks, {address}." } }
 }"#;
 
-pub const INPUT: &str = r#"// Without Field: lay the label out yourself and give the input an id for its `for`.
-label { r#for: "name", "Name" }
-Input { id: "name", value: name(), oninput: move |v: String| name.set(v) }"#;
+pub const INPUT: &str = r#"let mut name = use_signal(String::new);
+// Without Field: lay out the label yourself and give the input an id for its `for`.
+label { r#for: "input-name", "Name" }
+Input { id: "input-name", value: name(), placeholder: "Ada Lovelace", oninput: move |v: String| name.set(v) }
+// The type picks the phone keyboard and the browser's autofill.
+Input { id: "input-password", input_type: InputType::Password, autocomplete: "current-password" }
+Input { id: "input-search", input_type: InputType::Search }
+Input { id: "input-number", input_type: InputType::Number }
+Input { id: "input-tel", input_type: InputType::Tel, autocomplete: "tel" }
+Input { id: "input-url", input_type: InputType::Url }
+Input { id: "input-email", input_type: InputType::Email, required: true }
+Input { id: "input-locked", value: "Read only for now", disabled: true }   // skipped by Tab
+Input { id: "input-code", value: "AB-12", invalid: true, describedby: "input-code-error" }   // aria-invalid
+p { id: "input-code-error", "Codes are four digits." }
+// For a prefix or suffix inside the border, wrap it in an InputGroup; Field adds the label, hint and error for you."#;
 
 pub const INPUT_GROUP: &str = r#"let mut site = use_signal(String::new);
 label { r#for: "site", "Website" }
@@ -495,37 +507,63 @@ OtpInput {
 }
 OtpInput { id: "recovery", length: 8, numeric: false, name: "recovery" }   // letters too, submitted with a form"#;
 
-pub const TEXTAREA: &str = r#"Field {
+pub const TEXTAREA: &str = r#"const LIMIT: usize = 280;   // the page enforces it: Textarea has no limit of its own
+let mut message = use_signal(String::new);
+let mut summary = use_signal(String::new);
+let count = message().chars().count();
+let over = count > LIMIT;
+// Spoken only at 20 left and at none left, not on every keystroke; past the limit the error speaks.
+let notice = match LIMIT.checked_sub(count) { Some(0) => "No characters left.", Some(1..=20) => "20 characters or fewer left.", _ => "" };
+label { r#for: "message", "Message" }
+Textarea {
     id: "message",
-    label: "Message",
-    control: FieldControl::Textarea,
-    rows: 6,
+    rows: 6,                             // the starting height; the reader can drag it taller
+    placeholder: "What would you like to tell us?",
     value: message(),
+    invalid: over,
+    describedby: if over { "message-count message-error" } else { "message-count" },   // read on focus
     oninput: move |v: String| message.set(v),
 }
-// Or on its own: Textarea { id: "message", value: message(), oninput: move |v: String| message.set(v) }"#;
+p { id: "message-count", "{count} of {LIMIT} characters" }   // no aria-live: it changes on every key
+span { class: "sr-only", aria_live: "polite", "{notice}" }
+p { id: "message-error", aria_live: "polite", if over { "Keep it to {LIMIT} characters." } }
+label { r#for: "summary", "Summary" }   // 4 rows by default, and a 7rem floor: fewer rows look the same
+Textarea { id: "summary", value: summary(), oninput: move |v: String| summary.set(v) }
+Textarea { id: "archived", value: "Closed in March.", disabled: true }
+Textarea { id: "steps", invalid: true, describedby: "steps-error" }   // aria-invalid
+p { id: "steps-error", "Add the steps that lead to the bug." }"#;
 
-pub const SELECT: &str = r#"Field {
+pub const SELECT: &str = r#"let mut topic = use_signal(String::new);
+let mut city = use_signal(String::new);
+let mut sort = use_signal(|| "new".to_string());
+let options = vec![SelectOption::new("question", "A question"), SelectOption::new("bug", "A bug"), SelectOption::new("idea", "An idea")];
+let cities = ["Amsterdam", "Berlin", "Bogotá", "Lagos", "Lima", "Lisbon", "London", "Osaka", "Oslo", "Seoul"]
+    .map(|c| SelectOption::new(c.to_lowercase(), c))
+    .to_vec();
+let sorts = vec![SelectOption::new("new", "Newest first"), SelectOption::new("old", "Oldest first"), SelectOption::new("name", "By name")];
+let regions = vec![SelectOption::new("eu", "Europe"), SelectOption::new("us", "Americas")];
+Field {                                  // the label, hint and error, wired to the Select
     id: "topic",
     label: "Topic",
     control: FieldControl::Select,
-    options: vec![SelectOption::new("bug", "A bug"), SelectOption::new("idea", "An idea")],
-    placeholder: "Choose a topic",
+    options,
+    placeholder: "Choose a topic",       // shown while the value is empty
+    hint: "Arrows, Home and End move, Enter or Space chooses, Escape closes, and typing jumps to a label.",
     value: topic(),
     oninput: move |v: String| topic.set(v),
 }
-// Or on its own, for a toolbar: Select { aria_label: "Palette", options, value, oninput }"#;
-
-pub const NATIVE_SELECT: &str = r#"let mut country = use_signal(String::new);
-label { r#for: "country", "Country" }
-NativeSelect {
-    id: "country",
-    name: "country",
-    placeholder: "Choose a country",   // a disabled first option, chosen while the value is empty
-    options: vec![SelectOption::new("fr", "France"), SelectOption::new("jp", "Japan")],
-    value: country(),
-    oninput: move |v: String| country.set(v),
-}"#;
+label { r#for: "city", "City" }
+// Typed quickly, "li" reaches Lima and "lis" Lisbon; "l" again and again steps through the L cities.
+Select { id: "city", name: "city", options: cities, placeholder: "Choose a city", value: city(), oninput: move |v: String| city.set(v) }
+Select {                                 // in a toolbar: no visible label, so name it
+    aria_label: "Sort by",
+    leading: rsx! { span { aria_hidden: "true", "↕" } },   // decorative, before the label
+    options: sorts,
+    value: sort(),
+    oninput: move |v: String| sort.set(v),
+}
+label { r#for: "region", "Region" }
+Select { id: "region", options: regions, value: "eu", disabled: true }   // skipped by Tab"#;
 
 pub const HERO: &str = r#"Hero {
     variant: HeroVariant::Split,         // media at the end; the default, Centered, shows none unless placed
@@ -889,7 +927,6 @@ pub fn snippet(slug: &str) -> Option<&'static str> {
         "otp-input" => OTP_INPUT,
         "textarea" => TEXTAREA,
         "select" => SELECT,
-        "native-select" => NATIVE_SELECT,
         "hero" => HERO,
         "hero-stats" => HERO_STATS,
         "logo-strip" => LOGO_STRIP,
@@ -944,8 +981,6 @@ pub fn all() -> Vec<&'static str> {
     all.push(TOGGLE);
     all.push(TOGGLE_GROUP);
 
-    all.push(NATIVE_SELECT);
-
     all.push(BUTTON_GROUP);
     all.push(INPUT_GROUP);
     all.push(OTP_INPUT);
@@ -994,7 +1029,7 @@ mod tests {
         assert!(uses("label {}\nInput { id }", "Input"));
         assert!(!uses("PromptInput { id }", "Input"));
         assert!(!uses("OtpInput { id }", "Input"));
-        assert!(!uses("NativeSelect { id }", "Select"));
+        assert!(!uses("MultiSelect { id }", "Select"));
     }
 
     #[test]
@@ -1025,7 +1060,6 @@ mod tests {
             ("suggestion", SUGGESTIONS),
             ("input", INPUT),
             ("select", SELECT),
-            ("native-select", NATIVE_SELECT),
             ("roll-text", hover(Hover::Roll)),
         ];
         for (slug, code) in expected {

@@ -12,7 +12,7 @@ pub enum FieldControl {
     Input,
     /// A multi-line text box.
     Textarea,
-    /// A native drop-down; pass `options`.
+    /// The custom drop-down, [`Select`]; pass `options`.
     Select,
 }
 

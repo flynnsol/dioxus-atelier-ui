@@ -226,11 +226,11 @@ mod tests {
     }
 
     #[test]
-    fn the_field_page_form_has_a_message_textarea_and_a_topic_select_with_labels() {
+    fn the_field_page_form_wraps_a_textarea_and_a_select_with_labels() {
         let html = render_at("/elements/field");
-        assert!(html.contains(r#"for="message""#) && html.contains("<textarea"), "{html}");
-        assert!(html.contains(r#"for="topic""#) && html.contains(r#"role="combobox""#) && html.contains(r#"role="listbox""#), "{html}");
-        assert!(html.contains("A bug") && html.contains("Choose a topic"), "{html}");
+        assert!(html.contains(r#"for="about""#) && html.contains("<textarea"), "{html}");
+        assert!(html.contains(r#"for="role""#) && html.contains(r#"role="combobox""#) && html.contains(r#"role="listbox""#), "{html}");
+        assert!(html.contains("Developer") && html.contains("Choose a role"), "{html}");
     }
 
     #[test]
@@ -453,7 +453,7 @@ mod tests {
             ("footer", s::FOOTER, vec!["Brand", "A short line about the brand.", "© 2026 Brand", "Privacy", "Terms"]),
             ("hero", s::HERO, vec!["Split hero", "Text on one side, the product on the other", "The media can be a screenshot, a device or any block.", "Get started", "Learn more"]),
             ("button", s::BUTTON, vec!["Clicked", "Disabled", "A link that looks like a button", "A disabled link", "With an arrow", "Arrow {}", "disabled: true", "href:"]),
-            ("field", s::FIELD, vec!["Email", "Nickname", "Topic", "Message", "Plan", "Sign up", "We never share it.", "Choose a topic", "A question", "A bug", "An idea"]),
+            ("field", s::FIELD, vec!["Email", "Nickname", "Role", "About you", "Plan", "Sign up", "We never share it.", "Choose a role", "Designer", "Developer", "Manager"]),
         ] {
             let html = render_at(&format!("/elements/{name}"));
             for text in shown {

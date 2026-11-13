@@ -150,7 +150,6 @@ pub fn all() -> &'static [Entry] {
         e("OtpInput", Elements, "otp-input", "A one-time code in one box per character, with auto-advance, paste and backspace."),
         e("Textarea", Elements, "textarea", "A multi-line text input."),
         e("Select", Elements, "select", "A dropdown that picks one option, with keyboard support."),
-        e("NativeSelect", Elements, "native-select", "A native select element that picks one option, styled from the tokens."),
         e("Hero", Elements, "hero", "The opening block of a page, with media beside, above, below or behind the text, or none."),
         e("HeroStats", Elements, "hero-stats", "A named row of key figures for a hero, each a value and a label, that can count up."),
         e("LogoStrip", Elements, "logo-strip", "A named row of logos or names, muted until hovered or focused."),

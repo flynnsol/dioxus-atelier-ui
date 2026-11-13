@@ -1363,30 +1363,6 @@ html:has(dialog.modal[open]) { overflow: hidden; scrollbar-gutter: stable; }
   .toggle { transition: none; }
 }
 
-/* ---------- NativeSelect ---------- */
-/* The browser's own <select> on the .input look: the arrow is replaced by the shared chevron, and
-   the tokens (with color-scheme) carry light and dark into the picker. */
-.native-select { position: relative; display: block; }
-.native-select-control {
-  appearance: none;
-  min-height: 44px;
-  padding-inline-end: calc(var(--space-4) * 2 + 8px);
-  cursor: pointer;
-  text-overflow: ellipsis;
-}
-.native-select-control:disabled { cursor: not-allowed; }
-.native-select-control option { background: var(--color-surface); color: var(--color-text); }
-.native-select .select-chevron {
-  position: absolute;
-  inset-inline-end: var(--space-4);
-  top: 50%;
-  margin-top: -4px;
-}
-.native-select-control:disabled + .select-chevron { opacity: 0.6; }
-@media (prefers-reduced-motion: reduce) {
-  .native-select-control { transition: none; }
-}
-
 /* ButtonGroup: related buttons in a row or a column. Attached buttons share one border: the inner corners
    go square, each border overlaps the last by 1px, and a focused or hovered button sits on top so its
    ring shows whole. Each .btn keeps its 44px touch target. Too narrow for one row (a phone's demo card), a

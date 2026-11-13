@@ -98,11 +98,12 @@ pub fn demo(slug: &str) -> Option<Demo> {
         "radio-group" => rsx! { RadioGroupDemo {} },
         "progress" => rsx! { ProgressDemo {} },
         "slider" => rsx! { SliderDemo {} },
-        // The `|` arms share a demo on purpose; each page still shows the snippet for its own slug.
-        "field" | "input" | "textarea" | "select" => rsx! { FormDemo {} },
+        "field" => rsx! { FieldDemo {} },
+        "input" => rsx! { InputDemo {} },
+        "textarea" => rsx! { TextareaDemo {} },
+        "select" => rsx! { SelectDemo {} },
         "input-group" => rsx! { InputGroupDemo {} },
         "otp-input" => rsx! { OtpInputDemo {} },
-        "native-select" => rsx! { NativeSelectDemo {} },
         // Keyed by slug, so its layout signal starts afresh whenever client-side navigation brings it back.
         "hero" => rsx! { HeroDemo { key: "{slug}" } },
         "hero-stats" => rsx! { HeroStatsDemo {} },
@@ -120,7 +121,8 @@ pub fn demo(slug: &str) -> Option<Demo> {
         "empty-state" => rsx! { EmptyStateDemo {} },
         "alert" => rsx! { AlertDemo {} },
         "breadcrumb" => rsx! { BreadcrumbDemo {} },
-        "avatar" | "avatar-group" => rsx! { AvatarDemo {} },
+        // The `|` arms share a demo on purpose; each page still shows the snippet for its own slug.
+        "avatar" | "avatar-group" => rsx!{ AvatarDemo {} },
         "toggle" => rsx! { ToggleDemo {} },
         "toggle-group" => rsx! { ToggleGroupDemo {} },
         "button-group" => rsx! { ButtonGroupDemo {} },
@@ -383,18 +385,19 @@ fn SliderDemo() -> Element {
     }
 }
 
-/// Field, Input, Textarea and Select share the sign-up form, so their pages share this demo.
+/// A sign-up form: Field's label, hint, required marker and error around each kind of control, and the
+/// message flow of a failed submit (the error is announced and focus moves to the field).
 #[component]
-fn FormDemo() -> Element {
+fn FieldDemo() -> Element {
     let mut email = use_signal(String::new);
     let mut nickname = use_signal(String::new);
-    let mut message = use_signal(String::new);
-    let mut topic = use_signal(String::new);
+    let mut about = use_signal(String::new);
+    let mut role = use_signal(String::new);
     let mut error = use_signal(String::new);
     let mut done = use_signal(|| None::<String>);
     rsx! {
         div {
-            p { class: "muted", "A field wires its label, hint and error to the input, and announces errors." }
+            p { class: "muted", "Sign up with an empty or malformed email: the error is announced, the field is marked invalid and focus returns to it." }
             form {
                 id: "signup",
                 class: "demo-form",
@@ -434,21 +437,21 @@ fn FormDemo() -> Element {
                     oninput: move |v: String| nickname.set(v),
                 }
                 Field {
-                    id: "topic",
-                    label: "Topic",
+                    id: "role",
+                    label: "Role",
                     control: FieldControl::Select,
-                    options: vec![SelectOption::new("question", "A question"), SelectOption::new("bug", "A bug"), SelectOption::new("idea", "An idea")],
-                    placeholder: "Choose a topic",
-                    value: topic(),
-                    oninput: move |v: String| topic.set(v),
+                    options: vec![SelectOption::new("design", "Designer"), SelectOption::new("dev", "Developer"), SelectOption::new("lead", "Manager")],
+                    placeholder: "Choose a role",
+                    value: role(),
+                    oninput: move |v: String| role.set(v),
                 }
                 Field {
-                    id: "message",
-                    label: "Message",
+                    id: "about",
+                    label: "About you",
                     control: FieldControl::Textarea,
                     hint: "Optional.",
-                    value: message(),
-                    oninput: move |v: String| message.set(v),
+                    value: about(),
+                    oninput: move |v: String| about.set(v),
                 }
                 Field { id: "plan", label: "Plan", value: "Free", disabled: true }
                 div { class: "element-row",
@@ -456,6 +459,162 @@ fn FormDemo() -> Element {
                     if let Some(address) = done() {
                         p { id: "form-done", class: "muted", role: "status", "Thanks, {address}." }
                     }
+                }
+            }
+        }
+    }
+}
+
+/// A grid that fits as many columns of labelled controls as the width allows, one on a phone.
+const FORM_GRID: &str = "display: grid; gap: var(--space-4); align-items: start; grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr));";
+
+/// Input on its own: each type (the phone keyboard and autofill it brings), then the disabled and invalid states.
+#[component]
+fn InputDemo() -> Element {
+    let mut name = use_signal(String::new);
+    let types = [
+        ("input-password", "Password", InputType::Password, "current-password"),
+        ("input-search", "Search", InputType::Search, ""),
+        ("input-number", "Quantity", InputType::Number, ""),
+        ("input-tel", "Phone", InputType::Tel, "tel"),
+        ("input-url", "Website", InputType::Url, "url"),
+        ("input-email", "Email", InputType::Email, "email"),
+    ];
+    rsx! {
+        div { style: "display: grid; gap: var(--space-6);",
+            p { class: "muted", "The bare control, without Field: you lay out the label. Its type picks the phone keyboard and the browser's autofill." }
+            div { style: FORM_GRID,
+                div { class: "field",
+                    label { class: "field-label", r#for: "input-name", "Name" }
+                    Input { id: "input-name", value: name(), placeholder: "Ada Lovelace", oninput: move |v: String| name.set(v) }
+                }
+                for (id, label, kind, autocomplete) in types {
+                    div { key: "{id}", class: "field",
+                        label { class: "field-label", r#for: "{id}", "{label}" }
+                        Input { id: id, input_type: kind, autocomplete: autocomplete, required: kind == InputType::Email }
+                    }
+                }
+            }
+            div { style: FORM_GRID,
+                div { class: "field",
+                    label { class: "field-label", r#for: "input-locked", "Disabled" }
+                    Input { id: "input-locked", value: "Read only for now", disabled: true }
+                }
+                div { class: "field",
+                    label { class: "field-label", r#for: "input-code", "Invalid" }
+                    Input { id: "input-code", value: "AB-12", invalid: true, describedby: "input-code-error" }
+                    p { class: "field-hint", id: "input-code-error", "Codes are four digits." }
+                }
+            }
+        }
+    }
+}
+
+/// The Textarea demo's character limit, which the page (not the Textarea) enforces.
+const MESSAGE_LIMIT: usize = 280;
+
+/// What the hidden live region says about the limit: only at 20 left and at none left, so it does not speak on
+/// every keystroke. Past the limit the error message speaks instead.
+fn limit_notice(count: usize) -> &'static str {
+    match MESSAGE_LIMIT.checked_sub(count) {
+        Some(0) => "No characters left.",
+        Some(1..=20) => "20 characters or fewer left.",
+        _ => "",
+    }
+}
+
+/// Textarea on its own: a starting height from `rows`, a character limit the page keeps, and its states.
+#[component]
+fn TextareaDemo() -> Element {
+    let mut message = use_signal(String::new);
+    let mut summary = use_signal(String::new);
+    let count = message().chars().count();
+    let over = count > MESSAGE_LIMIT;
+    let described = if over { "message-count message-error" } else { "message-count" };
+    rsx! {
+        div { style: "display: grid; gap: var(--space-6); max-width: 36rem;",
+            p { class: "muted", "Rows set the starting height and the reader can drag it taller. The page keeps the count, says when 20 or no characters are left, and marks the message invalid past the limit." }
+            div { class: "field",
+                label { class: "field-label", r#for: "message", "Message" }
+                Textarea {
+                    id: "message",
+                    rows: 6,
+                    placeholder: "What would you like to tell us?",
+                    value: message(),
+                    invalid: over,
+                    describedby: described,
+                    oninput: move |v: String| message.set(v),
+                }
+                p { class: "field-hint", id: "message-count", "{count} of {MESSAGE_LIMIT} characters" }
+                span { class: "sr-only", id: "message-limit", aria_live: "polite", "{limit_notice(count)}" }
+                p { class: "field-error", id: "message-error", aria_live: "polite",
+                    if over {
+                        span { aria_hidden: "true", "!" }
+                        span { "Keep it to {MESSAGE_LIMIT} characters." }
+                    }
+                }
+            }
+            div { style: FORM_GRID,
+                div { class: "field",
+                    label { class: "field-label", r#for: "summary", "Summary" }
+                    Textarea { id: "summary", value: summary(), oninput: move |v: String| summary.set(v) }
+                }
+                div { class: "field",
+                    label { class: "field-label", r#for: "archived", "Disabled" }
+                    Textarea { id: "archived", value: "Closed in March.", disabled: true }
+                }
+                div { class: "field",
+                    label { class: "field-label", r#for: "steps", "Invalid" }
+                    Textarea { id: "steps", invalid: true, describedby: "steps-error" }
+                    p { class: "field-hint", id: "steps-error", "Add the steps that lead to the bug." }
+                }
+            }
+        }
+    }
+}
+
+/// The custom Select: in a Field with a placeholder, a longer list to try type-ahead on, a toolbar one named
+/// by `aria_label` with a leading mark, and a disabled one.
+#[component]
+fn SelectDemo() -> Element {
+    let mut topic = use_signal(String::new);
+    let mut city = use_signal(String::new);
+    let mut sort = use_signal(|| "new".to_string());
+    let cities = ["Amsterdam", "Berlin", "Bogotá", "Lagos", "Lima", "Lisbon", "London", "Osaka", "Oslo", "Seoul"]
+        .map(|c| SelectOption::new(c.to_lowercase(), c))
+        .to_vec();
+    rsx! {
+        div { style: "display: grid; gap: var(--space-6); max-width: 36rem;",
+            p { class: "muted", "Drawn from the tokens, the same in every browser; on a phone the open list is a sheet at the bottom of the screen." }
+            Field {
+                id: "topic",
+                label: "Topic",
+                control: FieldControl::Select,
+                options: vec![SelectOption::new("question", "A question"), SelectOption::new("bug", "A bug"), SelectOption::new("idea", "An idea")],
+                placeholder: "Choose a topic",
+                hint: "Arrows, Home and End move, Enter or Space chooses, Escape closes, and typing jumps to a label.",
+                value: topic(),
+                oninput: move |v: String| topic.set(v),
+            }
+            div { style: FORM_GRID,
+                div { class: "field",
+                    label { class: "field-label", r#for: "city", "City" }
+                    Select { id: "city", name: "city", options: cities, placeholder: "Choose a city", value: city(), oninput: move |v: String| city.set(v) }
+                    p { class: "field-hint", "Typed quickly, \u{201c}li\u{201d} reaches Lima and \u{201c}lis\u{201d} Lisbon; \u{201c}l\u{201d} again and again steps through the L cities." }
+                }
+                div { class: "field",
+                    label { class: "field-label", r#for: "region", "Region" }
+                    Select { id: "region", options: vec![SelectOption::new("eu", "Europe"), SelectOption::new("us", "Americas")], value: "eu", disabled: true }
+                }
+            }
+            div { class: "element-row",
+                span { class: "muted", "In a toolbar:" }
+                Select {
+                    aria_label: "Sort by",
+                    leading: rsx! { span { aria_hidden: "true", "\u{2195}" } },
+                    options: vec![SelectOption::new("new", "Newest first"), SelectOption::new("old", "Oldest first"), SelectOption::new("name", "By name")],
+                    value: sort(),
+                    oninput: move |v: String| sort.set(v),
                 }
             }
         }
@@ -498,27 +657,6 @@ fn OtpInputDemo() -> Element {
                 OtpInput { id: "otp", label: "Verification code", value: otp(), onchange: move |c| otp.set(c), oncomplete: move |c| otp_done.set(Some(c)) }
                 if let Some(code) = otp_done() {
                     p { class: "field-hint", role: "status", "Checking {code}…" }
-                }
-            }
-        }
-    }
-}
-
-#[component]
-fn NativeSelectDemo() -> Element {
-    let mut country = use_signal(String::new);
-    rsx! {
-        div {
-            p { class: "muted", "The phone's picker, typing to jump and form submission all come free." }
-            div { class: "field", style: "max-width: 24rem;",
-                label { class: "field-label", r#for: "country", "Country" }
-                NativeSelect {
-                    id: "country",
-                    name: "country",
-                    placeholder: "Choose a country",
-                    options: vec![SelectOption::new("fr", "France"), SelectOption::new("jp", "Japan"), SelectOption::new("mx", "Mexico")],
-                    value: country(),
-                    oninput: move |v: String| country.set(v),
                 }
             }
         }
@@ -1837,8 +1975,7 @@ mod tests {
 
     /// Every Elements entry: a control its demo renders, and the snippet its page must show. The
     /// snippets are listed by hand so the test does not trust `demo()`.
-    /// Field, Input, Textarea and Select share one demo, as do Avatar and AvatarGroup, and Suggestions
-    /// and Suggestion, so within those groups the demo marker only proves the slug's own control is
+    /// Avatar and AvatarGroup share one demo, as do Suggestions and Suggestion, so within those groups the demo marker only proves the slug's own control is
     /// there. Where the snippet is shared too, see `SHARED_SNIPPETS`.
     fn own_pages() -> Vec<(&'static str, &'static str, &'static str)> {
         vec![
@@ -1854,13 +1991,12 @@ mod tests {
         ("radio-group", r#"role="radiogroup""#, snippets::RADIO_GROUP),
         ("progress", r#"role="progressbar""#, snippets::PROGRESS),
         ("slider", r#"type="range""#, snippets::SLIDER),
-        ("field", r#"type="email""#, snippets::FIELD),
-        ("input", r#"id="nickname""#, snippets::INPUT),
-        ("textarea", "<textarea", snippets::TEXTAREA),
-        ("select", r#"role="combobox""#, snippets::SELECT),
+        ("field", r#"<form id="signup""#, snippets::FIELD),
+        ("input", r#"type="password""#, snippets::INPUT),
+        ("textarea", r#"id="message-count""#, snippets::TEXTAREA),
+        ("select", r#"id="city""#, snippets::SELECT),
         ("input-group", r#"class="input-group""#, snippets::INPUT_GROUP),
         ("otp-input", r#"class="otp""#, snippets::OTP_INPUT),
-        ("native-select", r#"id="country""#, snippets::NATIVE_SELECT),
         ("hero", r#"class="hero hero--split"#, snippets::HERO),
         ("hero-stats", r#"<ul class="hero-stats" role="list" aria-label="Key figures">"#, snippets::HERO_STATS),
         ("logo-strip", r#"<ul class="logo-strip-list" role="list" aria-labelledby="logos-demo-label">"#, snippets::LOGO_STRIP),
@@ -1999,7 +2135,7 @@ mod tests {
 
     /// The snippet as the code block writes it into the HTML.
     fn escaped(snippet: &str) -> String {
-        snippet.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&#34;").replace('\'', "&#39;")
+        snippet.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&#62;").replace('"', "&#34;").replace('\'', "&#39;")
     }
 
     #[test]
@@ -2615,13 +2751,85 @@ mod tests {
         assert!(rule.contains("place-items: center") && rule.contains("margin: 0"), "{rule}");
     }
 
+    /// Field, Input, Textarea and Select used to share one sign-up form (DAU-169). Each page now shows its own
+    /// component: its marker is on its page only, and the four demos and examples all differ.
+    const FORM_SLUGS: [&str; 4] = ["field", "input", "textarea", "select"];
+
     #[test]
-    fn its_page_demonstrates_a_labelled_native_select_that_matches_its_example() {
-        let html = render_at("/elements/native-select");
-        assert!(html.contains(r#"for="country""#) && html.contains(r#"<select class="input native-select-control" id="country""#), "{html}");
-        assert!(html.contains(r#"<option value="" disabled="true" selected="true">Choose a country</option>"#), "{html}");
-        for text in ["NativeSelect {", "placeholder: \"Choose a country\"", "oninput"] {
-            assert!(snippets::NATIVE_SELECT.contains(text), "the example leaves out {text:?}");
+    fn field_input_textarea_and_select_each_have_a_demo_and_snippet_of_their_own() {
+        let marker = |slug: &str| own_pages().into_iter().find(|(s, _, _)| *s == slug).unwrap().1;
+        let demos: Vec<String> = FORM_SLUGS.iter().map(|s| demo_of(s)).collect();
+        for (i, a) in FORM_SLUGS.iter().enumerate() {
+            for (j, b) in FORM_SLUGS.iter().enumerate() {
+                assert_eq!(demos[j].contains(marker(a)), i == j, "{a}'s marker {} on the {b} page", marker(a));
+                if i < j {
+                    assert_ne!(demos[i], demos[j], "{a} and {b} show the same demo");
+                    assert_ne!(snippets::snippet(a), snippets::snippet(b), "{a} and {b} show the same code");
+                }
+            }
+            assert!(snippet_group(a).is_none(), "{a} is in SHARED_SNIPPETS");
+        }
+    }
+
+    #[test]
+    fn the_input_page_shows_its_types_and_states_and_matches_its_example() {
+        let demo = demo_of("input");
+        for t in ["text", "email", "password", "search", "number", "tel", "url"] {
+            assert!(demo.contains(&format!(r#"type="{t}""#)), "{t}: {demo}");
+        }
+        assert!(demo.contains(r#"disabled="true""#) && demo.contains(r#"aria-invalid="true""#), "{demo}");
+        assert!(demo.contains(r#"aria-describedby="input-code-error""#), "{demo}");
+        assert!(!demo.contains("<form") && !demo.contains(r#"class="field-error""#), "no Field on the Input page: {demo}");
+        for text in ["let mut name = use_signal", "Input {", "InputType::Password", "InputType::Url", "disabled: true", "invalid: true", "describedby:", "InputGroup"] {
+            assert!(snippets::INPUT.contains(text), "the example leaves out {text:?}");
+        }
+    }
+
+    #[test]
+    fn the_textarea_page_shows_rows_a_count_and_states_and_matches_its_example() {
+        let demo = demo_of("textarea");
+        assert!(demo.contains(r#"<label class="field-label" for="message">"#) && demo.contains(r#"rows="6""#), "{demo}");
+        assert_eq!(demo.matches(r#"rows="4""#).count(), 3, "the default height: {demo}");
+        // The count changes on every key, so it is only described-by (read on focus), never live.
+        assert!(demo.contains(r#"<p class="field-hint" id="message-count">0 of 280 characters</p>"#), "{demo}");
+        assert!(demo.contains(r#"<span class="sr-only" id="message-limit" aria-live="polite"></span>"#), "{demo}");
+        assert!(demo.contains(r#"<p class="field-error" id="message-error" aria-live="polite">"#), "{demo}");
+        assert_eq!(super::limit_notice(259), "");
+        assert_eq!(super::limit_notice(260), "20 characters or fewer left.");
+        assert_eq!(super::limit_notice(279), "20 characters or fewer left.", "the same text is not spoken again");
+        assert_eq!(super::limit_notice(280), "No characters left.");
+        assert_eq!(super::limit_notice(281), "", "past the limit the error speaks");
+        assert!(demo.contains(r#"disabled="true""#) && demo.contains(r#"aria-invalid="true""#), "{demo}");
+        assert!(!demo.contains(r#"role="combobox""#) && !demo.contains("<form"), "{demo}");
+        assert!(!snippets::TEXTAREA.contains(r#"p { id: "message-count", aria_live"#));
+        for text in ["Textarea {", "4 rows by default", "rows: 6", "chars().count()", "disabled: true", "invalid: over", "Keep it to {LIMIT} characters.", "class: \"sr-only\"", "use_signal"] {
+            assert!(snippets::TEXTAREA.contains(text), "the example leaves out {text:?}");
+        }
+    }
+
+    #[test]
+    fn the_select_page_shows_the_custom_select_alone_in_a_field_disabled_and_in_a_toolbar() {
+        let demo = demo_of("select");
+        assert!(demo.contains(r#"for="topic""#) && demo.contains("Choose a topic") && demo.contains("A question"), "{demo}");
+        assert!(demo.contains(r#"id="city""#) && demo.contains("Lisbon") && demo.contains(r#"aria-label="Sort by""#), "{demo}");
+        assert!(demo.contains(r#"id="region""#) && demo.contains(r#"disabled="true""#), "{demo}");
+        assert!(!demo.contains("<textarea") && !demo.contains("<form") && !demo.contains("<select"), "{demo}");
+        for text in ["Select {", "FieldControl::Select", "placeholder: \"Choose a city\"", "aria_label:", "leading:", "disabled: true", "let mut topic", "let mut city", "let mut sort", "let cities", "let sorts", "let regions"] {
+            assert!(snippets::SELECT.contains(text), "the example leaves out {text:?}");
+        }
+    }
+
+    /// The custom Select is the only drop-down (DAU-169): the browser-select component, its page and its example are gone.
+    #[test]
+    fn the_custom_select_is_the_only_drop_down_with_a_page_entry_or_example() {
+        let slug = ["native", "select"].join("-");
+        assert!(registry::find("elements", &slug).is_none());
+        assert!(registry::all().iter().all(|e| !e.slug.contains("native")));
+        assert!(render_at(&format!("/elements/{slug}")).contains("Page not found"));
+        assert!(snippets::snippet(&slug).is_none());
+        assert!(snippets::all().iter().all(|code| !code.contains("<select") && !code.contains(&["Native", "Select"].concat())));
+        for css in [include_str!("../../../crates/atelier-ui/assets/atelier-ui.css"), include_str!("../../assets/gallery.css")] {
+            assert!(!css.contains(&slug), "a stylesheet still styles the browser-select component");
         }
     }
 

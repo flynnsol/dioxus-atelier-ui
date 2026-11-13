@@ -396,8 +396,23 @@ class Elements(BrowserCase):
         pg.keyboard.type("Hello there"); self.settle(pg, 200)
         self.assertEqual(pg.locator("#message").input_value(), "Hello there")
         self.assertEqual(pg.evaluate("getComputedStyle(document.querySelector('#message')).resize"), "vertical")
-        pg.locator("#email").fill("a@b.co"); self.settle(pg, 200)   # a re-render must not lose it
+        self.assertEqual(pg.locator("#message-count").inner_text().strip(), "11 of 280 characters", "the page keeps the count")
+        pg.locator("#summary").fill("Short"); self.settle(pg, 200)   # a re-render must not lose it
         self.assertEqual(pg.locator("#message").input_value(), "Hello there")
+        self.assertTrue(pg.locator("#archived").is_disabled())
+        self.assertEqual(pg.locator("#steps").get_attribute("aria-invalid"), "true")
+        self.assertEqual([pg.locator("#message").get_attribute("rows"), pg.locator("#summary").get_attribute("rows")], ["6", "4"])
+        # The count is described-by only; a hidden live region speaks at 20 left and at none, the error past the limit.
+        self.assertIsNone(pg.locator("#message-count").get_attribute("aria-live"))
+        self.assertEqual(pg.locator("#message").get_attribute("aria-describedby"), "message-count")
+        self.assertEqual(pg.locator("#message-limit").text_content(), "")
+        pg.locator("#message").fill("x" * 265); self.settle(pg, 200)
+        self.assertEqual(pg.locator("#message-limit").text_content(), "20 characters or fewer left.")
+        pg.locator("#message").fill("x" * 281); self.settle(pg, 200)
+        self.assertEqual(pg.locator("#message").get_attribute("aria-invalid"), "true")
+        self.assertEqual(pg.locator("#message").get_attribute("aria-describedby"), "message-count message-error")
+        self.assertIn("Keep it to 280 characters.", pg.locator("#message-error").inner_text())
+        self.assertEqual(pg.locator("#message-limit").text_content(), "")
         m = pg.evaluate("(() => { const e = document.querySelector('#message'); return [e.getBoundingClientRect().height, parseFloat(getComputedStyle(e).fontSize)] })()")
         self.assertGreaterEqual(m[0], 44); self.assertGreaterEqual(m[1], 16)
 
@@ -424,14 +439,15 @@ class Elements(BrowserCase):
         d["button"].click(); self.settle(pg, 200); self.assertTrue(d["open"]())
         pg.locator("main h1").click(); self.settle(pg, 300)
         self.assertFalse(d["open"]())
-        pg.locator("#email").fill("a@b.co"); self.settle(pg, 200)
+        pg.locator("#city").click(); pg.locator("#city-list [role=option]").nth(5).click(); self.settle(pg, 200)   # a re-render
+        self.assertEqual(pg.locator("#city .dropdown-label").inner_text(), "Lisbon")
         self.assertEqual(d["label"](), "A bug")
         self.assertEqual(pg.errs, [])
 
     @per_browser
     def test_the_dropdown_works_by_keyboard(self, name, br):
         pg = self.open(br, "/elements/select"); d = self.dropdown(pg)
-        pg.locator("#nickname").focus(); pg.keyboard.press("Tab")           # Tab reaches it from the field before
+        pg.locator("#city").focus(); pg.keyboard.press("Shift+Tab")          # it is in the tab order, before the City select
         self.assertEqual(pg.evaluate("document.activeElement.id"), "topic")
         pg.keyboard.press("ArrowDown"); self.settle(pg, 200)
         self.assertTrue(d["open"]()); self.assertEqual(d["active"](), "A question")
@@ -458,7 +474,24 @@ class Elements(BrowserCase):
         pg.keyboard.press("z"); self.assertEqual(d["active"](), "A bug", "no match leaves it where it is")
         pg.keyboard.press("Escape"); self.settle(pg, 200)
         pg.keyboard.press("Enter"); pg.keyboard.press("Tab"); self.settle(pg, 300)
-        self.assertFalse(d["open"]()); self.assertEqual(pg.evaluate("document.activeElement.id"), "message")
+        self.assertFalse(d["open"]()); self.assertEqual(pg.evaluate("document.activeElement.id"), "city")
+        # Type-ahead over a longer list. "l", "i" typed quickly reach Lima (not Lagos, the first L). Past the 700ms
+        # buffer a new "l" starts afresh and steps to the next L city, Lisbon (a kept buffer, "lil", would match nothing).
+        city = lambda: pg.evaluate("(() => { const a = document.querySelector('#city').getAttribute('aria-activedescendant'); return a && document.getElementById(a).textContent.trim() })()")
+        pg.keyboard.press("l"); pg.keyboard.press("i"); self.settle(pg, 200)
+        self.assertEqual(city(), "Lima")
+        self.settle(pg, 800)
+        pg.keyboard.press("l"); self.settle(pg, 200)
+        self.assertEqual(city(), "Lisbon")
+        pg.keyboard.press("l"); self.assertEqual(city(), "London", "the same letter again cycles")
+        self.settle(pg, 800)
+        pg.keyboard.press("l"); pg.keyboard.press("i"); pg.keyboard.press("s"); self.settle(pg, 200)
+        self.assertEqual(city(), "Lisbon", '"lis" reaches Lisbon')
+        # Closed, Tab skips the disabled Region for the toolbar's Sort by. The wait lets the closing list finish its
+        # fade: until it is hidden, this list (long enough to scroll) is itself a tab stop.
+        pg.keyboard.press("Escape"); self.settle(pg, 300); pg.keyboard.press("Tab"); self.settle(pg, 200)
+        self.assertEqual(pg.evaluate("document.activeElement.getAttribute('aria-label')"), "Sort by")
+        self.assertTrue(pg.locator("#region").is_disabled())
         self.assertEqual(pg.errs, [])
 
     @per_browser
