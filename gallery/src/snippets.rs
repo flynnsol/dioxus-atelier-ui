@@ -1,7 +1,7 @@
 //! Code examples shown under the demos. Plain text: the demos above them are the real, tested components.
 //! A test fails if a public component in the library has no example here.
 
-pub const SETUP: &str = r#"fn App() -> Element {
+pub const THEME_PROVIDER: &str = r#"fn App() -> Element {
     rsx! {
         // Provides light/dark and the palette; reads and saves the reader's choice.
         ThemeProvider {
@@ -10,13 +10,35 @@ pub const SETUP: &str = r#"fn App() -> Element {
     }
 }
 
-// Fullstack apps (no static page head) add the stylesheets and fonts from the app instead:
+// Anywhere below it:
+let theme = use_theme();
+for (choice, name) in [(Theme::Light, "Light"), (Theme::Dark, "Dark"), (Theme::System, "System")] {
+    Toggle { pressed: theme.theme() == choice, onchange: move |_| theme.set(choice), "{name}" }
+}
+p { "Showing {theme.resolved().as_str()} in {theme.palette().label()}" }   // System follows the device
+// theme.toggle() flips light and dark; theme.set_palette(Palette::OceanGlass) picks a palette."#;
+
+pub const STYLES: &str = r#"// Fullstack apps (no static page head) link the stylesheets from the app:
 fn Head() -> Element {
     rsx! {
-        Styles {}
-        Fonts {}
+        Styles {}   // atelier-tokens.css, then atelier-ui.css
     }
-}"#;
+}
+
+// Then build with the tokens, which follow light and dark:
+div { style: "background: var(--color-surface); color: var(--color-text-muted)" }
+// Override a token in your own stylesheet, loaded after them: :root { --color-accent: … }"#;
+
+pub const FONTS: &str = r#"// Fullstack apps (no static page head) add the fonts from the app:
+fn Head() -> Element {
+    rsx! {
+        Fonts {}   // Space Grotesk 700 and Inter 400 and 600, shown at once in a fallback (font-display: swap)
+    }
+}
+
+// Then use them through the tokens:
+p { style: "font-family: var(--font-display)", "Space Grotesk display" }
+p { style: "font-family: var(--font-body)", "Body text in Inter" }"#;
 
 pub const BUTTON: &str = r##"for (variant, name) in [(ButtonVariant::Primary, "Primary"), (ButtonVariant::Secondary, "Secondary"), (ButtonVariant::Ghost, "Ghost")] {
     for (size, label) in [(ButtonSize::Small, "Small"), (ButtonSize::Medium, "Medium"), (ButtonSize::Large, "Large")] {
@@ -131,13 +153,24 @@ pub const BREADCRUMB: &str = r#"Breadcrumb {
     ],
 }"#;
 
-pub const AVATAR: &str = r#"Avatar { name: "Ada Lovelace", src: "/ada.jpg" }   // the name is the alt text
-Avatar { name: "Alan Turing", size: AvatarSize::Large }   // no picture: initials, read as the full name
-AvatarGroup {
-    people: vec![AvatarPerson::new("Ada Lovelace"), AvatarPerson::new("Alan Turing"), AvatarPerson::new("Grace Hopper")],
-    max: 2,   // the rest become "+1", read as "1 more"
-    label: "Reviewers",
-}"#;
+pub const AVATAR: &str = r#"Avatar { name: "Alan Turing", size: AvatarSize::Small }
+Avatar { name: "Alan Turing" }   // Medium is the default
+Avatar { name: "Alan Turing", size: AvatarSize::Large }
+
+// A picture, with the name as its alt text. With no src, or one that fails to load,
+// it shows the initials instead, read out as the full name.
+Avatar { name: "Ada Lovelace", src: "/ada.jpg", size: AvatarSize::Large }
+Avatar { name: "Ada Lovelace", size: AvatarSize::Large }"#;
+
+pub const AVATAR_GROUP: &str = r#"let team = ["Grace Hopper", "Edsger Dijkstra", "Barbara Liskov", "Donald Knuth", "Margaret Hamilton", "Ken Thompson"];
+let people = team.map(AvatarPerson::new).to_vec();
+AvatarGroup { people: people.clone(), max: 3, label: "Reviewers" }   // the rest become "+3", read as "3 more"
+
+// No max shows everyone; with no label the group is named "2 people".
+AvatarGroup { people: vec![AvatarPerson::new("Grace Hopper").with_src("/grace.jpg"), AvatarPerson::new("Ken Thompson")] }
+
+AvatarGroup { people: people.clone(), max: 4, size: AvatarSize::Small, label: "Small" }
+AvatarGroup { people, max: 2, size: AvatarSize::Large, label: "Large" }"#;
 
 pub const TOGGLE: &str = r#"let mut bold = use_signal(|| false);
 Toggle { pressed: bold(), onchange: move |on| bold.set(on), "Bold" }   // aria-pressed follows `pressed`
@@ -213,13 +246,29 @@ pub const CODE_BLOCK: &str = r#"CodeBlock { language: "Rust", code: "let total =
 CodeBlock { language: "Shell", label: "Install command", code: "cargo add atelier-ui" }
 // The copy button reads Copied for two seconds and a live region announces it."#;
 
-pub const SUGGESTIONS: &str = r#"Suggestions {
+pub const SUGGESTIONS: &str = r#"let mut sent = use_signal(|| None);   // the last prompt sent
+let mut busy = use_signal(|| false);
+Switch { checked: busy(), label: "A reply is on its way", onchange: move |on| busy.set(on) }
+Suggestions {
     label: "Try asking",   // names the group for a screen reader
-    items: vec!["Summarise this thread".into(), "Draft a reply".into()],
-    onselect: move |prompt: String| send(prompt),   // one click sends it
+    items: vec!["Summarise this thread".into(), "Draft a reply".into(), "List the open questions".into()],
+    disabled: busy(),   // every chip at once
+    onselect: move |prompt: String| sent.set(Some(prompt)),   // one click sends it
+}   // the row wraps onto more lines on a phone
+Suggestions {
+    label: "More prompts",
+    scroll: true,   // one line that scrolls sideways instead
+    items: vec!["Plan a trip to Lisbon".into(), "Write a haiku about rain".into(), "Compare two laptops".into()],
+    disabled: busy(),
+    onselect: move |prompt: String| sent.set(Some(prompt)),
 }
-Suggestions { label: "More prompts", scroll: true, items, onselect }   // one line that scrolls sideways
-Suggestion { text: "Explain this error", onselect }   // a single chip on its own"#;
+p { role: "status", if let Some(s) = sent() { "Sent: {s}" } else { "Pick a prompt." } }"#;
+
+pub const SUGGESTION: &str = r#"let mut sent = use_signal(|| 0);
+// A native button: Enter and Space press it, and onselect gets its text.
+Suggestion { text: "Explain this error", onselect: move |_: String| sent += 1 }
+Suggestion { text: "Waiting for a reply", disabled: true }
+p { role: "status", "Sent {sent} times" }"#;
 pub const MESSAGE: &str = r#"Message { time: "09:41", "Can you summarise this thread?" }   // MessageRole::User is the default; read as "You"
 Message { role: MessageRole::Assistant, "Of course." }   // with no author it is read as "Assistant"
 Message {
@@ -865,14 +914,13 @@ pub fn hover_slug(effect: atelier_ui::prelude::Hover) -> &'static str {
 
 /// The code example for a registry entry, by its slug (slugs are unique across the registry).
 /// This is the only slug-to-example mapping: the component pages' demos take their code from here.
-///
-/// An entry with no example of its own points at the example of the component it is shown with
-/// (AvatarGroup at Avatar's, Suggestion at Suggestions'). ThemeProvider, Styles and Fonts are
-/// set up together, so all three point at the one SETUP example.
+/// Every entry has an example of its own (a test forbids two pages sharing one).
 pub fn snippet(slug: &str) -> Option<&'static str> {
     use atelier_ui::prelude::Hover;
     Some(match slug {
-        "theme-provider" | "styles" | "fonts" => SETUP,
+        "theme-provider" => THEME_PROVIDER,
+        "styles" => STYLES,
+        "fonts" => FONTS,
         "count-up" => COUNT_UP,
         "reveal" => REVEAL,
         "pointer-vars" => pointer_vars(),
@@ -895,7 +943,8 @@ pub fn snippet(slug: &str) -> Option<&'static str> {
         "empty-state" => EMPTY_STATE,
         "alert" => ALERT,
         "breadcrumb" => BREADCRUMB,
-        "avatar" | "avatar-group" => AVATAR,
+        "avatar" => AVATAR,
+        "avatar-group" => AVATAR_GROUP,
         "pagination" => PAGINATION,
         "toggle" => TOGGLE,
         "toggle-group" => TOGGLE_GROUP,
@@ -907,7 +956,8 @@ pub fn snippet(slug: &str) -> Option<&'static str> {
         "message" => MESSAGE,
         "bubble" => BUBBLE,
         "prompt-input" => PROMPT_INPUT,
-        "suggestions" | "suggestion" => SUGGESTIONS,
+        "suggestions" => SUGGESTIONS,
+        "suggestion" => SUGGESTION,
         "attachments" => ATTACHMENTS,
         "attachment" => ATTACHMENT,
         "reasoning" => REASONING,
@@ -951,7 +1001,7 @@ pub fn snippet(slug: &str) -> Option<&'static str> {
 #[cfg(test)]
 pub fn all() -> Vec<&'static str> {
     let mut all = vec![
-        SETUP, BUTTON, BADGE, CARD, FIELD, INPUT, TEXTAREA, SELECT, HERO, NAV, FOOTER, ACCORDION_GROUP, ACCORDION, TABS, TAB_PANEL, MODAL,
+        THEME_PROVIDER, STYLES, FONTS, BUTTON, BADGE, CARD, FIELD, INPUT, TEXTAREA, SELECT, HERO, NAV, FOOTER, ACCORDION_GROUP, ACCORDION, TABS, TAB_PANEL, MODAL,
         CAROUSEL, COUNT_UP, REVEAL, SPOTLIGHT, TILT, MAGNET, section(),
     ];
     all.extend(atelier_ui::prelude::Hover::ALL.map(hover));
@@ -978,6 +1028,7 @@ pub fn all() -> Vec<&'static str> {
 
     all.push(BREADCRUMB);
     all.push(AVATAR);
+    all.push(AVATAR_GROUP);
     all.push(SLIDER);
     all.push(TOGGLE);
     all.push(TOGGLE_GROUP);
@@ -994,6 +1045,7 @@ pub fn all() -> Vec<&'static str> {
     all.push(BUBBLE);
     all.push(PROMPT_INPUT);
     all.push(SUGGESTIONS);
+    all.push(SUGGESTION);
     all.push(REASONING);
     all.push(ATTACHMENTS);
     all.push(ATTACHMENT);
@@ -1055,10 +1107,15 @@ mod tests {
     }
 
     #[test]
-    fn an_entry_shown_with_another_component_gets_that_components_example() {
+    fn entries_that_once_shared_an_example_get_their_own() {
         let expected = [
-            ("avatar-group", AVATAR),
-            ("suggestion", SUGGESTIONS),
+            ("theme-provider", THEME_PROVIDER),
+            ("styles", STYLES),
+            ("fonts", FONTS),
+            ("avatar", AVATAR),
+            ("avatar-group", AVATAR_GROUP),
+            ("suggestions", SUGGESTIONS),
+            ("suggestion", SUGGESTION),
             ("input", INPUT),
             ("select", SELECT),
             ("roll-text", hover(Hover::Roll)),

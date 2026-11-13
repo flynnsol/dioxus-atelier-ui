@@ -95,7 +95,7 @@ mod tests {
         let light = atelier_ui::styles::TOKENS_SRC.split(":root[data-theme=\"dark\"]").next().unwrap();
         let defined: Vec<&str> = light.lines().filter_map(|l| l.trim_start().strip_prefix("--color-")).filter_map(|l| l.split(':').next()).collect();
         assert!(defined.len() >= 10, "{defined:?}");
-        let html = render_at("/foundations/theme-provider");
+        let html = render_at("/foundations/styles");
         for name in defined {
             assert!(html.contains(&format!("--color-{name}")), "the swatches are missing --color-{name}");
         }
@@ -442,6 +442,108 @@ mod tests {
             assert!(code.contains(tone) || tone == "SectionTone::Base", "{tone}");
         }
         assert!(!code.contains("Why"), "the old example named a tag the demo does not show");
+    }
+
+    /// Registry pages allowed to share a snippet, demo or code, as (slug, slug, why). Empty: every page shows its own.
+    /// Add a pair only for a genuine exception, with the reason it cannot have a demo and example of its own.
+    const ALIKE_ON_PURPOSE: [(&str, &str, &str); 0] = [];
+
+    /// A page as the duplicate check sees it: its snippet, its demo slot's markup and its Code section's text.
+    struct PageParts {
+        slug: String,
+        snippet: String,
+        demo: String,
+        code: String,
+    }
+
+    impl PageParts {
+        fn of(slug: &str, snippet: &str, html: &str) -> Self {
+            let page = html.split(r#"class="component-page-demo""#).nth(1).unwrap_or_else(|| panic!("{slug} has no demo slot"));
+            let (demo, code) = page.split_once(r#"class="component-page-code""#).unwrap_or_else(|| panic!("{slug} has no code"));
+            let code = code.split("<code>").nth(1).and_then(|c| c.split("</code>").next()).unwrap_or_else(|| panic!("{slug}: no code text"));
+            Self { slug: slug.into(), snippet: snippet.into(), demo: normalised(demo), code: code.into() }
+        }
+    }
+
+    /// Ids, the attributes that point at them and numbers differ between two copies of one demo, so they are blanked.
+    fn normalised(html: &str) -> String {
+        let mut out = html.to_string();
+        for attr in ["id", "for", "aria-controls", "aria-labelledby", "aria-describedby", "aria-owns", "aria-activedescendant", "name", "key"] {
+            let open = format!(r#" {attr}=""#);
+            let mut rest = out.as_str();
+            let mut next = String::new();
+            while let Some(at) = rest.find(&open) {
+                next.push_str(&rest[..at + open.len()]);
+                rest = &rest[at + open.len()..];
+                rest = &rest[rest.find('"').unwrap_or(rest.len())..];
+            }
+            next.push_str(rest);
+            out = next;
+        }
+        // Each run of digits becomes one 0, so scope numbers such as `menu-3` and `menu-12` match.
+        let mut numbered = String::new();
+        let mut in_number = false;
+        for c in out.chars() {
+            if !c.is_ascii_digit() {
+                numbered.push(c);
+            } else if !in_number {
+                numbered.push('0');
+            }
+            in_number = c.is_ascii_digit();
+        }
+        numbered
+    }
+
+    /// Every pair of pages with the same snippet, the same demo or the same code text, except the allowed pairs.
+    fn alike_pages(pages: &[PageParts], allowed: &[(&str, &str, &str)]) -> Vec<String> {
+        let mut found = vec![];
+        for (i, a) in pages.iter().enumerate() {
+            for b in &pages[i + 1..] {
+                if allowed.iter().any(|(x, y, _)| (a.slug == *x && b.slug == *y) || (a.slug == *y && b.slug == *x)) {
+                    continue;
+                }
+                for (what, same) in [("snippet", a.snippet == b.snippet), ("demo", a.demo == b.demo), ("code", a.code == b.code)] {
+                    if same {
+                        found.push(format!("{} and {} share their {what}", a.slug, b.slug));
+                    }
+                }
+            }
+        }
+        found
+    }
+
+    #[test]
+    fn no_two_registry_pages_share_a_snippet_a_demo_or_code() {
+        let pages: Vec<PageParts> = crate::registry::all()
+            .iter()
+            .map(|e| {
+                let demo = crate::pages::demo(e.category, e.slug).unwrap_or_else(|| panic!("{} has no demo", e.slug));
+                PageParts::of(e.slug, demo.code, &render_at(&e.route().to_string()))
+            })
+            .collect();
+        let alike = alike_pages(&pages, &ALIKE_ON_PURPOSE);
+        assert!(alike.is_empty(), "pages that are not their own:\n{}", alike.join("\n"));
+        for (a, b, why) in ALIKE_ON_PURPOSE {
+            assert!(!why.trim().is_empty(), "{a} and {b} are allowed to look alike with no reason");
+        }
+    }
+
+    /// The check above can fail: two copies of a page, or one whose demo differs only by its ids, are caught.
+    #[test]
+    fn the_duplicate_check_catches_identical_pages() {
+        let html = |id: &str| format!(r#"<div class="component-page-demo"><p id="{id}-7" aria-labelledby="{id}">Hi</p></div><div class="component-page-code"><pre><code>Hi {{}}</code></pre></div>"#);
+        let a = PageParts::of("a", "Hi {}", &html("a"));
+        let copy = PageParts::of("b", "Hi {}", &html("a"));
+        assert_eq!(alike_pages(&[a, copy], &[]), ["a and b share their snippet", "a and b share their demo", "a and b share their code"]);
+        let a = PageParts::of("a", "Hi {}", &html("a"));
+        let renamed = PageParts::of("b", "Other {}", &html("scope-12").replace("Hi {}", "Other {}"));
+        assert_eq!(alike_pages(&[a, renamed], &[]), ["a and b share their demo"], "only the ids differ");
+        let a = PageParts::of("a", "Hi {}", &html("a"));
+        let other = PageParts::of("b", "Other {}", &html("a").replace("Hi", "Bye"));
+        assert!(alike_pages(&[a, other], &[]).is_empty());
+        let a = PageParts::of("a", "Hi {}", &html("a"));
+        let copy = PageParts::of("b", "Hi {}", &html("a"));
+        assert!(alike_pages(&[a, copy], &[("b", "a", "a test reason")]).is_empty(), "an allowed pair is let through");
     }
 
     /// What each demo shows (visible text and ids) must be in its code, or the example leaves things out.

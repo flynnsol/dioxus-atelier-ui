@@ -18,7 +18,10 @@ RATIOS = ("16 : 9", "4 : 3", "1 : 1")
 PAIRS = (("/elements/spinner", "/elements/kbd"), ("/elements/toggle", "/elements/toggle-group"),
          # DAU-167
          ("/elements/attachments", "/elements/attachment"), ("/elements/inline-citation", "/elements/sources"),
-         ("/elements/drawer", "/elements/sheet"), ("/elements/message", "/elements/bubble"))
+         ("/elements/drawer", "/elements/sheet"), ("/elements/message", "/elements/bubble"),
+         # DAU-172
+         ("/elements/avatar", "/elements/avatar-group"), ("/elements/suggestions", "/elements/suggestion"),
+         ("/foundations/theme-provider", "/foundations/styles"), ("/foundations/styles", "/foundations/fonts"))
 
 ACTIVE_JS = "() => { const e = document.activeElement; return e.id || e.getAttribute('aria-label') || e.tagName }"
 
@@ -83,6 +86,8 @@ class DemoPairs(BrowserCase):
         self.assertEqual(self.settled(br, "/elements/sources").locator(".component-page-demo .citation").count(), 0, name)
         self.assertEqual(self.settled(br, "/elements/drawer").locator(".component-page-demo .drawer--sheet").count(), 0, name)
         self.assertEqual(self.settled(br, "/elements/bubble").locator(".component-page-demo article.message").count(), 0, name)
+        self.assertEqual(self.settled(br, "/elements/avatar").locator(".component-page-demo .avatar-group").count(), 0, name)
+        self.assertEqual(self.settled(br, "/elements/suggestion").locator(".component-page-demo .suggestions").count(), 0, name)
 
     def press(self, pg, selector, expected, what):
         """Focus `selector`, press Enter, and wait for focus to land on `expected` (an id or an aria-label)."""

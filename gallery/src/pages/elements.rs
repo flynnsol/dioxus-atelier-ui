@@ -121,8 +121,8 @@ pub fn demo(slug: &str) -> Option<Demo> {
         "empty-state" => rsx! { EmptyStateDemo {} },
         "alert" => rsx! { AlertDemo {} },
         "breadcrumb" => rsx! { BreadcrumbDemo {} },
-        // The `|` arms share a demo on purpose; each page still shows the snippet for its own slug.
-        "avatar" | "avatar-group" => rsx!{ AvatarDemo {} },
+        "avatar" => rsx! { AvatarDemo {} },
+        "avatar-group" => rsx! { AvatarGroupDemo {} },
         "toggle" => rsx! { ToggleDemo {} },
         "toggle-group" => rsx! { ToggleGroupDemo {} },
         "button-group" => rsx! { ButtonGroupDemo {} },
@@ -134,8 +134,8 @@ pub fn demo(slug: &str) -> Option<Demo> {
         "message" => rsx! { MessageDemo {} },
         "bubble" => rsx! { BubbleDemo {} },
         "prompt-input" => rsx! { PromptInputDemo {} },
-        // Shared on purpose: one demo builds both halves of the pair.
-        "suggestions" | "suggestion" => rsx! { SuggestionsDemo {} },
+        "suggestions" => rsx! { SuggestionsDemo {} },
+        "suggestion" => rsx! { SuggestionDemo {} },
         "reasoning" => rsx! { ReasoningDemo {} },
         "attachments" => rsx! { AttachmentsDemo {} },
         "attachment" => rsx! { AttachmentDemo {} },
@@ -1061,20 +1061,46 @@ fn BreadcrumbDemo() -> Element {
     }
 }
 
-/// Avatars in three sizes and an avatar group. Avatar and AvatarGroup share it.
+/// One avatar in its three sizes, then a picture beside the initials it falls back to.
 #[component]
 fn AvatarDemo() -> Element {
     rsx! {
         div {
+            p { class: "muted", "Small, medium (the default) and large." }
             div { class: "element-row",
                 Avatar { name: "Alan Turing", size: AvatarSize::Small }
                 Avatar { name: "Alan Turing" }
                 Avatar { name: "Alan Turing", size: AvatarSize::Large }
-                AvatarGroup {
-                    people: vec![AvatarPerson::new("Ada Lovelace"), AvatarPerson::new("Alan Turing"), AvatarPerson::new("Grace Hopper")],
-                    max: 2,
-                    label: "Reviewers",
-                }
+            }
+            h2 { class: "element-subtitle", "Picture or initials" }
+            p { class: "muted", "The name is the picture's alt text. With no picture, or one that fails to load, the initials show and are read as the full name." }
+            div { class: "element-row",
+                Avatar { name: "Ada Lovelace", src: HERO_IMAGE.to_string(), size: AvatarSize::Large }
+                Avatar { name: "Ada Lovelace", size: AvatarSize::Large }
+            }
+        }
+    }
+}
+
+/// The people in the AvatarGroup demo: more than any of its limits, so each group has a count.
+const TEAM: [&str; 6] = ["Grace Hopper", "Edsger Dijkstra", "Barbara Liskov", "Donald Knuth", "Margaret Hamilton", "Ken Thompson"];
+
+/// Overlapping stacks: a +N count past `max`, everyone with no max, and the small and large sizes.
+#[component]
+fn AvatarGroupDemo() -> Element {
+    let people = TEAM.map(AvatarPerson::new).to_vec();
+    let pair = vec![AvatarPerson::new("Grace Hopper").with_src(HERO_IMAGE.to_string()), AvatarPerson::new("Ken Thompson")];
+    rsx! {
+        div {
+            p { class: "muted", "Six reviewers with a limit of three: the rest are one more circle, read out as \"3 more\"." }
+            div { class: "element-row",
+                AvatarGroup { people: people.clone(), max: 3, label: "Reviewers" }
+                AvatarGroup { people: pair }
+            }
+            h2 { class: "element-subtitle", "Sizes" }
+            div { class: "element-row",
+                AvatarGroup { people: people.clone(), max: 4, size: AvatarSize::Small, label: "Small" }
+                AvatarGroup { people, max: 2, size: AvatarSize::Large, label: "Large" }
             }
         }
     }
@@ -1353,29 +1379,49 @@ fn PromptInputDemo() -> Element {
     }
 }
 
-/// A wrapping and a scrolling row of prompts, with the last one picked.
+/// A wrapping and a scrolling row of prompts, the last one picked, and a switch that disables both rows.
 #[component]
 fn SuggestionsDemo() -> Element {
-    let mut picked_prompt = use_signal(|| None::<String>);
+    let mut sent = use_signal(|| None::<String>);
+    let mut busy = use_signal(|| false);
     rsx! {
         div {
-            p { class: "muted", "Use them for ideas under an empty chat. The scrolling row keeps to one line on a phone." }
-            div { style: "display: grid; gap: var(--space-4); max-width: 40rem;",
+            p { class: "muted", "Use them for ideas under an empty chat. The first row wraps onto more lines on a phone; the second keeps to one line and scrolls sideways." }
+            Switch { checked: busy(), label: "A reply is on its way", onchange: move |on| busy.set(on) }
+            div { style: "display: grid; gap: var(--space-4); max-width: 40rem; margin-top: var(--space-4);",
                 Suggestions {
                     label: "Try asking",
                     items: vec!["Summarise this thread".into(), "Draft a reply".into(), "List the open questions".into()],
-                    onselect: move |s| picked_prompt.set(Some(s)),
+                    disabled: busy(),
+                    onselect: move |s| sent.set(Some(s)),
                 }
                 Suggestions {
                     label: "More prompts",
                     scroll: true,
-                    items: vec!["Plan a trip to Lisbon".into(), "Explain this error".into(), "Write a haiku about rain".into(), "Compare two laptops".into()],
-                    onselect: move |s| picked_prompt.set(Some(s)),
+                    items: vec!["Plan a trip to Lisbon".into(), "Write a haiku about rain".into(), "Compare two laptops".into()],
+                    disabled: busy(),
+                    onselect: move |s| sent.set(Some(s)),
                 }
                 p { class: "field-hint", role: "status",
-                    if let Some(s) = picked_prompt() { "Sent: {s}" } else { "Pick a prompt." }
+                    if let Some(s) = sent() { "Sent: {s}" } else { "Pick a prompt." }
                 }
             }
+        }
+    }
+}
+
+/// One chip on its own, as a follow-up under an answer: ready, and disabled while a reply is on its way.
+#[component]
+fn SuggestionDemo() -> Element {
+    let mut sent = use_signal(|| 0u32);
+    rsx! {
+        div {
+            p { class: "muted", "A native button: Tab reaches it, and Enter or Space sends its text." }
+            div { class: "element-row",
+                Suggestion { text: "Explain this error", onselect: move |_: String| sent += 1 }
+                Suggestion { text: "Waiting for a reply", disabled: true }
+            }
+            p { class: "field-hint", role: "status", style: "margin-top: var(--space-4);", "Sent {sent} times" }
         }
     }
 }
@@ -1974,9 +2020,8 @@ mod tests {
     use crate::testing::render_at;
 
     /// Every Elements entry: a control its demo renders, and the snippet its page must show. The
-    /// snippets are listed by hand so the test does not trust `demo()`.
-    /// Avatar and AvatarGroup share one demo, as do Suggestions and Suggestion, so within those groups the demo marker only proves the slug's own control is
-    /// there. Where the snippet is shared too, see `SHARED_SNIPPETS`.
+    /// snippets are listed by hand so the test does not trust `demo()`. No two pages share a demo or a snippet
+    /// (`testing::tests::no_two_registry_pages_share_a_snippet_a_demo_or_code`).
     fn own_pages() -> Vec<(&'static str, &'static str, &'static str)> {
         vec![
         ("button", r#"id="counter""#, snippets::BUTTON),
@@ -2014,7 +2059,7 @@ mod tests {
         ("alert", r#"class="alert-close""#, snippets::ALERT),
         ("breadcrumb", r#"aria-label="Show 2 more""#, snippets::BREADCRUMB),
         ("avatar", r#"<span class="avatar-initials" aria-hidden="true">AT</span>"#, snippets::AVATAR),
-        ("avatar-group", r#"role="group" aria-label="Reviewers""#, snippets::AVATAR),
+        ("avatar-group", r#"role="group" aria-label="Reviewers""#, snippets::AVATAR_GROUP),
         ("toggle", r#"aria-label="Pin""#, snippets::TOGGLE),
         ("toggle-group", r#"class="toggle-group""#, snippets::TOGGLE_GROUP),
         ("button-group", r#"role="group" aria-label="Text alignment""#, snippets::BUTTON_GROUP),
@@ -2027,7 +2072,7 @@ mod tests {
         ("bubble", r#"<div class="bubble bubble--user">In the accent, for the person"#, snippets::BUBBLE),
         ("prompt-input", r#"<textarea class="prompt-input-field" id="prompt""#, snippets::PROMPT_INPUT),
         ("suggestions", r#"class="suggestions" role="group" aria-label="Try asking""#, snippets::SUGGESTIONS),
-        ("suggestion", r#"<button class="suggestion" type="button">Draft a reply</button>"#, snippets::SUGGESTIONS),
+        ("suggestion", r#">Waiting for a reply</button>"#, snippets::SUGGESTION),
         ("reasoning", r#"class="reasoning reasoning--streaming open""#, snippets::REASONING),
         ("attachments", r#"class="attachments" role="list" aria-label="Files to send""#, snippets::ATTACHMENTS),
         ("attachment", r#"<span class="attachment-meta">Audio, 4.1 MB</span>"#, snippets::ATTACHMENT),
@@ -2043,12 +2088,6 @@ mod tests {
         ("typography", r#"<article class="prose">"#, snippets::TYPOGRAPHY),
         ]
     }
-
-    /// Groups of slugs that intentionally show one snippet: each group's single example builds all of them.
-    const SHARED_SNIPPETS: [&[&str]; 2] = [
-        &["avatar", "avatar-group"],
-        &["suggestions", "suggestion"],
-    ];
 
     /// The navigation pages, in `NAV_MARKERS` order: each demo shows its own block in its own look.
     const NAV_SLUGS: [&str; 6] = ["nav", "navigation-menu", "navigation-item", "navigation-trigger", "navigation-panel", "navigation-link-card"];
@@ -2077,7 +2116,6 @@ mod tests {
             for (j, other) in NAV_SLUGS.iter().enumerate() {
                 assert_eq!(demos[j].contains(NAV_MARKERS[i]), i == j, "{slug}'s marker on the {other} page is {}", i != j);
             }
-            assert!(snippet_group(slug).is_none(), "{slug} shares a snippet");
         }
         // Every demo with a panel keeps it inside the demo: its wrapper is the panels' region.
         for (slug, demo) in NAV_SLUGS.iter().zip(&demos) {
@@ -2128,22 +2166,16 @@ mod tests {
         }
     }
 
-    /// The shared-snippet group `slug` belongs to, if any.
-    fn snippet_group(slug: &str) -> Option<usize> {
-        SHARED_SNIPPETS.iter().position(|group| group.contains(&slug))
-    }
-
     /// The snippet as the code block writes it into the HTML.
     fn escaped(snippet: &str) -> String {
         snippet.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&#62;").replace('"', "&#34;").replace('\'', "&#39;")
     }
 
     #[test]
-    fn every_own_page_shows_a_different_snippet_unless_it_shares_one_on_purpose() {
+    fn every_own_page_shows_a_different_snippet() {
         for (i, (a, _, x)) in own_pages().iter().enumerate() {
             for (b, _, y) in &own_pages()[i + 1..] {
-                let shared = snippet_group(a).is_some() && snippet_group(a) == snippet_group(b);
-                assert_eq!(x == y, shared, "{a} and {b}: same snippet is {}, shared on purpose is {shared}", x == y);
+                assert_ne!(x, y, "{a} and {b} show the same snippet");
             }
         }
     }
@@ -2469,7 +2501,6 @@ mod tests {
             assert!(!db.contains(marker(a)), "the {b} page shows {a}'s {}: {db}", marker(a));
             assert!(!da.contains(marker(b)), "the {a} page shows {b}'s {}: {da}", marker(b));
             assert_ne!(snippets::snippet(a), snippets::snippet(b), "{a} and {b} show the same code");
-            assert!(snippet_group(a).is_none() && snippet_group(b).is_none(), "{a} or {b} is still in SHARED_SNIPPETS");
         }
         assert!(!snippets::ATTACHMENT.contains("Attachments {"));
         assert!(!snippets::INLINE_CITATION.contains("Sources {") && !snippets::SOURCES.contains("InlineCitation {"));
@@ -2531,12 +2562,26 @@ mod tests {
 
     #[test]
     fn its_page_demonstrates_suggestions_that_match_their_example() {
-        let html = render_at("/elements/suggestions");
+        let html = demo_html("suggestions");
         assert!(html.contains(r#"<div class="suggestions" role="group" aria-label="Try asking">"#), "{html}");
         assert!(html.contains(r#"<div class="suggestions suggestions--scroll" role="group" aria-label="More prompts">"#), "{html}");
         assert!(html.contains(r#"<button class="suggestion" type="button">Draft a reply</button>"#), "{html}");
-        for text in ["Suggestions {", "items:", "onselect", "scroll: true", "Suggestion {"] {
+        assert!(html.contains(r#"role="switch""#) && html.contains("A reply is on its way"), "the switch that disables the rows: {html}");
+        assert!(html.contains("Pick a prompt."), "{html}");
+        for text in ["Suggestions {", "items:", "onselect", "scroll: true", "disabled: busy()", "Switch {", "Summarise this thread", "Plan a trip to Lisbon", "Pick a prompt."] {
             assert!(snippets::SUGGESTIONS.contains(text), "the example leaves out {text:?}");
+        }
+    }
+
+    #[test]
+    fn the_suggestion_page_shows_one_chip_ready_and_one_disabled() {
+        let html = demo_html("suggestion");
+        assert!(html.contains(r#"<button class="suggestion" type="button">Explain this error</button>"#), "{html}");
+        assert!(html.contains(r#"disabled="true">Waiting for a reply</button>"#), "{html}");
+        assert!(!html.contains(r#"class="suggestions"#), "a chip on its own, not in a row: {html}");
+        assert!(html.contains("Sent 0 times"), "{html}");
+        for text in ["Suggestion {", "text: \"Explain this error\"", "disabled: true", "onselect", "Sent {sent} times"] {
+            assert!(snippets::SUGGESTION.contains(text), "the example leaves out {text:?}");
         }
     }
 
@@ -2640,11 +2685,47 @@ mod tests {
     }
 
     #[test]
-    fn its_page_demonstrates_avatars_and_a_group_with_a_count() {
-        let html = render_at("/elements/avatar");
-        assert!(html.contains(r#"<span class="avatar-initials" aria-hidden="true">AT</span>"#), "{html}");
-        assert!(html.contains(r#"role="group" aria-label="Reviewers""#), "{html}");
-        assert!(html.contains(r#"aria-label="1 more""#), "{html}");
+    fn the_avatar_page_shows_its_sizes_and_a_picture_beside_its_initials() {
+        let demo = demo_html("avatar");
+        for size in ["sm", "md", "lg"] {
+            assert!(demo.contains(&format!(r#"<span class="avatar avatar--{size}" role="img" aria-label="Alan Turing">"#)), "{size}: {demo}");
+        }
+        assert!(demo.contains(r#"<img class="avatar-image" src="#) && demo.contains(r#"alt="Ada Lovelace""#), "a picture: {demo}");
+        assert!(demo.contains(r#"<span class="avatar-initials" aria-hidden="true">AL</span>"#), "its fallback: {demo}");
+        assert!(!demo.contains("avatar-group"), "{demo}");
+        for text in ["AvatarSize::Small", "AvatarSize::Large", "src:", "Avatar { name: \"Ada Lovelace\", size"] {
+            assert!(snippets::AVATAR.contains(text), "the example leaves out {text:?}");
+        }
+        assert!(!snippets::AVATAR.contains("AvatarGroup"), "{}", snippets::AVATAR);
+    }
+
+    #[test]
+    fn the_avatar_group_page_shows_a_count_everyone_and_two_sizes() {
+        let demo = demo_html("avatar-group");
+        assert_eq!(demo.matches(r#"class="avatar-group""#).count(), 4, "{demo}");
+        assert!(demo.contains(r#"aria-label="Reviewers""#) && demo.contains(r#"aria-label="3 more""#), "past max 3: {demo}");
+        assert!(demo.contains(r#"aria-label="2 people""#), "no max and no label: {demo}");
+        assert!(demo.contains(r#"class="avatar avatar--sm avatar-overflow" role="img" aria-label="2 more""#), "{demo}");
+        assert!(demo.contains(r#"class="avatar avatar--lg avatar-overflow" role="img" aria-label="4 more""#), "{demo}");
+        for text in ["AvatarGroup {", "AvatarPerson::new", "with_src", "max: 3", "label: \"Reviewers\"", "AvatarSize::Small", "AvatarSize::Large"] {
+            assert!(snippets::AVATAR_GROUP.contains(text), "the example leaves out {text:?}");
+        }
+        for name in super::TEAM {
+            assert!(snippets::AVATAR_GROUP.contains(name), "the example leaves out {name}");
+        }
+    }
+
+    /// Avatar and AvatarGroup, and Suggestions and Suggestion, used to share a demo and a snippet (DAU-172).
+    #[test]
+    fn avatar_and_suggestion_pairs_each_have_a_demo_and_snippet_of_their_own() {
+        let marker = |slug: &str| own_pages().into_iter().find(|(s, _, _)| *s == slug).unwrap().1;
+        for (a, b) in [("avatar", "avatar-group"), ("suggestions", "suggestion")] {
+            let (da, db) = (demo_html(a), demo_html(b));
+            assert!(!db.contains(marker(a)), "the {b} page shows {a}'s {}: {db}", marker(a));
+            assert!(!da.contains(marker(b)), "the {a} page shows {b}'s {}: {da}", marker(b));
+            assert_ne!(snippets::snippet(a), snippets::snippet(b), "{a} and {b} show the same code");
+        }
+        assert!(!snippets::SUGGESTION.contains("Suggestions {") && !snippets::SUGGESTIONS.contains("Suggestion {"));
     }
 
     #[test]
@@ -2675,7 +2756,6 @@ mod tests {
             assert!(!db.contains(marker(a)), "the {b} page shows {a}'s {}: {db}", marker(a));
             assert!(!da.contains(marker(b)), "the {a} page shows {b}'s {}: {da}", marker(b));
             assert_ne!(snippets::snippet(a), snippets::snippet(b), "{a} and {b} show the same code");
-            assert!(snippet_group(a).is_none() && snippet_group(b).is_none(), "{a} or {b} is still in SHARED_SNIPPETS");
         }
         assert!(!snippets::TOGGLE.contains("ToggleGroup"), "the Toggle example shows a group: {}", snippets::TOGGLE);
         assert!(!snippets::SPINNER.contains("Kbd") && !snippets::KBD.contains("Spinner"));
@@ -2767,7 +2847,6 @@ mod tests {
                     assert_ne!(snippets::snippet(a), snippets::snippet(b), "{a} and {b} show the same code");
                 }
             }
-            assert!(snippet_group(a).is_none(), "{a} is in SHARED_SNIPPETS");
         }
     }
 
