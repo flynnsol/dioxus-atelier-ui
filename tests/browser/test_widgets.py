@@ -1189,40 +1189,28 @@ class Layout(BrowserCase):
       return [...new Set(out)];
     }"""
 
-    # Known gallery bugs, whole rows (gap included, so another gap on the same pair is still reported), in both
-    # browsers. Left out of the walks, which still check everything else, and pinned exactly by the test below.
-    # In the Reasoning demo (gallery/src/pages/elements.rs, ReasoningDemo) the "Finish streaming" row has no space
-    # under it, so the button sits flush (0px) on the first Reasoning head.
-    KNOWN_TOUCHING = {"/elements/reasoning": {'vertical 0.0px: button.btn("Finish streami") / button.reasoning-head("Thinking")'}}
-
     @staticmethod
     def touching(pg):
         """{path: rows} for Home and every component page (together they show every demo the old long pages did)
-        that has something touching by accident, apart from the known rows."""
+        that has something touching by accident."""
         found = {}
         for path in every_page(pg):
-            known = Layout.KNOWN_TOUCHING.get(path, set())
-            rows = [r for r in pg.evaluate(Layout.TOUCHING_JS) if r not in known]
-            if rows:
+            if rows := pg.evaluate(Layout.TOUCHING_JS):
                 found[path] = rows
         return found
 
     @per_browser
     def test_nothing_touches_by_accident(self, name, br):
-        # The carousel buttons sat flush under the cards (0px) and list rows ran together.
+        # The carousel buttons sat flush under the cards (0px) and list rows ran together; the Reasoning demo's
+        # "Finish streaming" button sat flush on the reasoning below it (DAU-163).
         pg = self.open(br, "/", reduced="reduce")
         self.assertEqual(self.touching(pg), {}, name)
 
-    def test_known_bug_the_reasoning_demo_button_sits_flush_on_the_reasoning_below_it(self):
-        # Each known page shows exactly its known rows, in both browsers. When it is fixed (or changes), this fails:
-        # update or remove its KNOWN_TOUCHING entry.
-        self.assertEqual(sorted(BROWSERS), ["chromium", "firefox"], "both browsers must run")
-        for name, br in BROWSERS.items():
-            for path, known in self.KNOWN_TOUCHING.items():
-                with self.subTest(browser=name, path=path):
-                    pg = self.open(br, path, reduced="reduce")   # a timeout here is an error, not "fixed"
-                    self.assertEqual(pg.evaluate("location.pathname"), path)
-                    self.assertEqual(set(pg.evaluate(self.TOUCHING_JS)), known)
+    @per_browser
+    def test_the_reasoning_demo_button_has_space_above_the_reasoning_below_it(self, name, br):
+        pg = self.open(br, "/elements/reasoning", reduced="reduce")
+        self.assertEqual(pg.evaluate("location.pathname"), "/elements/reasoning")
+        self.assertEqual(pg.evaluate(self.TOUCHING_JS), [], name)
 
     @per_browser
     def test_the_first_frame_with_content_is_already_styled(self, name, br):

@@ -140,6 +140,9 @@ main:focus { outline: none; }
 .demo-form .element-row { margin-top: var(--space-2); }
 .demo-form .element-row p { margin: 0; }
 
+/* The Reasoning demo: its blocks stacked under the "Finish streaming" row, the same space below that row as between rows. */
+.demo-reasoning { display: grid; gap: var(--space-4); max-width: 40rem; margin-top: var(--space-4); }
+
 /* ---------- Component page template ---------- */
 .component-page > * + * { margin-top: var(--space-12); }
 .component-page .page-title + .component-page-summary { margin-top: 0; }

@@ -1023,7 +1023,7 @@ fn ReasoningDemo() -> Element {
                     if thinking() { "Finish streaming" } else { "Stream again" }
                 }
             }
-            div { style: "display: grid; gap: var(--space-4); max-width: 40rem;",
+            div { class: "demo-reasoning",
                 Reasoning { streaming: thinking(), "Reading the thread, then counting who agreed to ship on Friday." }
                 Reasoning { "This one finished earlier, so it starts closed." }
             }
