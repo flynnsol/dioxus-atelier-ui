@@ -840,15 +840,28 @@ class Phone(BrowserCase):
                 self.tap_away(pg, f"#{cid}")
                 pg.locator(card).wait_for(state="hidden")
 
+    # Each attached group's box, its buttons' boxes and the demo card's inside edges (within its border).
+    GROUPS_JS = """() => [...document.querySelectorAll('.button-group--attached')].map(g => {
+      const card = g.closest('.component-page-demo'), c = card.getBoundingClientRect(), s = getComputedStyle(card), r = g.getBoundingClientRect();
+      return { group: [r.left, r.right], card: [c.left + parseFloat(s.borderLeftWidth), c.right - parseFloat(s.borderRightWidth)],
+               buttons: [...g.children].map(b => { const q = b.getBoundingClientRect(); return [q.left, q.top, q.right, q.bottom] }) } })"""
+
     @per_browser
     def test_an_attached_button_group_fits_a_320px_phone(self, name, br):
-        # Once a known bug (it does not wrap or shrink); the DAU-155 spacing left it room on a 320px screen.
+        # Once known bugs: it did not wrap or shrink, so first it overhung a 320px screen, then (DAU-161) its demo card.
         self.assertEqual(self.sideways(br, "/elements/button-group"), {}, f"{name}: the page is wider than the phone")
-        pg = self.phone(br, 320); pg.goto(URL + "/elements/button-group"); pg.wait_for_selector("main h1"); pg.wait_for_timeout(700)
-        groups = pg.evaluate("[...document.querySelectorAll('.button-group--attached')].map(g => { const r = g.getBoundingClientRect(); return [r.left, r.right] })")
-        self.assertTrue(groups, f"{name}: no attached group on the page")
-        for left, right in groups:
-            self.assertTrue(0 <= left and right <= 320, f"{name}: an attached group spans {left}..{right}px on a 320px screen")
+        for width in (320, 390, 1280):
+            pg = self.phone(br, width); pg.goto(URL + "/elements/button-group"); pg.wait_for_selector("main h1"); pg.wait_for_timeout(700)
+            groups = pg.evaluate(self.GROUPS_JS)
+            self.assertTrue(groups, f"{name}: no attached group on the page")
+            for g in groups:
+                (left, right), (cl, cr) = g["group"], g["card"]
+                self.assertTrue(cl - 0.5 <= left and right <= cr + 0.5, f"{name} {width}px: an attached group spans {left}..{right}px in a card {cl}..{cr}px")
+                for b in g["buttons"]:
+                    self.assertTrue(cl - 0.5 <= b[0] and b[2] <= cr + 0.5, f"{name} {width}px: a button spans {b[0]}..{b[2]}px in a card {cl}..{cr}px")
+                    self.assertGreaterEqual(b[3] - b[1], 43.5, f"{name} {width}px: a button is under 44px tall: {b}")
+                if width == 1280:
+                    self.assertEqual(len({round(b[1]) for b in g["buttons"]}), 1, f"{name}: at 1280px the group is one row: {g['buttons']}")
 
     @per_browser
     def test_the_nav_goes_inline_at_768_and_is_a_menu_at_767(self, name, br):

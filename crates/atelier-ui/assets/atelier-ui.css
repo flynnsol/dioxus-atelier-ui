@@ -1283,14 +1283,18 @@ html:has(dialog.modal[open]) { overflow: hidden; scrollbar-gutter: stable; }
 
 /* ButtonGroup: related buttons in a row or a column. Attached buttons share one border: the inner corners
    go square, each border overlaps the last by 1px, and a focused or hovered button sits on top so its
-   ring shows whole. Each .btn keeps its 44px touch target. Tokens only, so it follows the light and dark
-   themes; nothing here moves, so there is nothing to still for reduced motion. */
+   ring shows whole. Each .btn keeps its 44px touch target. Too narrow for one row (a phone's demo card), a
+   horizontal attached group wraps: every button overlaps the next one across and the row below by 1px, and
+   the group's 1px end and bottom padding makes up the last overlap, so one row measures as before.
+   Tokens only, so it follows the light and dark themes; nothing here moves, so there is nothing to still
+   for reduced motion. */
 .button-group { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .button-group--vertical { flex-direction: column; align-items: stretch; }
 .button-group--attached { flex-wrap: nowrap; gap: 0; }
 .button-group--attached > .btn { position: relative; border-radius: 0; justify-content: center; }
 .button-group--attached > .btn:focus-visible { z-index: 1; }
-.button-group--horizontal.button-group--attached > .btn + .btn { margin-inline-start: -1px; }
+.button-group--horizontal.button-group--attached { flex-wrap: wrap; max-width: 100%; padding-inline-end: 1px; padding-block-end: 1px; }
+.button-group--horizontal.button-group--attached > .btn { margin-inline-end: -1px; margin-block-end: -1px; }
 .button-group--vertical.button-group--attached > .btn + .btn { margin-block-start: -1px; }
 .button-group--horizontal.button-group--attached > .btn:first-child { border-start-start-radius: var(--radius-pill); border-end-start-radius: var(--radius-pill); }
 .button-group--horizontal.button-group--attached > .btn:last-child { border-start-end-radius: var(--radius-pill); border-end-end-radius: var(--radius-pill); }
