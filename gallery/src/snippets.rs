@@ -534,14 +534,44 @@ pub const FOOTER: &str = r#"Footer {
     a { class: "link-draw", href: "/terms", "Terms" }
 }"#;
 
-pub const ACCORDION: &str = r#"AccordionGroup {          // opening one closes the others; leave it out for independent items
-    Accordion { title: "First", initially_open: true, p { "Answer." } }
-    Accordion { title: "Second", p { "Answer." } }
+pub const ACCORDION_GROUP: &str = r#"AccordionGroup {          // one open at a time: opening one closes the others
+    Accordion { title: "What is it?", initially_open: true, p { "A component library." } }
+    Accordion { title: "Does it work without a mouse?", p { "Yes." } }
+    Accordion { title: "What about reduced motion?", p { "Motion is switched off." } }
 }"#;
 
-pub const TABS: &str = r#"Tabs { labels: vec!["Overview".to_string(), "Details".to_string()],
-    TabPanel { index: 0, p { "First panel." } }
-    TabPanel { index: 1, p { "Second panel." } }
+// The live demo links to #main instead of /orders/1042, so clicking it does not navigate away from the page.
+pub const ACCORDION: &str = r#"Accordion { title: "Order #1042 · 3 items", initially_open: true,   // on its own: opens and closes by itself
+    ul {
+        li { "Linen shirt, size M" }
+        li { "Canvas tote" }
+        li { "Wool socks, two pairs" }
+    }
+    div { class: "element-row",
+        Badge { tone: BadgeTone::Success, "Shipped" }
+        a { class: "link-draw", href: "/orders/1042", "Track the parcel" }
+    }
+}"#;
+
+pub const TABS: &str = r#"Tabs { labels: vec!["Overview".to_string(), "Specifications".to_string(), "Reviews".to_string()],
+    initial: 1,                // starts on Specifications
+    TabPanel { index: 0, p { "What it is." } }
+    TabPanel { index: 1, p { "What it is made of." } }
+    TabPanel { index: 2, p { "What people say." } }
+}"#;
+
+pub const TAB_PANEL: &str = r#"Tabs { labels: vec!["Plan".to_string(), "Usage".to_string()],
+    TabPanel { index: 0,       // shown while labels[0], "Plan", is selected
+        p { strong { "Pro plan" } " · billed monthly" }
+        div { class: "element-row",
+            Badge { tone: BadgeTone::Accent, "Current" }
+            Badge { fill: BadgeFill::Soft, "Renews 1 December" }
+        }
+    }
+    TabPanel { index: 1,
+        p { "12,400 of 50,000 requests used." }
+        Button { variant: ButtonVariant::Primary, "Raise the limit" }
+    }
 }"#;
 
 pub const MODAL: &str = r#"let mut open = use_signal(|| false);
@@ -661,7 +691,7 @@ pub fn hover_slug(effect: atelier_ui::prelude::Hover) -> &'static str {
 /// This is the only slug-to-example mapping: the component pages' demos take their code from here.
 ///
 /// An entry with no example of its own points at the example of the component it is shown with
-/// (Bubble at Message's, Sheet at Drawer's, TabPanel at Tabs'). ThemeProvider, Styles and Fonts are
+/// (Bubble at Message's, Sheet at Drawer's). ThemeProvider, Styles and Fonts are
 /// set up together, so all three point at the one SETUP example.
 pub fn snippet(slug: &str) -> Option<&'static str> {
     use atelier_ui::prelude::Hover;
@@ -670,8 +700,10 @@ pub fn snippet(slug: &str) -> Option<&'static str> {
         "count-up" => COUNT_UP,
         "reveal" => REVEAL,
         "pointer-vars" => pointer_vars(),
-        "accordion-group" | "accordion" => ACCORDION,
-        "tabs" | "tab-panel" => TABS,
+        "accordion-group" => ACCORDION_GROUP,
+        "accordion" => ACCORDION,
+        "tabs" => TABS,
+        "tab-panel" => TAB_PANEL,
         "modal" => MODAL,
         "carousel" => CAROUSEL,
         "button" => BUTTON,
@@ -736,7 +768,7 @@ pub fn snippet(slug: &str) -> Option<&'static str> {
 #[cfg(test)]
 pub fn all() -> Vec<&'static str> {
     let mut all = vec![
-        SETUP, BUTTON, BADGE, CARD, FIELD, INPUT, TEXTAREA, SELECT, HERO, NAV, FOOTER, ACCORDION, TABS, MODAL,
+        SETUP, BUTTON, BADGE, CARD, FIELD, INPUT, TEXTAREA, SELECT, HERO, NAV, FOOTER, ACCORDION_GROUP, ACCORDION, TABS, TAB_PANEL, MODAL,
         CAROUSEL, COUNT_UP, REVEAL, SPOTLIGHT, TILT, MAGNET, section(),
     ];
     all.extend(atelier_ui::prelude::Hover::ALL.map(hover));
@@ -842,7 +874,6 @@ mod tests {
         let expected = [
             ("bubble", MESSAGE),
             ("sheet", DRAWER),
-            ("tab-panel", TABS),
             ("avatar-group", AVATAR),
             ("suggestion", SUGGESTIONS),
             ("attachment", ATTACHMENTS),
@@ -851,7 +882,6 @@ mod tests {
             ("input", INPUT),
             ("select", SELECT),
             ("native-select", NATIVE_SELECT),
-            ("accordion-group", ACCORDION),
             ("roll-text", hover(Hover::Roll)),
         ];
         for (slug, code) in expected {

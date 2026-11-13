@@ -111,7 +111,7 @@ class Accordion(BrowserCase):
 
     @per_browser
     def test_each_button_controls_a_labelled_region_and_closed_content_has_no_height(self, name, br):
-        pg = self.open(br, "/widgets/accordion")
+        pg = self.open(br, "/widgets/accordion-group")
         wired = pg.evaluate("""[...document.querySelectorAll('.accordion')].map(a => {
             const h = a.querySelector('.accordion-head'), r = a.querySelector('[role=region]');
             return h.getAttribute('aria-controls') === r.id && r.getAttribute('aria-labelledby') === h.id })""")
@@ -120,8 +120,22 @@ class Accordion(BrowserCase):
         self.assertGreater(heights[0], 20); self.assertEqual(heights[1:], [0, 0])
 
     @per_browser
+    def test_a_standalone_item_shows_its_rich_content_and_closes_by_itself(self, name, br):
+        pg = self.open(br, "/widgets/accordion")
+        head = pg.locator(".component-page-demo .accordion-head")
+        self.assertEqual(head.count(), 1)
+        self.assertEqual(head.get_attribute("aria-expanded"), "true")
+        region = pg.locator(".component-page-demo [role=region]")
+        self.assertEqual(head.get_attribute("aria-controls"), region.get_attribute("id"))
+        self.assertEqual(region.get_attribute("aria-labelledby"), head.get_attribute("id"))
+        self.assertTrue(pg.locator(".component-page-demo .accordion-inner li").first.is_visible())
+        head.click(); self.settle(pg)
+        self.assertEqual(head.get_attribute("aria-expanded"), "false")
+        self.assertEqual(pg.errs, [])
+
+    @per_browser
     def test_motion_is_cut_under_reduced_motion(self, name, br):
-        pg = self.open(br, "/widgets/accordion", reduced="reduce")
+        pg = self.open(br, "/widgets/accordion-group", reduced="reduce")
         duration = pg.evaluate("parseFloat(getComputedStyle(document.querySelector('.accordion-body')).transitionDuration)")
         self.assertLess(duration, 0.001)
         pg.locator(".accordion-head").nth(1).click(); self.settle(pg, 200)
@@ -146,7 +160,9 @@ class Tabs(BrowserCase):
         pg = self.open(br, "/widgets/tabs")
         tabs = pg.locator(".tab")
         s = self.snapshot(pg)
-        self.assertEqual((s["selected"], s["visible"], s["indicator"], s["tabindex"]), (0, 0, 0, ["0", "-1", "-1"]))
+        self.assertEqual((s["selected"], s["visible"], s["indicator"], s["tabindex"]), (1, 1, 1, ["-1", "0", "-1"]), "the demo starts on its second tab")
+        tabs.nth(0).click(); self.settle(pg)
+        s = self.snapshot(pg); self.assertEqual((s["selected"], s["focus"], s["visible"], s["indicator"]), (0, 0, 0, 0))
         tabs.nth(1).click(); self.settle(pg)
         s = self.snapshot(pg); self.assertEqual((s["selected"], s["focus"], s["visible"], s["indicator"]), (1, 1, 1, 1))
         for key, want in [("ArrowRight", 2), ("ArrowRight", 0), ("ArrowLeft", 2), ("Home", 0), ("End", 2)]:

@@ -149,8 +149,8 @@ mod tests {
     }
 
     #[test]
-    fn the_accordion_page_shows_accordions_with_one_open() {
-        let html = render_at("/widgets/accordion");
+    fn the_accordion_group_page_shows_accordions_with_one_open() {
+        let html = render_at("/widgets/accordion-group");
         assert_eq!(count(&html, "<h1"), 1);
         // Only the page content: the nav's menu button also says aria-expanded.
         let html = html.split("<main").nth(1).expect("main");
