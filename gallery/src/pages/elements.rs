@@ -1356,7 +1356,7 @@ fn AttachmentDemo() -> Element {
             }
             h2 { class: "element-subtitle", "Kind set and remove" }
             div { id: "attachment-removable", style: "display: grid; gap: var(--space-2); justify-items: start; max-width: 100%;",
-                Attachment { name: "export.dat", kind: AttachmentKind::Document }
+                Attachment { name: "readme", kind: AttachmentKind::Document }
                 if removed() {
                     Button { id: "attachment-restore", variant: ButtonVariant::Secondary, size: ButtonSize::Small,
                         onclick: move |_| { removed.set(false); moved.set(true); }, "Attach brief.pdf again"
@@ -2284,6 +2284,7 @@ mod tests {
         assert!(demo.contains(r#"<img class="attachment-preview""#), "{demo}");
         assert!(demo.contains(r#"aria-label="Remove brief.pdf""#), "{demo}");
         assert!(demo.contains(r#"<span class="attachment-meta">Document</span>"#), "a chip with its kind set and no size: {demo}");
+        assert!(demo.contains(r#"aria-hidden="true">DOC</span><span class="attachment-text"><span class="attachment-name" title="readme">"#), "{demo}");
         assert!(!demo.contains(r#"class="attachments""#) && !demo.contains("listitem"), "lone chips, not a list: {demo}");
         for text in ["Attachment {", "AttachmentKind::Document", "preview:", "onremove", "size:"] {
             assert!(snippets::ATTACHMENT.contains(text), "the example leaves out {text:?}");

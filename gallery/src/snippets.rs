@@ -269,7 +269,7 @@ Attachments { label: "Files to send",   // a list named for a screen reader; eac
 pub const ATTACHMENT: &str = r#"Attachment { name: "brief.pdf", size: 1_258_291 }   // PDF icon, "Document, 1.2 MB"
 Attachment { name: "photo.svg", size: 48_230, preview: "/photo.svg" }   // the src goes only in an img src
 Attachment { name: "interview.mp3", size: 4_299_161 }   // the kind comes from the extension: Audio
-Attachment { name: "export.dat", kind: AttachmentKind::Document }   // or set it; with no size only the kind shows
+Attachment { name: "readme", kind: AttachmentKind::Document }   // or set it: a DOC icon; with no size only the kind shows
 Attachment { name: "brief.pdf", onremove: move |_| remove() }   // a 44px button named "Remove brief.pdf""#;
 pub const INLINE_CITATION: &str = r##"p {
     "Dioxus renders on the web, the desktop and the server"

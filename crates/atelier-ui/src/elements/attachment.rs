@@ -35,6 +35,26 @@ impl AttachmentKind {
             Self::Archive => "Archive",
         }
     }
+
+    /// The short text for the icon, at most four letters so it fits its box: FILE, IMG, DOC, AUD, VID, ZIP.
+    pub fn abbreviation(self) -> &'static str {
+        match self {
+            Self::File => "FILE",
+            Self::Image => "IMG",
+            Self::Document => "DOC",
+            Self::Audio => "AUD",
+            Self::Video => "VID",
+            Self::Archive => "ZIP",
+        }
+    }
+}
+
+/// The icon text: the extension in capitals, cut to four characters, or the kind's abbreviation without one.
+fn icon_text(name: &str, kind: AttachmentKind) -> String {
+    match extension(name) {
+        "" => kind.abbreviation().to_string(),
+        ext => ext.chars().take(4).collect::<String>().to_uppercase(),
+    }
 }
 
 /// The text after the last dot, or "" when there is none (a leading dot alone, as in ".env", does not count).
@@ -79,8 +99,7 @@ pub fn Attachment(
     let kind = kind.unwrap_or_else(|| AttachmentKind::from_name(&name));
     let class = if kind == AttachmentKind::Image { "attachment attachment--image" } else { "attachment" };
     let role = try_use_context::<InAttachments>().map(|_| "listitem");
-    let ext = extension(&name).to_ascii_uppercase();
-    let icon = if ext.is_empty() || ext.len() > 4 { kind.label().to_ascii_uppercase() } else { ext };
+    let icon = icon_text(&name, kind);
     let meta = match size {
         Some(bytes) => format!("{}, {}", kind.label(), format_size(bytes)),
         None => kind.label().to_string(),
@@ -174,6 +193,37 @@ mod tests {
         assert_eq!(html.matches("cat.png?").count(), 1, "{html}");
         assert!(!html.contains("style=") && !html.contains("<button"), "{html}");
         assert!(html.contains(r#"<span class="attachment-meta">Image</span>"#), "{html}");
+    }
+
+    #[test]
+    fn the_icon_text_is_at_most_four_characters_for_every_kind_and_any_name() {
+        use AttachmentKind::*;
+        for kind in [File, Image, Document, Audio, Video, Archive] {
+            for name in ["readme", ".env", "a.b", "brief.pdf", "budget.xlsx", "app.webmanifest", "ü.ñññññ"] {
+                let icon = icon_text(&name, kind);
+                assert!(!icon.is_empty() && icon.chars().count() <= 4, "{name:?} as {kind:?} shows {icon:?}");
+            }
+            assert!(kind.abbreviation().chars().count() <= 4, "{kind:?}");
+        }
+        assert_eq!(icon_text("readme", Document), "DOC");
+        assert_eq!(icon_text("Makefile", File), "FILE");
+        assert_eq!(icon_text("brief.pdf", Document), "PDF");
+        assert_eq!(icon_text("budget.xlsx", Document), "XLSX");
+        assert_eq!(icon_text("app.webmanifest", File), "WEBM");
+    }
+
+    #[test]
+    fn a_chip_without_an_extension_shows_a_short_aria_hidden_icon_and_names_its_kind_in_words() {
+        fn app() -> Element {
+            rsx! { Attachment { name: "readme", kind: AttachmentKind::Document } }
+        }
+        let html = render(app);
+        assert!(html.contains(r#"<span class="attachment-icon" aria-hidden="true">DOC</span>"#), "{html}");
+        assert!(!html.contains("DOCUMENT"), "{html}");
+        // What a screen reader reads: everything but the aria-hidden icon, the name then the kind.
+        let read = html.replace(r#"<span class="attachment-icon" aria-hidden="true">DOC</span>"#, "");
+        let (name, kind) = (read.find(">readme</span>").expect("the name"), read.find(">Document</span>").expect("the kind"));
+        assert!(name < kind, "{html}");
     }
 
     #[test]

@@ -1951,6 +1951,9 @@ html:has(dialog.modal[open]) { overflow: hidden; scrollbar-gutter: stable; }
   font-size: 0.625rem;
   font-weight: 600;
   letter-spacing: 0.02em;
+  /* The text is at most four letters (an extension or FILE, IMG, DOC...); clip rather than spill if a font is wide. */
+  overflow: hidden;
+  white-space: nowrap;
 }
 .attachment-preview { object-fit: cover; background: var(--color-surface-alt); }
 .attachment-text { display: grid; min-width: 0; line-height: 1.3; }
