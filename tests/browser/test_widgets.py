@@ -487,9 +487,8 @@ class Elements(BrowserCase):
         self.settle(pg, 800)
         pg.keyboard.press("l"); pg.keyboard.press("i"); pg.keyboard.press("s"); self.settle(pg, 200)
         self.assertEqual(city(), "Lisbon", '"lis" reaches Lisbon')
-        # Closed, Tab skips the disabled Region for the toolbar's Sort by. The wait lets the closing list finish its
-        # fade: until it is hidden, this list (long enough to scroll) is itself a tab stop.
-        pg.keyboard.press("Escape"); self.settle(pg, 300); pg.keyboard.press("Tab"); self.settle(pg, 200)
+        # Closed, Tab skips the disabled Region for the toolbar's Sort by.
+        pg.keyboard.press("Escape"); pg.keyboard.press("Tab"); self.settle(pg, 200)
         self.assertEqual(pg.evaluate("document.activeElement.getAttribute('aria-label')"), "Sort by")
         self.assertTrue(pg.locator("#region").is_disabled())
         self.assertEqual(pg.errs, [])

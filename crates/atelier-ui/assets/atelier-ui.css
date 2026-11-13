@@ -889,12 +889,15 @@ html:has(dialog.modal[open]) { overflow: hidden; scrollbar-gutter: stable; }
   border-radius: var(--space-4);
   box-shadow: 0 12px 32px color-mix(in srgb, var(--color-text) 16%, transparent);
   visibility: hidden;
+  /* Hidden waits for the fade; the pointer stops at once, so a closing list cannot be clicked. */
+  pointer-events: none;
   opacity: 0;
   transform: translateY(var(--space-2));
   transition: opacity var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out), visibility 0s linear var(--dur-fast);
 }
 .dropdown-list.is-open {
   visibility: visible;
+  pointer-events: auto;
   opacity: 1;
   transform: none;
   transition: opacity var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out), visibility 0s;

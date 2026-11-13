@@ -314,6 +314,9 @@ mod tests {
         }
         assert!(list.contains("position: fixed") && list.contains("env(safe-area-inset-bottom)") && list.contains("60dvh"), "a bottom sheet by default: {list}");
         assert!(declarations(COMPONENTS_SRC, ".dropdown-list.is-open").contains("visibility: visible"));
+        // A closed list stops taking the pointer at once, while its opacity still fades out.
+        assert!(list.contains("pointer-events: none") && list.contains("transition: opacity"), "{list}");
+        assert!(declarations(COMPONENTS_SRC, ".dropdown-list.is-open").contains("pointer-events: auto"));
         let (_, wide) = COMPONENTS_SRC.split_once("@media (min-width: 48rem) {\n  .dropdown-list").expect("a 48rem block for the list");
         let wide = wide.split("\n}").next().unwrap();
         assert!(wide.contains("position: absolute"), "below the button from tablet up: {wide}");

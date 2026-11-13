@@ -278,6 +278,8 @@ pub fn Select(
                 id: "{list_id}",
                 role: "listbox",
                 aria_labelledby: "{base}",
+                // A list long enough to scroll would be a Tab stop; the button operates it, so it never is one.
+                tabindex: "-1",
                 // Pressing an option must not take focus from the button, or the list would close first.
                 onmousedown: move |evt| evt.prevent_default(),
                 for (i, option) in options.iter().enumerate() {
@@ -385,6 +387,17 @@ mod tests {
         assert!(html.contains(&format!(r#"id="{list}""#)) && html.contains(r#"role="listbox""#), "{html}");
         assert!(!html.contains("aria-activedescendant"), "nothing is highlighted while closed: {html}");
         assert!(!html.contains("is-open"), "{html}");
+    }
+
+    #[test]
+    fn the_list_is_never_a_tab_stop_even_when_long_enough_to_scroll() {
+        fn app() -> Element {
+            rsx! { Select { id: "plan", options: plans(), value: "pro" } }
+        }
+        let html = render(app);
+        let list = &html[html.find("<ul").unwrap()..];
+        let list = &list[..list.find('>').unwrap()];
+        assert!(list.contains(r#"tabindex="-1""#), "a scrollable region is a Tab stop unless told otherwise: {list}");
     }
 
     #[test]
