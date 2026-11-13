@@ -550,6 +550,35 @@ mod tests {
     }
 
     #[test]
+    fn muted_and_accent_text_stay_readable_on_the_alternate_surface_and_the_soft_accent_fill() {
+        // DAU-162: in some light palettes muted text on the alternate surface (a soft badge, an input group's addon) and
+        // accent text on a soft accent badge fell to 4.1-4.49:1. The soft fill is the accent mixed into a surface, where
+        // the badges sit. (On the bare page background Emerald Lab's default accent text is 4.26:1; not covered here.)
+        let soft = declarations(COMPONENTS_SRC, ".pill--soft.pill--accent");
+        assert!(soft.contains("color-mix(in srgb, var(--color-accent) 16%, transparent)"), "the fill below assumes 16%: {soft}");
+        for (slug, label) in PALETTES {
+            for dark in [false, true] {
+                let mode = if dark { "dark" } else { "light" };
+                let v = block_vars(PALETTES_SRC, &palette_selector(slug, dark));
+                let (bg, surface, alt, accent) = (get(&v, "--color-bg"), get(&v, "--color-surface"), get(&v, "--color-surface-alt"), get(&v, "--color-accent"));
+                let fill = (accent.0 * 0.16 + surface.0 * 0.84, accent.1 * 0.16 + surface.1 * 0.84, accent.2 * 0.16 + surface.2 * 0.84);
+                let checks = [
+                    ("muted text", "the page", get(&v, "--color-text-muted"), bg),
+                    ("muted text", "a surface", get(&v, "--color-text-muted"), surface),
+                    ("muted text", "the alternate surface", get(&v, "--color-text-muted"), alt),
+                    ("accent text", "the page", get(&v, "--color-accent-text"), bg),
+                    ("accent text", "a surface", get(&v, "--color-accent-text"), surface),
+                    ("accent text", "the soft accent fill", get(&v, "--color-accent-text"), fill),
+                ];
+                for (what, on_name, fg, on) in checks {
+                    let c = contrast(fg, on);
+                    assert!(c >= 4.5, "{label} {mode}: {what} on {on_name} is {c:.2}:1, needs 4.5");
+                }
+            }
+        }
+    }
+
+    #[test]
     fn emerald_lab_in_the_palettes_matches_the_defaults_in_the_tokens() {
         for dark in [false, true] {
             let palette = block_vars(PALETTES_SRC, &palette_selector("emerald-lab", dark));
