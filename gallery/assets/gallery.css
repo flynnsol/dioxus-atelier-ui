@@ -6,8 +6,27 @@
 /* Palette picker in the header. Phone first: a swatch of the current accent and the chevron; the name is visually
    hidden (still read aloud) until there is room for it. */
 .palette-swatch { display: block; width: 16px; height: 16px; border-radius: var(--radius-pill); background: var(--color-accent); box-shadow: 0 0 0 1px var(--color-border); }
-.palette-picker .dropdown-button { width: auto; gap: var(--space-2); padding-inline: var(--space-3); }
+.palette-picker .dropdown-button { width: auto; min-width: 44px; justify-content: center; gap: var(--space-1); padding-inline: var(--space-1); }
 .palette-picker .dropdown-label { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+/* Phone header (DAU-164): one row, the brand then Search (a magnifier), the palette swatch, the theme toggle and the
+   menu button, each a 44px target. Phone first: the base is compact (--space-1 gaps, a 44px palette button, the brand
+   at body size) so all of it fits at 320px beside a classic scrollbar; from 24rem the gaps, the palette button and
+   the brand grow. No row gap while the menu is closed: the closed panel is a zero-height second flex line, and a gap
+   above it made the header 72px. The open menu gets the library's gap back, growing with the panel. Search's phone
+   rules are in the command palette block. */
+header.nav .nav-inner { row-gap: 0; column-gap: var(--space-1); transition: row-gap var(--dur-base) var(--ease-out); }
+header.nav .nav-inner:has(.nav-panel.is-open) { row-gap: var(--space-3); }
+@media (prefers-reduced-motion: reduce) {
+  header.nav .nav-inner { transition: none; }
+}
+header.nav .nav-actions { gap: var(--space-1); }
+header.nav .nav-brand .brand { font-size: var(--text-body); }
+@media (min-width: 24rem) {
+  header.nav .nav-inner { column-gap: var(--space-3); }
+  header.nav .nav-actions { gap: var(--space-3); }
+  header.nav .nav-brand .brand { font-size: 1.25rem; }
+  .palette-picker .dropdown-button { justify-content: space-between; gap: var(--space-2); padding-inline: var(--space-3); }
+}
 @media (min-width: 48rem) {
   .palette-picker .dropdown-list { inset-inline: auto 0; min-width: 13rem; }
 }
@@ -196,6 +215,10 @@ main:focus { outline: none; }
 .palette-host { display: contents; }
 .search-open { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 44px; }
 .search-open-keys { display: none; }
+/* Phone (DAU-164): a 44px magnifier; the label is visually hidden, still the accessible name. From 48rem the pill. */
+.btn.search-open { padding: 0; width: 44px; height: 44px; justify-content: center; }
+.search-open-icon { display: block; width: 18px; height: 18px; flex: none; }
+.search-open-label { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .modal:has(.palette) { width: min(92vw, 36rem); max-width: none; margin-block: calc(var(--sidebar-top) + var(--space-4)) auto; }
 .palette { display: grid; gap: var(--space-3); }
 .palette-count { margin: 0; color: var(--color-text-muted); font-size: var(--text-label); }
@@ -210,6 +233,9 @@ main:focus { outline: none; }
 .palette-category { color: var(--color-text-muted); font-size: var(--text-label); }
 @media (min-width: 48rem) {
   .search-open-keys { display: inline; }
+  .btn.search-open { padding: var(--space-3) var(--space-6); width: auto; height: auto; justify-content: normal; }
+  .search-open-icon { display: none; }
+  .search-open-label { position: static; width: auto; height: auto; margin: 0; overflow: visible; clip: auto; white-space: normal; }
 }
 @media (prefers-reduced-motion: reduce) {
   .palette-option { transition: none; }

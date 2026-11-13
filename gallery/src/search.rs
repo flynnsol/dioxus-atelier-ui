@@ -74,7 +74,12 @@ pub fn SearchButton(open: Signal<bool>) -> Element {
             aria_expanded: if open() { "true" } else { "false" },
             aria_keyshortcuts: "Control+K",
             onclick: move |_| open.set(true),
-            "Search"
+            // Below 48rem the button is a magnifier and the label is visually hidden, still its accessible name (DAU-164).
+            svg { class: "search-open-icon", view_box: "0 0 16 16", "aria-hidden": "true", "focusable": "false",
+                circle { cx: "7", cy: "7", r: "4.5", fill: "none", stroke: "currentColor", stroke_width: "1.5" }
+                path { d: "M10.5 10.5L14 14", fill: "none", stroke: "currentColor", stroke_width: "1.5", stroke_linecap: "round" }
+            }
+            span { class: "search-open-label", "Search" }
             span { class: "search-open-keys", aria_hidden: "true", Kbd { "Ctrl K" } }
         }
     }
@@ -319,6 +324,11 @@ mod tests {
         for attr in [r#"type="button""#, r#"aria-haspopup="dialog""#, r#"aria-expanded="false""#, r#"aria-keyshortcuts="Control+K""#] {
             assert!(button.contains(attr), "{attr}: {button}");
         }
+        let inside = &header[at..header[at..].find("</button>").unwrap() + at];
+        assert!(inside.contains(r#"<span class="search-open-label">Search</span>"#), "the name stays in the text: {inside}");
+        let icon = &inside[inside.find("<svg").expect("a magnifier")..];
+        let icon = &icon[..icon.find('>').unwrap()];
+        assert!(icon.contains(r#"class="search-open-icon""#) && icon.contains(r#"aria-hidden="true""#), "{icon}");
         let body = html.split(r#"class="shell-body""#).nth(1).expect("a shell body");
         assert!(body.contains(r#"<div class="palette-host" data-palette="closed">"#), "Shell mounts the Palette: {body}");
         assert!(!html.contains("palette-list"), "the dialog mounts on first open");

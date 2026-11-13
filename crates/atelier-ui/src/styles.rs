@@ -221,7 +221,10 @@ mod tests {
     #[test]
     fn media_queries_only_grow_from_the_phone_never_undo_a_desktop_layout() {
         for (name, css) in [("atelier-tokens.css", TOKENS_SRC), ("atelier-ui.css", COMPONENTS_SRC)] {
-            assert!(!css.contains("@media (max-width"), "{name} has a max-width query");
+            // Range syntax too: `width <` covers `width <=`.
+            for shrink in ["@media (max-width", "width <", "height <"] {
+                assert!(!css.contains(shrink), "{name} has a shrinking query: {shrink}");
+            }
         }
         assert!(COMPONENTS_SRC.contains("@media (min-width: 48rem)"), "the nav goes inline from 48rem");
     }

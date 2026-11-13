@@ -262,7 +262,10 @@ mod tests {
         // Phone first: the label is visually hidden (still read aloud) until there is room for it.
         let hidden = rule(".palette-picker .dropdown-label {");
         assert!(hidden.contains("position: absolute") && hidden.contains("clip"), "{hidden}");
-        assert!(!css.contains("@media (max-width"), "phone first: only min-width queries");
+        // Phone first: only min-width queries, in either syntax (`width <` covers `width <=`).
+        for shrink in ["@media (max-width", "width <", "height <"] {
+            assert!(!css.contains(shrink), "phone first: {shrink}");
+        }
         let wide = css.split("@media (min-width: 64rem) {").nth(1).expect("a 64rem block").split("\n}").next().unwrap();
         assert!(wide.contains(".palette-picker .dropdown-label"), "{wide}");
         // From tablet up the open list is wider than the compact button.
