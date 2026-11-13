@@ -112,11 +112,12 @@ class Accordion(BrowserCase):
     @per_browser
     def test_each_button_controls_a_labelled_region_and_closed_content_has_no_height(self, name, br):
         pg = self.open(br, "/widgets/accordion-group")
-        wired = pg.evaluate("""[...document.querySelectorAll('.accordion')].map(a => {
+        # The FAQ group only: the page's second example nests groups.
+        wired = pg.evaluate("""[...document.querySelectorAll('.accordion-group')[0].querySelectorAll(':scope > .accordion')].map(a => {
             const h = a.querySelector('.accordion-head'), r = a.querySelector('[role=region]');
             return h.getAttribute('aria-controls') === r.id && r.getAttribute('aria-labelledby') === h.id })""")
         self.assertEqual(wired, [True, True, True])
-        heights = pg.evaluate("[...document.querySelectorAll('.accordion-body')].map(b => Math.round(b.getBoundingClientRect().height))")
+        heights = pg.evaluate("[...document.querySelectorAll('.accordion-group')[0].querySelectorAll(':scope > .accordion > .accordion-body')].map(b => Math.round(b.getBoundingClientRect().height))")
         self.assertGreater(heights[0], 20); self.assertEqual(heights[1:], [0, 0])
 
     @per_browser

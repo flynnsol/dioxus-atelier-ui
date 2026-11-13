@@ -640,21 +640,52 @@ pub const FOOTER: &str = r#"Footer {
     a { class: "link-draw", href: "/terms", "Terms" }
 }"#;
 
-pub const ACCORDION_GROUP: &str = r#"AccordionGroup {          // one open at a time: opening one closes the others
-    Accordion { title: "What is it?", initially_open: true, p { "A component library." } }
-    Accordion { title: "Does it work without a mouse?", p { "Yes." } }
-    Accordion { title: "What about reduced motion?", p { "Motion is switched off." } }
+pub const ACCORDION_GROUP: &str = r#"let mut multiple = use_signal(|| false);
+rsx! {
+    Switch { checked: multiple(), label: "Several open at once", onchange: move |on| multiple.set(on) }
+    // Exclusive by default: opening one closes the others. multiple: true lets several stay open.
+    // Up/Down move between headers (stopping at the ends), Home/End jump to the first and last.
+    AccordionGroup { multiple: multiple(),
+        Accordion { title: "What is it?", initially_open: true, p { "A component library." } }
+        Accordion { title: "Does it work without a mouse?", p { "Yes." } }
+        Accordion { title: "What about reduced motion?", p { "Motion is switched off." } }
+    }
+    // Groups nest: each moves focus only among its own headers, and keys in a field stay there.
+    AccordionGroup { multiple: true,
+        Accordion { title: "Profile", initially_open: true,
+            Field { label: "Display name", value: "Ada" }
+        }
+        Accordion { title: "Notifications", initially_open: true,
+            AccordionGroup {
+                Accordion { title: "Email", p { "A weekly summary." } }
+                Accordion { title: "Push", p { "Only mentions." } }
+            }
+        }
+        Accordion { title: "Privacy", p { "Your profile is visible to your team." } }
+    }
 }"#;
 
 // The live demo links to #main instead of /orders/1042, so clicking it does not navigate away from the page.
-pub const ACCORDION: &str = r#"Accordion { title: "Order #1042 · 3 items", initially_open: true,   // on its own: opens and closes by itself
-    ul {
-        li { "Linen shirt, size M" }
-        li { "Canvas tote" }
-        li { "Wool socks, two pairs" }
+pub const ACCORDION: &str = r#"let mut open = use_signal(|| true);
+rsx! {
+    button { class: "btn", r#type: "button", onclick: move |_| open.toggle(),
+        if open() { "Hide the order" } else { "Show the order" }
     }
-    div { class: "element-row",
-        Badge { tone: BadgeTone::Success, "Shipped" }
+    // Controlled: open decides and onchange asks for a change. Leave both out and
+    // initially_open sets the start instead. The title names the button; header adds to it.
+    Accordion {
+        title: "Order #1042",
+        header: rsx! {
+            Badge { tone: BadgeTone::Success, "Shipped" }
+            span { "3 items" }
+        },
+        open: open(),
+        onchange: move |next| open.set(next),
+        ul {
+            li { "Linen shirt, size M" }
+            li { "Canvas tote" }
+            li { "Wool socks, two pairs" }
+        }
         a { class: "link-draw", href: "/orders/1042", "Track the parcel" }
     }
 }"#;

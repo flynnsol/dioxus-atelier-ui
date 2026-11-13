@@ -1,5 +1,6 @@
 use super::Demo;
 use crate::snippets;
+use atelier_ui::elements::Switch;
 use atelier_ui::prelude::*;
 use dioxus::prelude::*;
 
@@ -31,13 +32,19 @@ pub fn demo(slug: &str) -> Option<Demo> {
     Some(Demo { view, code: snippets::snippet(slug)? })
 }
 
-/// The grouping: one item open at a time, the first open to start with.
+/// The grouping: exclusive by default, several open with `multiple`, and the arrow keys between headers.
 #[component]
 fn AccordionGroupDemo() -> Element {
+    let mut multiple = use_signal(|| false);
     rsx! {
-        p { class: "muted", "Opening an item closes the one that was open. The first starts open." }
+        p { class: "muted",
+            "Exclusive by default: opening an item closes the one that was open, and the first starts open. "
+            "Turn on multiple and each item opens and closes by itself. "
+            "Focus a header and use Up and Down to move between headers (they stop at the ends), Home and End for the first and last."
+        }
+        Switch { checked: multiple(), label: "Several open at once (multiple)", onchange: move |on| multiple.set(on) }
         div { class: "widget-demo",
-            AccordionGroup {
+            AccordionGroup { multiple: multiple(),
                 for (i, (title, text)) in FAQ.into_iter().enumerate() {
                     Accordion { key: "{title}", title: title.to_string(), initially_open: i == 0,
                         p { "{text}" }
@@ -45,25 +52,53 @@ fn AccordionGroupDemo() -> Element {
                 }
             }
         }
+        p { class: "muted",
+            "Groups nest: each moves focus only among its own headers. Keys typed into a field inside a panel stay in the field."
+        }
+        div { class: "widget-demo", id: "accordion-nesting",
+            AccordionGroup { multiple: true,
+                Accordion { title: "Profile", initially_open: true,
+                    Field { label: "Display name", id: "accordion-display-name", value: "Ada" }
+                }
+                Accordion { title: "Notifications", initially_open: true,
+                    AccordionGroup {
+                        Accordion { title: "Email", p { "A weekly summary." } }
+                        Accordion { title: "Push", p { "Only mentions." } }
+                    }
+                }
+                Accordion { title: "Privacy", p { "Your profile is visible to your team." } }
+            }
+        }
     }
 }
 
-/// One item on its own, with richer content than a line of text.
+/// One item on its own, controlled from outside, with a rich header and rich content.
 #[component]
 fn AccordionDemo() -> Element {
+    let mut open = use_signal(|| true);
     rsx! {
-        p { class: "muted", "On its own, an item opens and closes by itself. Its content can be anything: a list, a badge, a link." }
+        p { class: "muted",
+            "Controlled: its open state lives in the page, so the button below opens and closes it as well as its own header. "
+            "The header holds a badge after the title, and the content can be anything."
+        }
+        button { class: "btn", r#type: "button", onclick: move |_| open.toggle(),
+            if open() { "Hide the order" } else { "Show the order" }
+        }
         div { class: "widget-demo",
-            Accordion { title: "Order #1042 · 3 items", initially_open: true,
+            Accordion {
+                title: "Order #1042",
+                header: rsx! {
+                    Badge { tone: BadgeTone::Success, "Shipped" }
+                    span { "3 items" }
+                },
+                open: open(),
+                onchange: move |next| open.set(next),
                 ul {
                     li { "Linen shirt, size M" }
                     li { "Canvas tote" }
                     li { "Wool socks, two pairs" }
                 }
-                div { class: "element-row",
-                    Badge { tone: BadgeTone::Success, "Shipped" }
-                    a { class: "link-draw", href: "#main", "Track the parcel" }
-                }
+                a { class: "link-draw", href: "#main", "Track the parcel" }
             }
         }
     }
@@ -176,8 +211,32 @@ mod tests {
         assert_eq!(demo.matches(r#"role="region""#).count(), 1, "{demo}");
         assert!(!demo.contains("accordion-group"), "{demo}");
         let (group, _) = slots("accordion-group");
+        let (group, nesting) = group.split_once(r#"id="accordion-nesting""#).expect("the nesting example follows the FAQ");
         assert_eq!(group.matches(r#"role="region""#).count(), 3, "{group}");
+        assert_eq!(nesting.matches(r#"class="accordion-group""#).count(), 2, "a group inside a group: {nesting}");
         assert_eq!(group.matches(r#"aria-expanded="true""#).count(), 1, "one starts open");
+    }
+
+    #[test]
+    fn the_group_page_switches_between_exclusive_and_multiple_and_the_item_page_is_controlled_with_a_rich_header() {
+        let (group, group_code) = slots("accordion-group");
+        assert!(group.contains(r#"role="switch""#) && group.contains(r#"data-multiple="false""#), "{group}");
+        assert!(group.contains("Up and Down") && group_code.contains("multiple"), "{group}");
+        let (item, item_code) = slots("accordion");
+        assert_eq!(item.matches("<button").count(), 2, "the external toggle and the header: {item}");
+        assert!(item.contains("Hide the order") && item.contains(r#"class="accordion-meta""#), "{item}");
+        assert!(item.contains("aria-labelledby") && item_code.contains("onchange"), "{item}");
+    }
+
+    #[test]
+    fn the_rich_header_slot_holds_nothing_interactive() {
+        // It renders inside the header's button, where a nested control is invalid and cannot be reached.
+        let (item, _) = slots("accordion");
+        let meta = item.split(r#"class="accordion-meta">"#).nth(1).expect("a rich header").split("</button>").next().unwrap();
+        for tag in ["<a ", "<a>", "<button", "<input", "<select", "<textarea", "<details", "tabindex", "contenteditable"] {
+            assert!(!meta.contains(tag), "the header slot has {tag}: {meta}");
+        }
+        assert!(meta.contains("Shipped"), "{meta}");
     }
 
     #[test]

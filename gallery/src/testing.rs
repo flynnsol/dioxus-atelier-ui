@@ -171,6 +171,8 @@ mod tests {
         assert_eq!(count(&html, "<h1"), 1);
         // Only the page content: the nav's menu button also says aria-expanded.
         let html = html.split("<main").nth(1).expect("main");
+        // The FAQ group only: the nesting example after it has groups of its own.
+        let html = html.split(r#"id="accordion-nesting""#).next().unwrap();
         assert_eq!(count(html, r#"role="region""#), 3, "three accordion panels");
         assert_eq!(count(html, r#"aria-expanded="true""#), 1, "one starts open");
         assert_eq!(count(html, r#"aria-expanded="false""#), 2);
