@@ -444,7 +444,7 @@ NativeSelect {
 }"#;
 
 pub const HERO: &str = r#"Hero {
-    variant: HeroVariant::Split,         // the default, HeroVariant::Centered, ignores `media`
+    variant: HeroVariant::Split,         // media at the end; the default, Centered, shows none unless placed
     level: 2,                            // the headline is the page's h1; use 2 for a second hero
     // Plain (the default glow), Gradient, Mesh, or Image("/hero.jpg".into()) under a readable scrim
     background: HeroBackground::Mesh,
@@ -459,6 +459,15 @@ pub const HERO: &str = r#"Hero {
         Button { "Learn more" }
     },
     media: rsx! { div { class: "demo-image", role: "img", aria_label: "A placeholder for product media" } },
+    // Where the media sits from tablet up: End (the split default), Start, Above, Below, Background
+    // (behind the text under the image scrim, in place of `background`) or None (text only).
+    media_position: HeroMedia::End,
+    // Or an image, which takes precedence over `media`: alt text is required. HeroImage::decorative("/hero.svg") says
+    // it is decoration and renders alt="".
+    media_image: HeroImage::new("/hero.svg", "An abstract landscape: a low sun over two hills"),
+    media_ratio: HeroRatio::Wide,        // Auto (the default, its own shape), Wide 16:9, Standard 4:3 or Square
+    media_frame: true,                   // a border and a soft shadow
+    media_first: true,                   // before the text in reading order and on a phone; left out, the placement decides
     // A full-width row under the text and media: key figures, or a LogoStrip as below.
     footer: rsx! {
         HeroStats {

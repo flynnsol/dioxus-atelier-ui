@@ -65,6 +65,23 @@ mod tests {
     }
 
     #[test]
+    fn the_hero_page_has_placement_and_image_pickers_and_shows_them_in_its_code() {
+        let html = render_at("/elements/hero");
+        for group in ["Hero media placement", "Hero image", "Hero media order", "Hero media frame"] {
+            assert!(html.contains(&format!(r#"aria-label="{group}""#)), "{group}: {html}");
+        }
+        assert!(html.contains("beside, above, below or behind the text"), "the summary names the placements");
+        for label in ["None", "Left", "Right", "Above", "Below", "Background", "Block", "Image 16:9", "Image square", "By placement", "Media first", "Text first", "Plain", "Framed"] {
+            assert!(html.contains(&format!(">{label}</button>")), "{label}");
+        }
+        // It opens on the media at the end, as before.
+        assert!(html.contains("hero--media-end"), "{html}");
+        for option in ["media_position: HeroMedia::", "media_image: HeroImage::new(", "HeroImage::decorative(", "media_ratio: HeroRatio::", "media_first:", "media_frame:"] {
+            assert!(crate::snippets::HERO.contains(option), "{option}");
+        }
+    }
+
+    #[test]
     fn home_uses_at_least_three_different_hover_effects() {
         let html = render_at("/");
         let effects = ["btn--arrow", "link-draw", "card", "icon-pop"];

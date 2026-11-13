@@ -42,6 +42,33 @@ enum HeroLayout {
 }
 const HERO_LAYOUTS: [(HeroLayout, &str); 4] =
     [(HeroLayout::Buttons, "Buttons"), (HeroLayout::Stats, "Stats"), (HeroLayout::Logos, "Logo strip"), (HeroLayout::Email, "Email capture")];
+/// Where the hero demo's media sits. Left and Right are Start and End in a left-to-right page.
+const HERO_PLACEMENTS: [(HeroMedia, &str); 6] = [
+    (HeroMedia::None, "None"),
+    (HeroMedia::Start, "Left"),
+    (HeroMedia::End, "Right"),
+    (HeroMedia::Above, "Above"),
+    (HeroMedia::Below, "Below"),
+    (HeroMedia::Background, "Background"),
+];
+/// What the hero demo's media is: the placeholder block, or the bundled image cropped to a ratio.
+#[derive(Clone, Copy, PartialEq)]
+enum HeroPicture {
+    Block,
+    Image(HeroRatio),
+}
+const HERO_PICTURES: [(HeroPicture, &str); 5] = [
+    (HeroPicture::Block, "Block"),
+    (HeroPicture::Image(HeroRatio::Auto), "Image"),
+    (HeroPicture::Image(HeroRatio::Wide), "Image 16:9"),
+    (HeroPicture::Image(HeroRatio::Standard), "Image 4:3"),
+    (HeroPicture::Image(HeroRatio::Square), "Image square"),
+];
+/// The hero demo's reading order: left to the placement, or media before or after the text.
+const HERO_ORDERS: [(Option<bool>, &str); 3] = [(None, "By placement"), (Some(true), "Media first"), (Some(false), "Text first")];
+const HERO_FRAMES: [(bool, &str); 2] = [(false, "Plain"), (true, "Framed")];
+/// An abstract landscape drawn for the demo (an SVG of a few KB), so the gallery needs no third-party image.
+const HERO_IMAGE: Asset = asset!("/assets/hero-placeholder.svg");
 /// The attachment demo preview: an inline SVG, so it needs no asset. It only ever lands in an img src.
 const PREVIEW_SVG: &str = "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4 4'><rect width='4' height='4' fill='%236b8afd'/><circle cx='2' cy='2' r='1' fill='%23fff'/></svg>";
 const SIZES: [(ButtonSize, &str); 3] = [(ButtonSize::Small, "Small"), (ButtonSize::Medium, "Medium"), (ButtonSize::Large, "Large")];
@@ -490,24 +517,74 @@ fn NativeSelectDemo() -> Element {
     }
 }
 
-/// The hero, with pickers for its layout (buttons, stats, logos or an email capture), background,
-/// alignment, size and text width. Each layout also has its own page with the component alone.
+/// The hero, with pickers for its layout (buttons, stats, logos or an email capture), media placement,
+/// image, background, alignment, size and text width. Each layout also has its own page with the component alone.
 #[component]
 fn HeroDemo() -> Element {
     let mut hero_layout = use_signal(|| HeroLayout::Buttons);
+    let mut hero_place = use_signal(|| HeroMedia::End);
+    let mut hero_picture = use_signal(|| HeroPicture::Block);
+    let mut hero_order = use_signal(|| None::<bool>);
+    let mut hero_frame = use_signal(|| true);
     let mut hero_bg = use_signal(|| HeroBackground::Mesh);
     let mut hero_align = use_signal(|| HeroAlign::Start);
     let mut hero_size = use_signal(|| HeroSize::Medium);
     let mut hero_width = use_signal(|| HeroWidth::Full);
+    let (image, ratio) = match hero_picture() {
+        HeroPicture::Block => (None, HeroRatio::Auto),
+        // Behind the text the image is decoration; beside or around it, it is described.
+        HeroPicture::Image(ratio) if hero_place() == HeroMedia::Background => (Some(HeroImage::decorative(HERO_IMAGE.to_string())), ratio),
+        HeroPicture::Image(ratio) => (Some(HeroImage::new(HERO_IMAGE.to_string(), "An abstract landscape: a low sun over two hills")), ratio),
+    };
     rsx! {
         div {
-            p { class: "muted", "The split hero stacks on a phone and sits side by side from tablet up. This one is an h2 because the page already has an h1. Pick a background: each is drawn from the palette tokens, and the image sits under a scrim, so the text stays readable in every palette. Then line the text up, size the hero and cap the width of its text." }
+            p { class: "muted", "The hero stacks on a phone. From tablet up its media sits to the left or right of the text, above or below it, or behind it under a scrim; None leaves the text alone. The media is a block or an image cropped to a ratio, framed or plain, and comes before or after the text in the reading order (how it stacks on a phone). This one is an h2 because the page already has an h1. Pick a background (media behind the text takes its place): each is drawn from the palette tokens, so the text stays readable in every palette. Then line the text up, size the hero and cap the width of its text." }
             div { class: "element-row", role: "group", aria_label: "Hero layout",
                 for (l, label) in HERO_LAYOUTS {
                     Button {
                         size: ButtonSize::Small,
                         variant: if hero_layout() == l { ButtonVariant::Primary } else { ButtonVariant::Secondary },
                         onclick: move |_| hero_layout.set(l),
+                        "{label}"
+                    }
+                }
+            }
+            div { class: "element-row", role: "group", aria_label: "Hero media placement",
+                for (p, label) in HERO_PLACEMENTS {
+                    Button {
+                        size: ButtonSize::Small,
+                        variant: if hero_place() == p { ButtonVariant::Primary } else { ButtonVariant::Secondary },
+                        onclick: move |_| hero_place.set(p),
+                        "{label}"
+                    }
+                }
+            }
+            div { class: "element-row", role: "group", aria_label: "Hero image",
+                for (p, label) in HERO_PICTURES {
+                    Button {
+                        size: ButtonSize::Small,
+                        variant: if hero_picture() == p { ButtonVariant::Primary } else { ButtonVariant::Secondary },
+                        onclick: move |_| hero_picture.set(p),
+                        "{label}"
+                    }
+                }
+            }
+            div { class: "element-row", role: "group", aria_label: "Hero media order",
+                for (o, label) in HERO_ORDERS {
+                    Button {
+                        size: ButtonSize::Small,
+                        variant: if hero_order() == o { ButtonVariant::Primary } else { ButtonVariant::Secondary },
+                        onclick: move |_| hero_order.set(o),
+                        "{label}"
+                    }
+                }
+            }
+            div { class: "element-row", role: "group", aria_label: "Hero media frame",
+                for (f, label) in HERO_FRAMES {
+                    Button {
+                        size: ButtonSize::Small,
+                        variant: if hero_frame() == f { ButtonVariant::Primary } else { ButtonVariant::Secondary },
+                        onclick: move |_| hero_frame.set(f),
                         "{label}"
                     }
                 }
@@ -571,6 +648,11 @@ fn HeroDemo() -> Element {
                 },
             },
             media: rsx! { div { class: "demo-image", role: "img", aria_label: "A placeholder for product media" } },
+            media_position: hero_place(),
+            media_image: image,
+            media_ratio: ratio,
+            media_frame: hero_frame(),
+            media_first: hero_order(),
             footer: match hero_layout() {
                 HeroLayout::Stats => rsx! {
                     HeroStats {

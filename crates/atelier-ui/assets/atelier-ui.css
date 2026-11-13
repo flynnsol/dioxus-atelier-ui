@@ -223,6 +223,10 @@ html:has(dialog.modal[open]) { overflow: hidden; scrollbar-gutter: stable; }
   display: grid;
   gap: var(--space-8);
   padding-block: var(--space-12) var(--space-12);
+  /* One scrim for a background image (HeroBackground::Image) and for media behind the text (HeroMedia::Background).
+     With the lede in the full text colour over it (below), the title and the lede keep 4.5:1 over a pure white or a
+     pure black image in light and dark (tests/browser/test_hero_media.py). */
+  --hero-scrim: linear-gradient(color-mix(in srgb, var(--color-bg) 80%, transparent), color-mix(in srgb, var(--color-bg) 90%, transparent));
 }
 .hero::before {
   content: "";
@@ -233,15 +237,18 @@ html:has(dialog.modal[open]) { overflow: hidden; scrollbar-gutter: stable; }
 }
 /* Backgrounds: all from tokens. The text stays on --color-text, so each one keeps the page background
    dominant (or scrims the image with it) to hold contrast in every palette. */
-.hero--bg-gradient, .hero--bg-image, .hero--bg-mesh { isolation: isolate; border-radius: var(--radius-card); overflow: hidden; }
+.hero--bg-gradient, .hero--bg-image, .hero--bg-mesh, .hero--bg-media { isolation: isolate; border-radius: var(--radius-card); overflow: hidden; }
 .hero--bg-gradient::before {
   background: linear-gradient(160deg, color-mix(in srgb, var(--color-accent) 20%, var(--color-bg)), var(--color-bg) 75%);
 }
 .hero--bg-image::before {
   background:
-    linear-gradient(color-mix(in srgb, var(--color-bg) 72%, transparent), color-mix(in srgb, var(--color-bg) 88%, transparent)),
+    var(--hero-scrim),
     var(--hero-image, none) center / cover no-repeat,
     var(--color-surface-alt);
+}
+.hero--bg-media::before {
+  background: var(--hero-scrim);
 }
 .hero--bg-mesh::before {
   background:
@@ -256,14 +263,50 @@ html:has(dialog.modal[open]) { overflow: hidden; scrollbar-gutter: stable; }
 .hero h1, .hero-title { max-width: 16ch; }
 .hero-title { font-size: var(--text-display); }
 .hero-lede { max-width: 60ch; margin: 0; color: var(--color-text-muted); }
+.hero:is(.hero--bg-image, .hero--bg-media) .hero-lede { color: var(--color-text); }
 .hero-actions { display: flex; gap: var(--space-4); flex-wrap: wrap; }
 .hero--centered .hero-actions { justify-content: center; }
 .hero-actions:empty { display: none; }
 .hero-media { min-width: 0; border-radius: var(--radius-card); overflow: hidden; }
-.hero--split .hero-media { border: 1px solid var(--color-border); }
 @media (min-width: 48rem) {
   .hero { padding-block: var(--space-32) var(--space-24); }
   .hero--split { grid-template-columns: 1.1fr 0.9fr; align-items: center; gap: var(--space-12); }
+}
+/* Media placements (HeroMedia). Phone first: everything stacks in reading order (media_first or the placement). */
+.hero-image { display: block; width: 100%; height: auto; object-fit: cover; }
+/* A ratio box crops a media element to fill it, and stretches a block (a grid item stretches by default). */
+.hero-media--ratio { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
+.hero .hero-media--ratio > :is(img, video, svg, picture) {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.hero-media--16x9 { aspect-ratio: 16 / 9; }
+.hero-media--4x3 { aspect-ratio: 4 / 3; }
+.hero-media--1x1 { aspect-ratio: 1; }
+/* The frame alone draws the border, wherever the media sits. */
+.hero-media--framed {
+  border: 1px solid var(--color-border);
+  box-shadow: 0 var(--space-3) var(--space-8) color-mix(in srgb, var(--color-text) 14%, transparent);
+}
+/* Over or under the text: centred, and kept to a screenful, so a square image is not a page tall. */
+:is(.hero--media-above, .hero--media-below) > .hero-media { justify-self: center; width: 100%; max-width: 64rem; }
+:is(.hero--media-above, .hero--media-below) > :is(.hero-media--4x3, .hero-media--1x1) { max-width: 36rem; }
+:is(.hero--media-above, .hero--media-below) .hero-media:not(.hero-media--ratio) .hero-image { max-height: min(70vh, 32rem); }
+.hero .hero-media--background { position: absolute; inset: 0; z-index: -2; border: 0; border-radius: 0; box-shadow: none; }
+.hero .hero-media--background > :is(img, video, svg, picture) { width: 100%; height: 100%; object-fit: cover; }
+.hero-media--background > :not(img, video, svg, picture) { height: 100%; }
+@media (min-width: 48rem) {
+  /* The placement puts the media on its side, whatever the reading order; the footer stays last. */
+  .hero--split > .hero-media { order: 1; }
+  .hero--media-end > .hero-media, .hero--media-below > .hero-media { order: 1; }
+  .hero--media-start > .hero-media, .hero--media-above > .hero-media { order: -1; }
+  .hero > .hero-footer { order: 2; }
+  /* A split hero with nothing to show keeps one column rather than an empty one. */
+  .hero.hero--split:not(:has(> .hero-media)) { grid-template-columns: none; }
+  .hero.hero--media-end:has(> .hero-media) { grid-template-columns: 1.1fr 0.9fr; align-items: center; gap: var(--space-12); }
+  .hero.hero--media-start:has(> .hero-media) { grid-template-columns: 0.9fr 1.1fr; align-items: center; gap: var(--space-12); }
+  .hero.hero--media-none, .hero.hero--media-above, .hero.hero--media-below, .hero.hero--media-background { grid-template-columns: none; }
 }
 /* Alignment overrides the variant's own (centred or start). */
 .hero.hero--align-start .hero-copy { justify-items: start; text-align: start; }

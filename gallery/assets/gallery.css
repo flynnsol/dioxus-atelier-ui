@@ -165,7 +165,7 @@ main:focus { outline: none; }
 .component-page-demo-fill > .hero { padding-block: var(--space-6); }
 .component-page-demo-fill > .hero.hero--sm { padding-block: var(--space-4); }
 .component-page-demo-fill > .hero.hero--lg { padding-block: var(--space-8); }
-.component-page-demo-fill > :is(.hero--bg-gradient, .hero--bg-image, .hero--bg-mesh) { padding-inline: var(--space-6); }
+.component-page-demo-fill > :is(.hero--bg-gradient, .hero--bg-image, .hero--bg-mesh, .hero--bg-media) { padding-inline: var(--space-6); }
 .component-page-code .code { margin-top: 0; }
 .component-page-notes ul { margin: 0; padding-inline-start: var(--space-6); display: grid; gap: var(--space-2); }
 

@@ -56,7 +56,7 @@ pub use card::Card;
 pub use checkbox::Checkbox;
 pub use field::{Field, FieldControl};
 pub use footer::Footer;
-pub use hero::{Hero, HeroAlign, HeroBackground, HeroSize, HeroVariant, HeroWidth};
+pub use hero::{Hero, HeroAlign, HeroBackground, HeroImage, HeroMedia, HeroRatio, HeroSize, HeroVariant, HeroWidth};
 pub use hero_layouts::{EmailCapture, HeroStat, HeroStats, LogoItem, LogoStrip};
 pub use input::{Input, InputType};
 pub use nav::Nav;
