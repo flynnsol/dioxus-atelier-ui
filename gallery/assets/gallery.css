@@ -65,10 +65,14 @@ main:focus { outline: none; }
 .section-title { margin-block: var(--space-4) var(--space-8); }
 .page-title { margin-block: var(--space-4) var(--space-6); font-size: var(--text-h2); }
 .grid-3, .grid-4 { display: grid; gap: var(--space-6); }
-.grid-3 { grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+/* min(…, 100%): at 320px a 260px column is wider than a demo card, which then clips it. */
+.grid-3 { grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); }
 .grid-4 { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
 .card h3 { margin-block: var(--space-4) var(--space-2); font-size: 1.5rem; }
 .card p { margin: 0; }
+/* The AspectRatio demo's ratio names: each fills its block (the component makes children fill it), so a grid
+   puts the words in the middle both ways. */
+.aspect-ratio > .aspect-ratio-label { display: grid; place-items: center; margin: 0; padding: var(--space-2); text-align: center; }
 
 /* ---------- Foundations ---------- */
 .swatch { border: 1px solid var(--color-border); border-radius: var(--radius-card); overflow: hidden; background: var(--color-surface); }

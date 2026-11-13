@@ -60,8 +60,8 @@ pub fn demo(slug: &str) -> Option<Demo> {
     let view = match slug {
         "button" => rsx! { ButtonsDemo {} },
         "badge" => rsx! { BadgesDemo {} },
-        // The `|` arms share a demo on purpose; each page still shows the snippet for its own slug.
-        "spinner" | "kbd" => rsx! { SpinnerDemo {} },
+        "spinner" => rsx! { SpinnerDemo {} },
+        "kbd" => rsx! { KbdDemo {} },
         "aspect-ratio" => rsx! { AspectRatioDemo {} },
         "separator" => rsx! { SeparatorDemo {} },
         "skeleton" => rsx! { SkeletonDemo {} },
@@ -70,6 +70,7 @@ pub fn demo(slug: &str) -> Option<Demo> {
         "radio-group" => rsx! { RadioGroupDemo {} },
         "progress" => rsx! { ProgressDemo {} },
         "slider" => rsx! { SliderDemo {} },
+        // The `|` arms share a demo on purpose; each page still shows the snippet for its own slug.
         "field" | "input" | "textarea" | "select" => rsx! { FormDemo {} },
         "input-group" => rsx! { InputGroupDemo {} },
         "otp-input" => rsx! { OtpInputDemo {} },
@@ -89,7 +90,8 @@ pub fn demo(slug: &str) -> Option<Demo> {
         "alert" => rsx! { AlertDemo {} },
         "breadcrumb" => rsx! { BreadcrumbDemo {} },
         "avatar" | "avatar-group" => rsx! { AvatarDemo {} },
-        "toggle" | "toggle-group" => rsx! { ToggleDemo {} },
+        "toggle" => rsx! { ToggleDemo {} },
+        "toggle-group" => rsx! { ToggleGroupDemo {} },
         "button-group" => rsx! { ButtonGroupDemo {} },
         "pagination" => rsx! { PaginationDemo {} },
         "scroll-area" => rsx! { ScrollAreaDemo {} },
@@ -169,21 +171,56 @@ fn BadgesDemo() -> Element {
     }
 }
 
-/// Spinner and Kbd share a section, so their pages share this demo.
+/// The spinner at three text sizes, with its read-out label, and inside a button.
 #[component]
 fn SpinnerDemo() -> Element {
     rsx! {
         div {
-            p { class: "muted", "Announced as a status. It sizes with the text and holds still for reduced motion." }
+            p { class: "muted", "It sizes with the text around it and holds still for reduced motion." }
+            div { class: "element-row",
+                for (size, name) in [("--text-small", "Small text"), ("--text-body", "Body text"), ("--text-h2", "Heading")] {
+                    span { key: "{size}", style: "font-size: var({size})", Spinner { label: name } }
+                }
+            }
+            h2 { class: "element-subtitle", "Labels" }
+            p { class: "muted", "A status region reads its label out: Loading, unless you name the wait." }
             div { class: "element-row",
                 Spinner {}
                 Spinner { label: "Saving your changes" }
             }
-            h2 { class: "element-subtitle", "Keyboard keys" }
-            p { class: "muted",
-                "Press " Kbd { "Ctrl" } " + " Kbd { "K" } " to search, or "
-                Kbd { label: "Command", "⌘" } " + " Kbd { "K" } " on a Mac."
+            h2 { class: "element-subtitle", "In a button" }
+            p { class: "muted", "A button's content is not a live region, so the spinner's label names the button; the visible words are hidden so it is not said twice." }
+            div { class: "element-row",
+                Button { variant: ButtonVariant::Primary, disabled: true,
+                    Spinner { label: "Saving" }
+                    span { aria_hidden: "true", "Saving…" }
+                }
             }
+        }
+    }
+}
+
+/// Single key caps, combinations, and keys inside running text.
+#[component]
+fn KbdDemo() -> Element {
+    rsx! {
+        div {
+            p { class: "muted", "A symbol can carry a label, which screen readers read in its place." }
+            h2 { class: "element-subtitle", "Single keys" }
+            div { class: "element-row",
+                Kbd { "Esc" }
+                Kbd { "Enter" }
+                Kbd { "Shift" }
+                Kbd { label: "Command", "⌘" }
+                Kbd { label: "Up arrow", "↑" }
+            }
+            h2 { class: "element-subtitle", "Combinations" }
+            div { class: "element-row",
+                span { Kbd { "Ctrl" } " + " Kbd { "Shift" } " + " Kbd { "P" } }
+                span { Kbd { label: "Command", "⌘" } " + " Kbd { "K" } }
+            }
+            h2 { class: "element-subtitle", "In a sentence" }
+            p { "Press " Kbd { "Ctrl" } " + " Kbd { "K" } " to search, or " Kbd { label: "Command", "⌘" } " + " Kbd { "K" } " on a Mac." }
         }
     }
 }
@@ -194,9 +231,9 @@ fn AspectRatioDemo() -> Element {
         div {
             p { class: "muted", "Images cover it without stretching." }
             div { class: "grid-3",
-                AspectRatio { ratio: 16.0 / 9.0, p { class: "muted", "16 : 9" } }
-                AspectRatio { ratio: 4.0 / 3.0, p { class: "muted", "4 : 3" } }
-                AspectRatio { p { class: "muted", "1 : 1" } }
+                AspectRatio { ratio: 16.0 / 9.0, p { class: "muted aspect-ratio-label", "16 : 9" } }
+                AspectRatio { ratio: 4.0 / 3.0, p { class: "muted aspect-ratio-label", "4 : 3" } }
+                AspectRatio { p { class: "muted aspect-ratio-label", "1 : 1" } }
             }
         }
     }
@@ -785,30 +822,64 @@ fn AvatarDemo() -> Element {
     }
 }
 
-/// A toggle and both kinds of toggle group. Toggle and ToggleGroup share it.
+/// Single toggles: one up, one pressed, one disabled, then one whose state the page owns.
 #[component]
 fn ToggleDemo() -> Element {
+    let mut bold = use_signal(|| false);
+    let mut italic = use_signal(|| true);
     let mut pinned = use_signal(|| true);
-    let mut align = use_signal(|| vec!["left".to_string()]);
-    let mut styles = use_signal(|| vec!["b".to_string()]);
     rsx! {
         div {
-            p { class: "muted", "In a group, Tab reaches one toggle and the arrow keys move between them." }
+            p { class: "muted", "A native button with aria-pressed. Space or Enter presses it, and again lets it up." }
+            div { class: "element-row",
+                Toggle { pressed: bold(), onchange: move |on| bold.set(on), "Bold" }
+                Toggle { pressed: italic(), onchange: move |on| italic.set(on), "Italic" }
+                Toggle { pressed: false, disabled: true, "Disabled" }
+            }
+            h2 { class: "element-subtitle", "Controlled" }
+            p { class: "muted", "The page owns the state, so other controls can read and set it." }
             div { class: "element-row",
                 Toggle { pressed: pinned(), label: "Pin", onchange: move |on| pinned.set(on), "📌" }
+                span { id: "pin-state", class: "muted", aria_live: "polite", if pinned() { "Pinned" } else { "Not pinned" } }
+                Button { size: ButtonSize::Small, variant: ButtonVariant::Secondary, onclick: move |_| pinned.set(false), "Unpin" }
+            }
+        }
+    }
+}
+
+/// What a toggle group has pressed, for the line under it.
+fn pressed_list(values: &[String]) -> String {
+    if values.is_empty() { "nothing".into() } else { values.join(", ") }
+}
+
+/// A group that presses one at a time and a group that presses any number.
+#[component]
+fn ToggleGroupDemo() -> Element {
+    let mut align = use_signal(|| vec!["left".to_string()]);
+    let mut styles = use_signal(|| vec!["bold".to_string()]);
+    rsx! {
+        div {
+            p { class: "muted", "Tab reaches the group once; the arrow keys move between its toggles, and Space or Enter presses one." }
+            h2 { class: "element-subtitle", "One at a time" }
+            div { class: "element-row",
                 ToggleGroup {
                     label: "Alignment",
                     options: vec![SelectOption::new("left", "Left"), SelectOption::new("center", "Center"), SelectOption::new("right", "Right")],
                     value: align(),
                     onchange: move |v| align.set(v),
                 }
+                span { class: "muted", "Pressed: {pressed_list(&align())}" }
+            }
+            h2 { class: "element-subtitle", "Several at once" }
+            div { class: "element-row",
                 ToggleGroup {
                     label: "Text style",
                     multiple: true,
-                    options: vec![SelectOption::new("b", "Bold"), SelectOption::new("i", "Italic"), SelectOption::new("u", "Underline")],
+                    options: vec![SelectOption::new("bold", "Bold"), SelectOption::new("italic", "Italic"), SelectOption::new("underline", "Underline")],
                     value: styles(),
                     onchange: move |v| styles.set(v),
                 }
+                span { class: "muted", "Pressed: {pressed_list(&styles())}" }
             }
         }
     }
@@ -1306,17 +1377,16 @@ mod tests {
 
     /// Every Elements entry: a control its demo renders, and the snippet its page must show. The
     /// snippets are listed by hand so the test does not trust `demo()`.
-    /// Spinner and Kbd share one demo, as do Field, Input, Textarea and Select, Avatar and AvatarGroup,
-    /// Toggle and ToggleGroup, Message and Bubble, Suggestions and Suggestion, Attachments and
-    /// Attachment, InlineCitation and Sources, and Drawer and Sheet, so within those groups the demo
-    /// marker only proves the slug's own control is there. Where the snippet is shared too, see
-    /// `SHARED_SNIPPETS`.
+    /// Field, Input, Textarea and Select share one demo, as do Avatar and AvatarGroup, Message and
+    /// Bubble, Suggestions and Suggestion, Attachments and Attachment, InlineCitation and Sources, and
+    /// Drawer and Sheet, so within those groups the demo marker only proves the slug's own control is
+    /// there. Where the snippet is shared too, see `SHARED_SNIPPETS`.
     fn own_pages() -> Vec<(&'static str, &'static str, &'static str)> {
         vec![
         ("button", r#"id="counter""#, snippets::BUTTON),
         ("badge", r#"class="pill pill--success""#, snippets::BADGE),
-        ("spinner", r#"class="spinner"#, snippets::SPINNER),
-        ("kbd", "<kbd", snippets::KBD),
+        ("spinner", r#"class="spinner""#, snippets::SPINNER),
+        ("kbd", r#"<kbd class="kbd""#, snippets::KBD),
         ("aspect-ratio", r#"class="aspect-ratio"#, snippets::ASPECT_RATIO),
         ("separator", r#"class="separator-label""#, snippets::SEPARATOR),
         ("skeleton", r#"class="skeleton"#, snippets::SKELETON),
@@ -1350,8 +1420,8 @@ mod tests {
         ("breadcrumb", r#"aria-label="Show 2 more""#, snippets::BREADCRUMB),
         ("avatar", r#"<span class="avatar-initials" aria-hidden="true">AT</span>"#, snippets::AVATAR),
         ("avatar-group", r#"role="group" aria-label="Reviewers""#, snippets::AVATAR),
-        ("toggle", r#"aria-pressed="true" aria-label="Pin""#, snippets::TOGGLE),
-        ("toggle-group", r#"role="group" aria-label="Text style""#, snippets::TOGGLE),
+        ("toggle", r#"aria-label="Pin""#, snippets::TOGGLE),
+        ("toggle-group", r#"class="toggle-group""#, snippets::TOGGLE_GROUP),
         ("button-group", r#"role="group" aria-label="Text alignment""#, snippets::BUTTON_GROUP),
         ("pagination", r#"<li class="pagination-compact">Page 4 of 12</li>"#, snippets::PAGINATION),
         ("scroll-area", r#"aria-label="Release notes" tabindex="0""#, snippets::SCROLL_AREA),
@@ -1380,9 +1450,8 @@ mod tests {
     }
 
     /// Groups of slugs that intentionally show one snippet: each group's single example builds all of them.
-    const SHARED_SNIPPETS: [&[&str]; 8] = [
+    const SHARED_SNIPPETS: [&[&str]; 7] = [
         &["avatar", "avatar-group"],
-        &["toggle", "toggle-group"],
         &["message", "bubble"],
         &["suggestions", "suggestion"],
         &["attachments", "attachment"],
@@ -1544,7 +1613,7 @@ mod tests {
     /// The demo subheadings sit straight under the page h1, so they are h2s.
     #[test]
     fn the_demo_subheadings_are_second_level() {
-        for (path, text) in [("/elements/button", "In use"), ("/elements/kbd", "Keyboard keys"), ("/elements/spinner", "Keyboard keys")] {
+        for (path, text) in [("/elements/button", "In use"), ("/elements/kbd", "Combinations"), ("/elements/spinner", "In a button")] {
             let html = render_at(path);
             assert!(html.contains(&format!(r#"<h2 class="element-subtitle">{text}</h2>"#)), "{path}: {html}");
         }
@@ -1825,15 +1894,98 @@ mod tests {
         }
     }
 
+    /// The demo part of an element's page: between the demo slot and the code section.
+    fn demo_html(slug: &str) -> String {
+        let html = render_at(&format!("/elements/{slug}"));
+        let demo = html.split(r#"class="component-page-demo""#).nth(1).unwrap_or_else(|| panic!("{slug} has no demo: {html}"));
+        demo.split(r#"class="component-page-code""#).next().unwrap().to_string()
+    }
+
+    /// Spinner and Kbd, and Toggle and ToggleGroup, used to share a demo and a snippet (DAU-166). Each page now
+    /// shows its own component only, so its marker is missing from its partner's page.
     #[test]
-    fn its_page_demonstrates_a_toggle_and_both_kinds_of_group() {
-        let html = render_at("/elements/toggle");
-        assert!(html.contains(r#"class="toggle" type="button" aria-pressed="true" aria-label="Pin""#), "{html}");
-        assert!(html.contains(r#"role="group" aria-label="Alignment""#), "{html}");
-        assert!(html.contains(r#"role="group" aria-label="Text style""#), "{html}");
-        for text in ["Toggle {", "ToggleGroup {", "multiple: true"] {
+    fn spinner_kbd_toggle_and_toggle_group_each_have_a_demo_and_snippet_of_their_own() {
+        let marker = |slug: &str| own_pages().into_iter().find(|(s, _, _)| *s == slug).unwrap().1;
+        for (a, b) in [("spinner", "kbd"), ("toggle", "toggle-group")] {
+            let (da, db) = (demo_html(a), demo_html(b));
+            assert_ne!(da, db, "{a} and {b} show the same demo");
+            assert!(!db.contains(marker(a)), "the {b} page shows {a}'s {}: {db}", marker(a));
+            assert!(!da.contains(marker(b)), "the {a} page shows {b}'s {}: {da}", marker(b));
+            assert_ne!(snippets::snippet(a), snippets::snippet(b), "{a} and {b} show the same code");
+            assert!(snippet_group(a).is_none() && snippet_group(b).is_none(), "{a} or {b} is still in SHARED_SNIPPETS");
+        }
+        assert!(!snippets::TOGGLE.contains("ToggleGroup"), "the Toggle example shows a group: {}", snippets::TOGGLE);
+        assert!(!snippets::SPINNER.contains("Kbd") && !snippets::KBD.contains("Spinner"));
+    }
+
+    #[test]
+    fn its_page_demonstrates_spinner_sizes_labels_and_a_spinner_in_a_button() {
+        let demo = demo_html("spinner");
+        for (size, name) in [("--text-small", "Small text"), ("--text-body", "Body text"), ("--text-h2", "Heading")] {
+            assert!(demo.contains(&format!("font-size: var({size})")), "no {size} spinner: {demo}");
+            assert!(demo.contains(&format!(r#"<span class="sr-only">{name}</span>"#)), "the {size} spinner is not labelled {name}: {demo}");
+        }
+        assert!(!snippets::SPINNER.contains("speaks"), "a button's content is not a live region");
+        assert!(demo.contains(r#"<span class="sr-only">Saving your changes</span>"#), "{demo}");
+        let button = demo.split("<button").nth(1).unwrap_or_else(|| panic!("no button: {demo}"));
+        assert!(button.split("</button>").next().unwrap().contains(r#"class="spinner""#), "the button holds no spinner: {demo}");
+        for text in ["Spinner {}", "label: \"Saving your changes\"", "Button {"] {
+            assert!(snippets::SPINNER.contains(text), "the example leaves out {text:?}");
+        }
+    }
+
+    #[test]
+    fn its_page_demonstrates_single_keys_combinations_and_keys_in_a_sentence() {
+        let demo = demo_html("kbd");
+        for key in ["Esc", "Enter", "Shift"] {
+            assert!(demo.contains(&format!(r#"<kbd class="kbd">{key}</kbd>"#)), "no {key} key: {demo}");
+        }
+        assert!(demo.contains(r#"<span class="sr-only">Command</span>"#), "{demo}");
+        for heading in ["Single keys", "Combinations", "In a sentence"] {
+            assert!(demo.contains(&format!(r#"<h2 class="element-subtitle">{heading}</h2>"#)), "no {heading}: {demo}");
+        }
+        assert!(demo.contains("to search"), "{demo}");
+        for text in ["Kbd { \"Esc\" }", "Kbd { label: \"Command\", \"⌘\" }", "to search"] {
+            assert!(snippets::KBD.contains(text), "the example leaves out {text:?}");
+        }
+    }
+
+    #[test]
+    fn its_page_demonstrates_a_pressed_and_an_unpressed_toggle_and_a_controlled_one() {
+        let demo = demo_html("toggle");
+        assert!(demo.contains(r#"class="toggle" type="button" aria-pressed="false""#), "{demo}");
+        assert!(demo.contains(r#"class="toggle" type="button" aria-pressed="true""#), "{demo}");
+        assert!(demo.contains(r#"aria-pressed="true" aria-label="Pin""#), "{demo}");
+        assert!(demo.contains(r#"id="pin-state""#) && demo.contains(">Unpin</button>"), "the controlled toggle has no outside reader or setter: {demo}");
+        assert!(!demo.contains("toggle-group"), "{demo}");
+        for text in ["Toggle {", "pressed: pinned()", "onchange: move |on| pinned.set(on)", "pinned.set(false)", "aria_live: \"polite\""] {
             assert!(snippets::TOGGLE.contains(text), "the example leaves out {text:?}");
         }
+    }
+
+    #[test]
+    fn its_page_demonstrates_single_and_multiple_selection_groups() {
+        let demo = demo_html("toggle-group");
+        assert!(demo.contains(r#"role="group" aria-label="Alignment""#), "{demo}");
+        assert!(demo.contains(r#"role="group" aria-label="Text style""#), "{demo}");
+        assert!(demo.contains("arrow keys"), "the demo does not mention the arrow keys: {demo}");
+        assert!(!demo.contains(r#"aria-label="Pin""#), "{demo}");
+        for text in ["ToggleGroup {", "multiple: true", "value: align()"] {
+            assert!(snippets::TOGGLE_GROUP.contains(text), "the example leaves out {text:?}");
+        }
+    }
+
+    /// Each ratio's label sits in the middle of its block (DAU-166); tests/browser/test_demo_pairs.py measures it.
+    #[test]
+    fn the_aspect_ratio_labels_are_centred_in_their_blocks() {
+        let demo = demo_html("aspect-ratio");
+        for ratio in ["16 : 9", "4 : 3", "1 : 1"] {
+            assert!(demo.contains(&format!(r#"<p class="muted aspect-ratio-label">{ratio}</p>"#)), "{ratio}: {demo}");
+        }
+        let css = include_str!("../../assets/gallery.css");
+        let rule = css.split(".aspect-ratio > .aspect-ratio-label {").nth(1).expect("no label rule in gallery.css");
+        let rule = rule.split('}').next().unwrap();
+        assert!(rule.contains("place-items: center") && rule.contains("margin: 0"), "{rule}");
     }
 
     #[test]

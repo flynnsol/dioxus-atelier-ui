@@ -44,9 +44,25 @@ Badge { tone: BadgeTone::Danger, fill: BadgeFill::Solid, "Failed" }
 Badge { size: BadgeSize::Small, "Small" }               // Medium is the default; also Large"#;
 
 pub const SPINNER: &str = r#"Spinner {}                                // announces "Loading"
-Spinner { label: "Saving your changes" }"#;
-pub const KBD: &str = r#"Kbd { "Ctrl" } " + " Kbd { "K" }
-Kbd { label: "Command", "⌘" }   // shows the symbol, reads out the name"#;
+Spinner { label: "Saving your changes" }  // the label is read out, not shown
+
+// It sizes with its text, so set the font size around it.
+span { style: "font-size: var(--text-h2)", Spinner {} }
+
+// In a button: a button's content is not a live region, so the spinner's label becomes the
+// button's accessible name ("Saving"); hide the visible words so the name is not doubled.
+Button { variant: ButtonVariant::Primary, disabled: true,
+    Spinner { label: "Saving" }
+    span { aria_hidden: "true", "Saving…" }
+}"#;
+pub const KBD: &str = r#"Kbd { "Esc" }
+Kbd { label: "Command", "⌘" }   // shows the symbol, reads out the name
+
+// A combination is keys with a plus between them.
+Kbd { "Ctrl" } " + " Kbd { "Shift" } " + " Kbd { "P" }
+
+// In running text.
+p { "Press " Kbd { "Ctrl" } " + " Kbd { "K" } " to search." }"#;
 pub const ASPECT_RATIO: &str = r#"AspectRatio { ratio: 16.0 / 9.0, img { src: "/photo.jpg", alt: "A view" } }
 AspectRatio { video { src: "/clip.mp4" } }        // a square by default"#;
 
@@ -123,9 +139,17 @@ AvatarGroup {
     label: "Reviewers",
 }"#;
 
-pub const TOGGLE: &str = r#"let mut pinned = use_signal(|| false);
-Toggle { pressed: pinned(), label: "Pin", onchange: move |on| pinned.set(on), "📌" }   // label names an icon-only toggle
+pub const TOGGLE: &str = r#"let mut bold = use_signal(|| false);
+Toggle { pressed: bold(), onchange: move |on| bold.set(on), "Bold" }   // aria-pressed follows `pressed`
+Toggle { pressed: false, disabled: true, "Disabled" }
 
+// Controlled: the page owns the state, so anything else can read or set it.
+let mut pinned = use_signal(|| true);
+Toggle { pressed: pinned(), label: "Pin", onchange: move |on| pinned.set(on), "📌" }   // label names an icon-only toggle
+span { aria_live: "polite", if pinned() { "Pinned" } else { "Not pinned" } }
+Button { onclick: move |_| pinned.set(false), "Unpin" }"#;
+
+pub const TOGGLE_GROUP: &str = r#"// Tab reaches the group once; the arrow keys move between its toggles.
 let mut align = use_signal(|| vec!["left".to_string()]);
 ToggleGroup {   // presses one, or none
     label: "Alignment",
@@ -133,11 +157,12 @@ ToggleGroup {   // presses one, or none
     value: align(),
     onchange: move |v| align.set(v),
 }
-let mut styles = use_signal(|| vec!["b".to_string()]);
+
+let mut styles = use_signal(|| vec!["bold".to_string()]);
 ToggleGroup {   // presses any number
     label: "Text style",
     multiple: true,
-    options: vec![SelectOption::new("b", "Bold"), SelectOption::new("i", "Italic"), SelectOption::new("u", "Underline")],
+    options: vec![SelectOption::new("bold", "Bold"), SelectOption::new("italic", "Italic"), SelectOption::new("underline", "Underline")],
     value: styles(),
     onchange: move |v| styles.set(v),
 }"#;
@@ -664,7 +689,8 @@ pub fn snippet(slug: &str) -> Option<&'static str> {
         "breadcrumb" => BREADCRUMB,
         "avatar" | "avatar-group" => AVATAR,
         "pagination" => PAGINATION,
-        "toggle" | "toggle-group" => TOGGLE,
+        "toggle" => TOGGLE,
+        "toggle-group" => TOGGLE_GROUP,
         "button-group" => BUTTON_GROUP,
         "scroll-area" => SCROLL_AREA,
         "table" => TABLE,
@@ -739,6 +765,7 @@ pub fn all() -> Vec<&'static str> {
     all.push(AVATAR);
     all.push(SLIDER);
     all.push(TOGGLE);
+    all.push(TOGGLE_GROUP);
 
     all.push(NATIVE_SELECT);
 
@@ -817,7 +844,6 @@ mod tests {
             ("sheet", DRAWER),
             ("tab-panel", TABS),
             ("avatar-group", AVATAR),
-            ("toggle-group", TOGGLE),
             ("suggestion", SUGGESTIONS),
             ("attachment", ATTACHMENTS),
             ("sources", CITATIONS),
