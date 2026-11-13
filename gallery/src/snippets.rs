@@ -742,8 +742,9 @@ pub const TAB_PANEL: &str = r#"Tabs { labels: vec!["Plan".to_string(), "Usage".t
             Badge { tone: BadgeTone::Accent, "Current" }
             Badge { fill: BadgeFill::Soft, "Renews 1 December" }
         }
+        div { class: "element-row", Button { variant: ButtonVariant::Secondary, "Change plan" } }
     }
-    TabPanel { index: 1,
+    TabPanel { index: 1,       // the panel you leave is inert at once, so its Button cannot take focus mid-fade
         p { "12,400 of 50,000 requests used." }
         Button { variant: ButtonVariant::Primary, "Raise the limit" }
     }

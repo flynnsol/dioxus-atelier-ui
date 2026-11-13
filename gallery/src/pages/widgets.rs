@@ -110,7 +110,7 @@ fn TabsDemo() -> Element {
     rsx! {
         p { class: "muted",
             "Starts on Specifications. Click, or focus a tab and use Left, Right, Home and End. "
-            "The tabs share the row equally, so on a narrow phone a label longer than its share breaks across two lines rather than scrolling the page."
+            "The tabs share the row equally and each label stays on one line. On a narrow phone where they do not fit, the tab list scrolls sideways by itself, the page does not, its edges fade where there is more, and selecting a tab brings it fully into view."
         }
         div { class: "widget-demo",
             Tabs { labels: vec!["Overview".to_string(), "Specifications".to_string(), "Reviews".to_string()], initial: 1,
@@ -135,8 +135,8 @@ fn TabPanelDemo() -> Element {
                         Badge { tone: BadgeTone::Accent, "Current" }
                         Badge { fill: BadgeFill::Soft, "Renews 1 December" }
                     }
+                    div { class: "element-row", Button { variant: ButtonVariant::Secondary, "Change plan" } }
                 }
-                // The Button sits in the second panel: during the cross-fade an outgoing panel's controls can still take focus (see DAU-174).
                 TabPanel { index: 1,
                     p { "12,400 of 50,000 requests used." }
                     Button { variant: ButtonVariant::Primary, "Raise the limit" }

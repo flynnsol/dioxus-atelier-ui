@@ -106,13 +106,55 @@
   to { opacity: 1; filter: none; transform: none; }
 }
 
-/* Tabs (recipe 18). Equal-width tabs; Rust sets --tab-index and --tab-count. */
+/* Tabs (recipe 18). Equal-width tabs; Rust sets --tab-index and --tab-count. Each label stays on one line;
+   when the labels do not fit (a narrow phone) the list scrolls sideways inside .tab-scroll, never the page,
+   with the scrollbar hidden like .suggestions--scroll. Selecting a tab (click or arrow keys) scrolls it fully
+   into view, clear of the scroll padding, which is as wide as the edge fades. */
 .tabs { position: relative; }
-.tab-list { position: relative; display: flex; border-bottom: 1px solid var(--color-border); }
+.tab-scroll {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+  scroll-padding-inline: var(--space-8);
+  scrollbar-width: none;
+}
+.tab-scroll::-webkit-scrollbar { display: none; }
+/* Edge fades show there is more to scroll: an edge fades only while there is more beyond it. A scroll-driven
+   animation sets the two widths from the scroll position; a list with nothing to scroll has an inactive
+   timeline, so both stay 0px. It follows scrolling, not time, so reduced motion keeps it. Browsers without
+   scroll timelines show no fade. */
+@property --tab-fade-start { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --tab-fade-end { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@keyframes tab-scroll-fade {
+  from { --tab-fade-start: 0px; --tab-fade-end: var(--space-8); }
+  10% { --tab-fade-start: var(--space-8); }
+  90% { --tab-fade-end: var(--space-8); }
+  to { --tab-fade-start: var(--space-8); --tab-fade-end: 0px; }
+}
+@supports (animation-timeline: scroll()) {
+  .tab-scroll {
+    --tab-fade-dir: to right;
+    mask-image: linear-gradient(var(--tab-fade-dir), transparent, #000 var(--tab-fade-start), #000 calc(100% - var(--tab-fade-end)), transparent);
+    animation: tab-scroll-fade linear both;
+    animation-duration: auto !important;   /* a scroll timeline sets it; outlasts the reduced-motion 0.01ms */
+    animation-timeline: scroll(self inline);
+  }
+  .tab-scroll:dir(rtl) { --tab-fade-dir: to left; }
+}
+/* Columns of 1fr in a max-content grid are all as wide as the widest label, and at least share the row, so
+   the indicator (one column wide) still lines up under the selected tab. */
+.tab-list {
+  position: relative;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  width: max-content;
+  min-width: 100%;
+  border-bottom: 1px solid var(--color-border);
+}
 .tab {
-  flex: 1;
-  min-width: 0;                 /* equal widths even when a label is longer than its share on a phone */
-  overflow-wrap: anywhere;      /* last resort at 320px: break the word rather than scroll the page */
+  white-space: nowrap;          /* a label never breaks, least of all inside a word */
+  scroll-snap-align: start;
   min-height: 44px;
   padding: var(--space-3) var(--space-2);
   background: none;
@@ -123,6 +165,7 @@
   transition: color var(--dur-fast) var(--ease-out);
 }
 .tab[aria-selected="true"] { color: var(--color-text); }
+.tab:focus-visible { outline-offset: -2px; }   /* inside the tab, so the scroll box does not clip the ring */
 @media (min-width: 48rem) { .tab { padding-inline: var(--space-4); } }
 .tab-indicator {
   position: absolute;
@@ -134,7 +177,10 @@
   transform: translateX(calc(var(--tab-index, 0) * 100%));
   transition: transform var(--dur-base) var(--ease-in-out);
 }
+.tab-indicator:dir(rtl) { left: auto; right: 0; transform: translateX(calc(var(--tab-index, 0) * -100%)); }
 .tab-panels { display: grid; padding-top: var(--space-6); }
+/* A panel that is not selected is inert (set by Rust) at once, so it cannot take focus or clicks while its
+   opacity fades; visibility follows when the fade ends. */
 .tab-panel {
   grid-area: 1 / 1;
   opacity: 0;
