@@ -1139,42 +1139,12 @@ class PalettePicker(BrowserCase):
                 pg.goto(URL + "/"); pg.wait_for_selector("main h1"); pg.wait_for_timeout(900)
                 # Home and the pages of what the long Elements, Widgets and Foundations pages used to show.
                 for path in every_page(pg, ("/elements/", "/widgets/", "/foundations/")):
-                    key = f"{slug} {scheme} {path}"
-                    known = self.KNOWN_LOW.get(key, set())
-                    if rows := [r for r in pg.evaluate(self.CONTRAST_AUDIT) if (r[0], r[1]) not in known]:
-                        low[key] = rows
+                    if rows := pg.evaluate(self.CONTRAST_AUDIT):
+                        low[f"{slug} {scheme} {path}"] = rows
                 pg.close()
+        # Once known bugs (DAU-162): in some light palettes muted text on the alternate surface (a soft badge, an
+        # input group's addon, the aspect-ratio labels) and accent text on a soft accent badge fell to 4.1-4.49:1.
         self.assertEqual(low, {})
-
-    # Known gallery bugs: text just under 4.5:1 in some light palettes, "<palette> <theme> <path>": {(class, text)}.
-    # Left out of the audit above, which still checks everything else on these pages, and pinned by the test below.
-    # --color-text-muted on --color-surface-alt (.pill--soft "Archived", .input-group-addon, the aspect-ratio demo labels)
-    # and --color-accent-text on the 16% accent mix of .pill--soft.pill--accent ("Beta") fall to 4.1-4.49:1.
-    KNOWN_LOW = {
-        "ink-and-coral light /elements/badge": {("pill", "Beta")},
-        "meadow-cream light /elements/aspect-ratio": {("muted", "16 : 9"), ("muted", "4 : 3"), ("muted", "1 : 1")},
-        "meadow-cream light /elements/badge": {("pill", "Archived")},
-        "meadow-cream light /elements/input-group": {("input-group-addon", "https://"), ("input-group-addon", ".com")},
-        "ocean-glass light /elements/aspect-ratio": {("muted", "16 : 9"), ("muted", "4 : 3"), ("muted", "1 : 1")},
-        "ocean-glass light /elements/badge": {("pill", "Archived"), ("pill", "Beta")},
-        "ocean-glass light /elements/input-group": {("input-group-addon", "https://"), ("input-group-addon", ".com")},
-        "olive-mist light /elements/badge": {("pill", "Beta")},
-    }
-
-    def test_known_bug_soft_badges_and_muted_text_on_surface_alt_are_under_4_5_to_1(self):
-        # One subtest per KNOWN_LOW entry: each known row must still be on its page and still under its threshold.
-        # When one is fixed, its subtest fails: remove that row (or the whole entry) from KNOWN_LOW.
-        self.assertIn("chromium", BROWSERS)
-        br = BROWSERS["chromium"]
-        for key, known in self.KNOWN_LOW.items():
-            with self.subTest(key=key):
-                slug, scheme, path = key.split(" ")
-                ctx = br.new_context(viewport={"width": 1280, "height": 900}, color_scheme=scheme, reduced_motion="reduce"); self.addCleanup(ctx.close)
-                pg = ctx.new_page(); pg.add_init_script(f"localStorage.setItem('atelier-palette','{slug}')")
-                pg.goto(URL + path); pg.wait_for_selector("main h1"); pg.wait_for_timeout(900)   # a timeout here is an error, not "fixed"
-                self.assertEqual(pg.evaluate("[document.documentElement.dataset.palette, location.pathname]"), [slug, path], f"{key}: the page did not load as asked")
-                still = {(r[0], r[1]) for r in pg.evaluate(self.CONTRAST_AUDIT) if (r[0], r[1]) in known and r[2] < r[3]}
-                self.assertEqual(still, known, f"{key}: {sorted(known - still)} now pass: remove them from this KNOWN_LOW entry")
 
 
 class Layout(BrowserCase):
