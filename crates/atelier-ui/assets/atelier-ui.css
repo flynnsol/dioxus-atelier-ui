@@ -4167,3 +4167,38 @@ a.item-main[href], button.item-main:not(:disabled) { cursor: pointer; }
   .banner-dismiss { transition: none !important; }
 }
 /* end Banner */
+
+/* Rating: a row of SVG stars. Each is an outline (the muted text colour) over the same star filled with the
+   text-safe accent, and data-fill shows all, half or none of the fill, so a value is told by shape as well as colour.
+   As an input each star is a 44px radio target with a focus ring; as a display (role="img") the stars sit tight at
+   text size. A half star fills its start half, from the right right to left. Nothing moves but the hover tint. */
+.rating { display: inline-flex; flex-wrap: wrap; align-items: center; max-width: 100%; }
+/* The first and last stars' drawings line up with the text around them; their 44px targets reach past it. */
+.rating:not(.rating--readonly) { margin-inline: calc((var(--space-6) - 44px) / 2); }
+.rating .rating-cell {
+  display: inline-grid;
+  place-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+.rating--readonly .rating-cell { display: inline-grid; place-items: center; min-width: 0; min-height: 0; cursor: default; }
+.rating .rating-cell:focus-visible { outline: 2px solid var(--color-accent-text); outline-offset: -2px; }
+.rating-star { position: relative; display: block; width: var(--space-6); height: var(--space-6); }
+.rating--readonly .rating-star { width: var(--space-4); height: var(--space-4); }
+.rating-star svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.rating-star-fill { fill: var(--color-accent-text); }
+.rating-star-outline { color: var(--color-text-muted); }
+.rating-star[data-fill="full"] .rating-star-outline { color: var(--color-accent-text); }
+.rating-star[data-fill="empty"] .rating-star-fill { display: none; }
+.rating-star[data-fill="half"] .rating-star-fill { clip-path: inset(0 50% 0 0); }
+[dir="rtl"] .rating-star[data-fill="half"] .rating-star-fill { clip-path: inset(0 0 0 50%); }
+@media (hover: hover) and (pointer: fine) {
+  .rating:not(.rating--readonly) .rating-cell:hover { background: var(--color-surface-alt); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rating .rating-cell { transition: none !important; }
+}
+/* end Rating */

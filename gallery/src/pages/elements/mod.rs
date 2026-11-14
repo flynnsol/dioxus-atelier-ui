@@ -74,6 +74,7 @@ pub mod prompt_input;
 pub mod queue;
 pub mod questionnaire;
 pub mod radio_group;
+pub mod rating;
 pub mod reasoning;
 pub mod resizable;
 pub mod resizable_panel;
@@ -120,6 +121,7 @@ pub const PAGES: &[Page] = &[
     page!("radio-group", radio_group),
     page!("progress", progress),
     page!("slider", slider),
+    page!("rating", rating),
     page!("empty-state", empty_state),
     page!("alert", alert),
     page!("banner", banner),

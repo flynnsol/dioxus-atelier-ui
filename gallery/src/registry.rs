@@ -112,6 +112,7 @@ pub fn all() -> &'static [Entry] {
         e("RadioGroup", Elements, "radio-group", "A group of radios that picks one option, with arrow-key support."),
         e("Progress", Elements, "progress", "A bar that shows how far a task has got, or that it is still going."),
         e("Slider", Elements, "slider", "A range slider that picks a number, with arrow-key support."),
+        e("Rating", Elements, "rating", "A star rating input with arrow keys and 44px stars, or a read-only display with half stars, named in words."),
         e("EmptyState", Elements, "empty-state", "An icon, headline, text and action for a screen with nothing to show."),
         e("Alert", Elements, "alert", "An inline info, success, warning or danger message with an optional close."),
         e("Banner", Elements, "banner", "A full-width announcement bar in a status tone, with an optional action and a dismiss button the caller controls."),
