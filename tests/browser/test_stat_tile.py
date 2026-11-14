@@ -20,11 +20,14 @@ except ImportError:  # pragma: no cover
 
 ROW = "#stat-tiles"
 
-# Records every number each tile's animated figure shows, from the first frame, in window.__seen[label].
-RECORD_JS = """(() => { window.__seen = {};
+# Records every number each tile's animated figure shows, from the first frame, in window.__seen[label], and when it
+# first left 0 and last changed (ms) in window.__span[label].
+RECORD_JS = """(() => { window.__seen = {}; window.__span = {};
   const note = () => document.querySelectorAll('.stat-tile').forEach(t => {
     const n = t.querySelector('.stat-number > [aria-hidden=true]'); if (!n) return;
-    const k = t.querySelector('.stat-tile-label').textContent; (window.__seen[k] = window.__seen[k] || new Set()).add(n.textContent) });
+    const k = t.querySelector('.stat-tile-label').textContent, v = n.textContent, seen = (window.__seen[k] = window.__seen[k] || new Set());
+    if (v !== '0' && !seen.has(v)) { const s = (window.__span[k] = window.__span[k] || [performance.now(), 0]); s[1] = performance.now() }
+    seen.add(v) });
   new MutationObserver(note).observe(document, { subtree: true, childList: true, characterData: true }) })()"""
 
 
@@ -50,6 +53,10 @@ class StatTile(harness.BrowserCase):
 
     def seen(self, pg, label):
         return pg.evaluate(f"[...(window.__seen[{label!r}] || [])]")
+
+    def span(self, pg, label):
+        """How long (ms) the figure took from first leaving 0 to its last change."""
+        return pg.evaluate(f"(s => s[1] - s[0])(window.__span[{label!r}])")
 
     @per_browser
     def test_each_tile_is_a_group_named_by_its_label_with_its_trend_in_words(self, name, br):
@@ -77,6 +84,7 @@ class StatTile(harness.BrowserCase):
         expect(pg.locator(f"{ROW} .stat-tile").nth(2).locator(".stat-number > [aria-hidden=true]")).to_have_text("1,284", timeout=10000)
         between = [v for v in self.seen(pg, "Revenue") if v not in ("0", "48,200")]
         self.assertTrue(between, f"{name}: the figure jumped without counting: {self.seen(pg, 'Revenue')}")
+        self.assertGreaterEqual(self.span(pg, "Revenue"), 500, f"{name}: the count is over too soon to be seen")
         self.assertEqual(pg.errs, [], name)
 
     @per_browser
@@ -84,7 +92,9 @@ class StatTile(harness.BrowserCase):
         pg = self.open_recording(br, "reduce")
         figure = pg.locator(f"{ROW} .stat-tile").first.locator(".stat-number > [aria-hidden=true]")
         expect(figure).to_have_text("48,200", timeout=3000)
-        self.assertLessEqual(set(self.seen(pg, "Revenue")), {"0", "48,200"}, name)
+        # The tween is cut to 1ms, so the number lands within a frame or two of leaving 0 (a slow frame may still show
+        # one value on the way, so the time is checked, not the values).
+        self.assertLessEqual(self.span(pg, "Revenue"), 250, f"{name}: {self.seen(pg, 'Revenue')}")
 
     @per_browser
     def test_the_row_fits_every_width_one_column_on_a_phone_and_several_on_a_desktop(self, name, br):
