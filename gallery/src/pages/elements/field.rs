@@ -19,7 +19,15 @@ form { onsubmit: move |e| { e.prevent_default(); /* check the fields, set `error
         error: error(),            // empty means no error; set it to announce one
         oninput: move |v: String| email.set(v),
     }
-    Field { id: "nickname", label: "Nickname", hint: "Optional.", value: nickname(), oninput: move |v: String| nickname.set(v) }
+    Field {
+        id: "nickname",
+        label: "Nickname",
+        hint: "Optional.",
+        maxlength: 24,                 // the native limit
+        show_count: true,              // "21 characters left", read on focus; spoken only at 20 left and none left
+        value: nickname(),
+        oninput: move |v: String| nickname.set(v),
+    }
     Field {                                  // the same label, hint and error around the custom Select
         id: "role",
         label: "Role",
@@ -95,6 +103,8 @@ fn FieldDemo() -> Element {
                     id: "nickname",
                     label: "Nickname",
                     hint: "Optional.",
+                    maxlength: 24,
+                    show_count: true,
                     value: nickname(),
                     oninput: move |v: String| nickname.set(v),
                 }
@@ -123,6 +133,21 @@ fn FieldDemo() -> Element {
                     }
                 }
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::pages::elements::demo_html;
+
+    #[test]
+    fn the_nickname_has_a_native_limit_and_a_count_read_on_focus_as_in_its_example() {
+        let demo = demo_html("field");
+        assert!(demo.contains(r#"maxlength="24""#) && demo.contains(r#"aria-describedby="nickname-hint nickname-count""#), "{demo}");
+        assert!(demo.contains(r#"<p class="field-hint field-count" id="nickname-count">24 characters left</p>"#), "{demo}");
+        for text in ["maxlength: 24", "show_count: true"] {
+            assert!(super::SNIPPET.contains(text), "the example leaves out {text:?}");
         }
     }
 }

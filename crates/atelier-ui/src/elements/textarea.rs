@@ -15,6 +15,9 @@ pub fn Textarea(
     #[props(default)] disabled: bool,
     #[props(default)] invalid: bool,
     #[props(default)] describedby: String,
+    /// The native `maxlength`: the browser stops typing and pasting past it (in UTF-16 code units).
+    #[props(default, into)]
+    maxlength: Option<u32>,
     #[props(default)] oninput: EventHandler<String>,
 ) -> Element {
     rsx! {
@@ -23,6 +26,7 @@ pub fn Textarea(
             id: non_empty(&id),
             name: non_empty(&name),
             rows: "{rows}",
+            maxlength: maxlength.map(|n| n.to_string()),
             placeholder: non_empty(&placeholder),
             required: if required { Some("true") } else { None },
             disabled: if disabled { Some("true") } else { None },
@@ -77,5 +81,14 @@ mod tests {
         assert!(html.contains(r#"name="message""#) && html.contains(r#"rows="6""#), "{html}");
         assert!(html.contains("required") && html.contains("disabled"), "{html}");
         assert!(html.contains(r#"aria-invalid="true""#) && html.contains(r#"aria-describedby="m-hint m-error""#), "{html}");
+        assert!(!html.contains("maxlength"), "{html}");
+    }
+
+    #[test]
+    fn maxlength_is_the_native_attribute() {
+        fn app() -> Element {
+            rsx! { Textarea { id: "m", maxlength: 280u32 } }
+        }
+        assert!(render(app).contains(r#"maxlength="280""#));
     }
 }

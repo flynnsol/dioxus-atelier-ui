@@ -57,6 +57,9 @@ pub fn Input(
     #[props(default)] invalid: bool,
     /// Space-separated ids of the elements that describe this input (a hint, an error).
     #[props(default)] describedby: String,
+    /// The native `maxlength`: the browser stops typing and pasting past it (in UTF-16 code units).
+    #[props(default, into)]
+    maxlength: Option<u32>,
     #[props(default)] oninput: EventHandler<String>,
 ) -> Element {
     rsx! {
@@ -65,6 +68,7 @@ pub fn Input(
             id: non_empty(&id),
             name: non_empty(&name),
             r#type: input_type.as_str(),
+            maxlength: maxlength.map(|n| n.to_string()),
             value: "{value}",
             placeholder: non_empty(&placeholder),
             autocomplete: non_empty(&autocomplete),
@@ -117,5 +121,14 @@ mod tests {
         assert!(html.contains(r#"type="email""#) && html.contains(r#"name="email""#) && html.contains(r#"value="a@b.c""#), "{html}");
         assert!(html.contains("required") && html.contains("disabled"), "{html}");
         assert!(html.contains(r#"aria-invalid="true""#) && html.contains(r#"aria-describedby="e-hint e-error""#), "{html}");
+        assert!(!html.contains("maxlength"), "{html}");
+    }
+
+    #[test]
+    fn maxlength_is_the_native_attribute() {
+        fn app() -> Element {
+            rsx! { Input { id: "n", maxlength: 12u32 } }
+        }
+        assert!(render(app).contains(r#"maxlength="12""#));
     }
 }
