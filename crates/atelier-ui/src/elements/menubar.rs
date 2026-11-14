@@ -22,7 +22,8 @@ pub enum MenubarItemKind {
 }
 
 /// One entry in a [`MenubarMenu`]. Build it with [`MenubarItem::action`], [`MenubarItem::checkbox`],
-/// [`MenubarItem::radio`] or [`MenubarItem::separator`], then [`MenubarItem::shortcut`] and [`MenubarItem::disabled`].
+/// [`MenubarItem::radio`] or [`MenubarItem::separator`], then [`MenubarItem::shortcut`], [`MenubarItem::disabled`]
+/// and [`MenubarItem::group`].
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct MenubarItem {
     /// What `onselect` receives when the item is chosen; unique within the bar.
@@ -36,6 +37,9 @@ pub struct MenubarItem {
     pub shortcut: String,
     /// Shown dimmed, skipped by the arrow keys and type-ahead, and never chosen.
     pub disabled: bool,
+    /// On the first of a run of radio choices: names the run, which is drawn as one `role="group"`. Each run of
+    /// consecutive radio items is a group, named or not.
+    pub group: String,
 }
 
 impl MenubarItem {
@@ -62,6 +66,10 @@ impl MenubarItem {
     /// Dim the item and take it out of the keyboard's reach.
     pub fn disabled(self, disabled: bool) -> Self {
         Self { disabled, ..self }
+    }
+    /// Name the run of radio choices this item starts, such as "Zoom".
+    pub fn group(self, label: impl Into<String>) -> Self {
+        Self { group: label.into(), ..self }
     }
     /// Whether focus may land on it: not a separator and not disabled.
     pub fn focusable(&self) -> bool {
@@ -258,13 +266,82 @@ pub fn menubar_shortcut_hint(keys: &str) -> String {
         .join(" ")
 }
 
-/// Focus the element `id` once it is shown: a menu that has just opened is drawn on the next frame or so.
-fn focus_script(id: &str) -> String {
+/// The menu's entries in the order drawn: each run of consecutive radio items as one group (`true`), every other
+/// entry on its own (`false`), by index.
+pub(crate) fn menubar_segments(items: &[MenubarItem]) -> Vec<(bool, Vec<usize>)> {
+    let mut out: Vec<(bool, Vec<usize>)> = Vec::new();
+    for (j, item) in items.iter().enumerate() {
+        let radio = matches!(item.kind, MenubarItemKind::Radio(_));
+        match out.last_mut() {
+            Some((true, run)) if radio => run.push(j),
+            _ => out.push((radio, vec![j])),
+        }
+    }
+    out
+}
+
+/// The first item id used twice in one bar, if any: `onselect` could not tell those items apart.
+pub(crate) fn menubar_duplicate_id(menus: &[MenubarMenu]) -> Option<&str> {
+    let mut seen = std::collections::HashSet::new();
+    menus.iter().flat_map(|m| &m.items).filter(|i| i.kind != MenubarItemKind::Separator).map(|i| i.id.as_str()).find(|id| !seen.insert(*id))
+}
+
+/// Focus the element `id` and send whether focus landed. With `wait` (a menu that has just opened, drawn on the next
+/// frame or so) it tries for 20 frames; otherwise only now.
+fn focus_script(id: &str, wait: bool) -> String {
     format!(
-        "(() => {{ let n = 20; const go = () => {{ const e = document.getElementById('{}'); \
-         if (e && e.getClientRects().length) e.focus(); else if (n-- > 0) requestAnimationFrame(go); }}; go(); }})()",
+        "(() => {{ let n = {}; const go = () => {{ const e = document.getElementById('{}'); \
+         if (e && e.getClientRects().length) {{ e.focus(); dioxus.send(true); }} else if (n-- > 0) requestAnimationFrame(go); else dioxus.send(false); }}; go(); }})()",
+        if wait { 20 } else { 0 },
         js_str(id)
     )
+}
+
+/// Once menu `popup` is shown: on a phone (where it is a fixed sheet) keep its button `trigger` in sight, moving the
+/// sheet to the top edge (`data-sheet="top"`) when the button is in the lower half and scrolling the page if it still
+/// covers it, as `keep_clear_script` does for the popover; from 48rem align it to its button's end
+/// (`data-align="end"`) when it would cross the viewport's edge (16px gutters).
+fn place_script(trigger: &str, popup: &str) -> String {
+    format!(
+        "(() => {{ let n = 20; const go = () => {{ const t = document.getElementById('{t}'), p = document.getElementById('{p}'); if (!t || !p) return; \
+         if (!p.getClientRects().length) {{ if (n-- > 0) requestAnimationFrame(go); return; }} delete p.dataset.align; delete p.dataset.sheet; \
+         const r = t.getBoundingClientRect(); \
+         if (getComputedStyle(p).position === 'fixed') {{ if (r.top + r.bottom > innerHeight) p.dataset.sheet = 'top'; \
+         const q = p.getBoundingClientRect(); if (r.bottom + 8 > q.top && r.top - 8 < q.bottom) scrollBy(0, p.dataset.sheet ? r.top - q.bottom - 8 : r.bottom - q.top + 8); return; }} \
+         const q = p.getBoundingClientRect(), vw = document.documentElement.clientWidth; \
+         if (q.right > vw - 16 || q.left < 16) p.dataset.align = 'end'; }}; go(); }})()",
+        t = js_str(trigger),
+        p = js_str(popup),
+    )
+}
+
+/// Focus `id` at once when it is shown (a button, or an item of a menu already open). Only in the browser.
+#[cfg(all(target_arch = "wasm32", feature = "web"))]
+fn focus_now(id: &str) -> bool {
+    use wasm_bindgen::JsCast;
+    let el = web_sys::window().and_then(|w| w.document()).and_then(|d| d.get_element_by_id(id)).and_then(|e| e.dyn_into::<web_sys::HtmlElement>().ok());
+    match el {
+        Some(el) if el.offset_width() > 0 || el.offset_height() > 0 => el.focus().is_ok(),
+        _ => false,
+    }
+}
+
+#[cfg(not(all(target_arch = "wasm32", feature = "web")))]
+fn focus_now(_id: &str) -> bool {
+    false
+}
+
+/// Whether the element `id` is laid out right to left, read when a key is pressed. Only in the browser.
+#[cfg(all(target_arch = "wasm32", feature = "web"))]
+fn is_rtl(id: &str) -> bool {
+    let Some(w) = web_sys::window() else { return false };
+    let el = w.document().and_then(|d| d.get_element_by_id(id));
+    el.and_then(|e| w.get_computed_style(&e).ok().flatten()).and_then(|s| s.get_property_value("direction").ok()).is_some_and(|d| d == "rtl")
+}
+
+#[cfg(not(all(target_arch = "wasm32", feature = "web")))]
+fn is_rtl(_id: &str) -> bool {
+    false
 }
 
 /// Shared by the bar's handlers.
@@ -273,7 +350,6 @@ struct Bar {
     base: String,
     menus: Rc<Vec<MenubarMenu>>,
     state: Signal<MenubarState>,
-    rtl: Signal<bool>,
     onselect: EventHandler<String>,
 }
 
@@ -289,22 +365,40 @@ impl Bar {
         }
         let next = menubar_step(from, e, &self.menus);
         let mut state = self.state;
-        if next != *state.peek() {
+        let before = *state.peek();
+        if next != before {
             state.set(next);
         }
-        if focus {
-            let id = match next.item {
-                Some(j) => item_id(&self.base, next.active, j),
-                None => self.trigger(next.active),
-            };
-            document::eval(&focus_script(&id));
+        let opened = next.open.filter(|&i| before.open != Some(i));
+        if let Some(i) = opened {
+            document::eval(&place_script(&self.trigger(i), &format!("{}-menu-{i}", self.base)));
         }
+        if !focus {
+            return;
+        }
+        let id = match next.item {
+            Some(j) => item_id(&self.base, next.active, j),
+            None => self.trigger(next.active),
+        };
+        if focus_now(&id) {
+            return;
+        }
+        // A menu that has just opened is drawn a frame or so later; if focus never lands, forget the item, so the
+        // next key starts from where focus really is.
+        let mut landed = document::eval(&focus_script(&id, next.item.is_some()));
+        spawn(async move {
+            if let Ok(false) = landed.recv::<bool>().await {
+                if state.peek().item == next.item && next.item.is_some() {
+                    state.set(MenubarState { item: None, ..next });
+                }
+            }
+        });
     }
     /// A key from a button (`from` has no item) or from an item.
     fn key(&self, e: &KeyboardEvent, from: MenubarState) {
         let m = e.modifiers();
         let modified = m.ctrl() || m.alt() || m.meta();
-        let Some(key) = menubar_key(&e.key().to_string(), modified, *self.rtl.peek()) else { return };
+        let Some(key) = menubar_key(&e.key().to_string(), modified, is_rtl(&self.base)) else { return };
         let leave_alone = key == MenubarKey::Tab || (key == MenubarKey::Close && from.open.is_none());
         if !leave_alone {
             e.prevent_default();
@@ -350,12 +444,17 @@ fn item_id(base: &str, i: usize, j: usize) -> String {
 /// outside closes it. Disabled items are shown dimmed and skipped. With a mouse, moving onto another button while a
 /// menu is open opens that one. A shortcut is shown as a hint and named in `aria-keyshortcuts`, but not bound.
 ///
-/// On a phone the bar keeps its row and scrolls sideways inside itself (never the page), and an open menu is a
-/// sheet at the bottom of the screen; from 48rem a menu drops down under its button. Colours, spacing, radii and type
-/// sizes come from tokens; reduced motion drops the tint fades. `data-ready` appears once the bar is live in the
-/// browser, and `data-listening` while it listens for a press outside an open menu.
+/// Each run of consecutive radio items is drawn as one `role="group"`, named by the first item's
+/// [`MenubarItem::group`] when it has one.
 ///
-/// Limitations: no submenus; a menu near the end edge of a wide window is not moved back inside it.
+/// On a phone the bar keeps its row and scrolls sideways inside itself (never the page), and an open menu is a
+/// sheet at the bottom of the screen, or the top when its button is in the lower half, so the button stays in sight;
+/// from 48rem a menu drops down under its button, aligned to its end instead when it would cross the viewport's edge.
+/// Right to left is read from the computed direction when a key is pressed. Colours, spacing, radii and type sizes
+/// come from tokens; reduced motion drops the tint fades. `data-ready` appears once the bar is live in the browser,
+/// and `data-listening` while it listens for a press outside an open menu.
+///
+/// Item ids must be unique within a bar (a debug build asserts it). Limitation: no submenus.
 #[component]
 pub fn Menubar(
     /// Names the menu bar, for example "Editor".
@@ -372,22 +471,12 @@ pub fn Menubar(
     id: String,
 ) -> Element {
     let base = if id.is_empty() { format!("menubar-{}", dioxus::core::current_scope_id().0) } else { id };
+    debug_assert!(menubar_duplicate_id(&menus).is_none(), "Menubar {base}: the item id {:?} is used twice", menubar_duplicate_id(&menus));
     let state = use_signal(MenubarState::default);
-    let mut rtl = use_signal(|| false);
     let mut ready = use_signal(|| false);
-    let bar = Bar { base: base.clone(), menus: Rc::new(menus), state, rtl, onselect };
+    let bar = Bar { base: base.clone(), menus: Rc::new(menus), state, onselect };
     let listening = use_hook(|| Rc::new(Listening::default()));
-
-    let mount = base.clone();
-    use_effect(move || {
-        let script = format!("dioxus.send(getComputedStyle(document.getElementById('{}')).direction === 'rtl')", js_str(&mount));
-        spawn(async move {
-            if let Ok(r) = document::eval(&script).recv::<bool>().await {
-                rtl.set(r);
-            }
-            ready.set(true);
-        });
-    });
+    use_effect(move || ready.set(true));
 
     let s = state();
     let open = s.open.is_some();
@@ -428,7 +517,7 @@ pub fn Menubar(
 #[component]
 fn MenubarPart(bar: Bar, i: usize, menu: MenubarMenu, s: MenubarState) -> Element {
     let open = s.open == Some(i);
-    let (click, hover, keys) = (bar.clone(), bar.clone(), bar.clone());
+    let (click, hover, keys, focus) = (bar.clone(), bar.clone(), bar.clone(), bar.clone());
     rsx! {
         div { class: "menubar-menu", role: "none",
             button {
@@ -443,6 +532,14 @@ fn MenubarPart(bar: Bar, i: usize, menu: MenubarMenu, s: MenubarState) -> Elemen
                 onclick: move |_| {
                     let now = *click.state.peek();
                     click.send(now, MenubarEvent::Click(i), true);
+                },
+                // Focus that reaches a button some other way (a press, Tab back in) takes the state with it.
+                onfocus: move |_| {
+                    let mut state = focus.state;
+                    let now = *state.peek();
+                    if now.item.is_some() || now.active != i {
+                        state.set(MenubarState { active: i, item: None, ..now });
+                    }
                 },
                 onpointerenter: move |e: PointerEvent| {
                     if e.pointer_type() == "mouse" {
@@ -470,11 +567,21 @@ fn MenubarPart(bar: Bar, i: usize, menu: MenubarMenu, s: MenubarState) -> Elemen
                 role: "menu",
                 aria_labelledby: bar.trigger(i),
                 "data-state": if open { "open" } else { "closed" },
-                for (j, item) in menu.items.iter().enumerate() {
-                    if item.kind == MenubarItemKind::Separator {
-                        div { key: "{j}", class: "menubar-separator", role: "separator" }
+                for (radios, first, run) in menubar_segments(&menu.items).into_iter().map(|(r, run)| (r, run[0], run)) {
+                    if radios {
+                        div {
+                            key: "{first}",
+                            class: "menubar-group",
+                            role: "group",
+                            aria_label: Some(menu.items[first].group.clone()).filter(|g| !g.is_empty()),
+                            for j in run {
+                                MenubarEntry { key: "{j}", bar: bar.clone(), i, j, item: menu.items[j].clone() }
+                            }
+                        }
+                    } else if menu.items[first].kind == MenubarItemKind::Separator {
+                        div { key: "{first}", class: "menubar-separator", role: "separator" }
                     } else {
-                        MenubarEntry { key: "{j}", bar: bar.clone(), i, j, item: item.clone() }
+                        MenubarEntry { key: "{first}", bar: bar.clone(), i, j: first, item: menu.items[first].clone() }
                     }
                 }
             }
@@ -495,7 +602,8 @@ fn MenubarEntry(bar: Bar, i: usize, j: usize, item: MenubarItem) -> Element {
         MenubarItemKind::Radio(true) => "•",
         _ => "",
     };
-    let (click, keys) = (bar.clone(), bar.clone());
+    let (click, keys, focus) = (bar.clone(), bar.clone(), bar.clone());
+    let disabled = item.disabled;
     rsx! {
         div {
             class: "menubar-item",
@@ -503,11 +611,23 @@ fn MenubarEntry(bar: Bar, i: usize, j: usize, item: MenubarItem) -> Element {
             role,
             tabindex: "-1",
             aria_checked: checked.map(|c| c.to_string()),
-            aria_disabled: if item.disabled { Some("true") } else { None },
+            aria_disabled: if disabled { Some("true") } else { None },
             aria_keyshortcuts: if item.shortcut.is_empty() { None } else { Some(item.shortcut.clone()) },
             onclick: move |_| {
+                // A disabled item does nothing at all: no choice, and focus is not moved.
+                if disabled {
+                    return;
+                }
                 let now = *click.state.peek();
                 click.send(MenubarState { active: i, open: Some(i), ..now }, MenubarEvent::Choose(j), true);
+            },
+            // Focus that lands here while the state has no item (after focus gave up, say) puts the state here too.
+            onfocus: move |_| {
+                let mut state = focus.state;
+                let now = *state.peek();
+                if !disabled && (now.item.is_none() || now.open != Some(i)) {
+                    state.set(MenubarState { active: i, open: Some(i), item: Some(j) });
+                }
             },
             onkeydown: move |e: KeyboardEvent| {
                 let now = *keys.state.peek();
@@ -548,7 +668,7 @@ mod tests {
                 "Edit",
                 vec![MenubarItem::action("undo", "Undo").disabled(true), MenubarItem::action("cut", "Cut"), MenubarItem::action("copy", "Copy"), MenubarItem::action("paste", "Paste").disabled(true)],
             ),
-            MenubarMenu::new("View", vec![MenubarItem::checkbox("wrap", "Word wrap", true), MenubarItem::separator(), MenubarItem::radio("z1", "Zoom 100%", true), MenubarItem::radio("z2", "Zoom 200%", false)]),
+            MenubarMenu::new("View", vec![MenubarItem::checkbox("wrap", "Word wrap", true), MenubarItem::separator(), MenubarItem::radio("z1", "Zoom 100%", true).group("Zoom"), MenubarItem::radio("z2", "Zoom 200%", false)]),
             MenubarMenu::new("Empty", vec![MenubarItem::separator(), MenubarItem::action("x", "Nothing").disabled(true)]),
         ]
     }
@@ -769,6 +889,7 @@ mod tests {
             html.contains(r#"<div class="menubar-item" id="mb-item-2-0" role="menuitemcheckbox" tabindex="-1" aria-checked="true"><span class="menubar-item-mark" aria-hidden="true">✓</span><span class="menubar-item-label">Word wrap</span></div>"#),
             "{html}"
         );
+        assert!(html.contains(r#"<div class="menubar-group" role="group" aria-label="Zoom"><div class="menubar-item" id="mb-item-2-2" role="menuitemradio""#), "a named radio group: {html}");
         assert!(html.contains(r#"id="mb-item-2-2" role="menuitemradio" tabindex="-1" aria-checked="true"><span class="menubar-item-mark" aria-hidden="true">•</span>"#), "{html}");
         assert!(html.contains(r#"id="mb-item-2-3" role="menuitemradio" tabindex="-1" aria-checked="false"><span class="menubar-item-mark" aria-hidden="true"></span>"#), "{html}");
     }
@@ -790,8 +911,39 @@ mod tests {
 
     #[test]
     fn its_scripts_escape_the_ids() {
-        let f = focus_script("a'b\n");
+        let f = focus_script("a'b\n", true);
         assert!(f.contains(r"getElementById('a\'b\n')") && f.contains("getClientRects().length") && f.contains("requestAnimationFrame"), "{f}");
+        assert!(f.contains("let n = 20;") && f.contains("dioxus.send(true)") && f.contains("dioxus.send(false)"), "it says whether focus landed: {f}");
+        assert!(focus_script("t", false).contains("let n = 0;"), "a target already shown is not waited for");
+        let p = place_script("t'1", "m'1");
+        assert!(p.contains(r"getElementById('t\'1')") && p.contains(r"getElementById('m\'1')"), "{p}");
+        // On a phone the sheet keeps the button in sight; from 48rem a menu that would cross the viewport's edge is
+        // aligned to its button's end instead.
+        assert!(p.contains("position === 'fixed'") && p.contains("p.dataset.sheet = 'top'") && p.contains("scrollBy("), "{p}");
+        assert!(p.contains("p.dataset.align = 'end'") && p.contains("clientWidth") && p.contains("delete p.dataset.align"), "{p}");
+    }
+
+    #[test]
+    fn each_run_of_radio_items_is_one_group_and_everything_else_stands_alone() {
+        let items = [
+            MenubarItem::checkbox("a", "A", true),
+            MenubarItem::radio("b", "B", true).group("Zoom"),
+            MenubarItem::radio("c", "C", false),
+            MenubarItem::separator(),
+            MenubarItem::radio("d", "D", false),
+            MenubarItem::action("e", "E"),
+        ];
+        assert_eq!(menubar_segments(&items), [(false, vec![0]), (true, vec![1, 2]), (false, vec![3]), (true, vec![4]), (false, vec![5])]);
+        assert!(menubar_segments(&[]).is_empty());
+    }
+
+    #[test]
+    fn a_repeated_item_id_in_one_bar_is_found() {
+        assert_eq!(menubar_duplicate_id(&menus()), None);
+        let mut twice = menus();
+        twice[3].items.push(MenubarItem::action("cut", "Cut again"));
+        assert_eq!(menubar_duplicate_id(&twice), Some("cut"));
+        assert_eq!(menubar_duplicate_id(&[MenubarMenu::new("A", vec![MenubarItem::separator(), MenubarItem::separator()])]), None, "separators have no id");
     }
 
     fn rule(selector: &str) -> &'static str {
@@ -799,7 +951,8 @@ mod tests {
     }
 
     /// The lengths the bar writes itself, each with its reason.
-    const OWN: [&str; 9] = [
+    const OWN: [&str; 10] = [
+        "100vw", // a menu never wider than the viewport (less the gutters)
         "60dvh", // the phone sheet's tallest, as the popover's
         "1px",   // borders and the separator
         "100%",  // the bar never wider than its container; a menu just under its button
@@ -834,11 +987,18 @@ mod tests {
     fn on_a_phone_the_bar_scrolls_sideways_inside_itself_and_a_menu_is_a_sheet_and_from_48rem_it_drops_down() {
         let bar = rule(".menubar-bar");
         assert!(bar.contains("overflow-x: auto") && bar.contains("max-width: 100%"), "{bar}");
+        assert!(rule(".menubar").contains("min-width: 0"), "a grid or flex item that may shrink below its row's width");
         let popup = rule(".menubar-popup");
         assert!(popup.contains("position: fixed") && popup.contains("max-height: 60dvh"), "a bottom sheet the bar's scroller cannot clip: {popup}");
         let wide = css::section("Menubar").split("@media (min-width: 48rem) {").nth(1).expect("a 48rem block");
         assert!(wide.contains(".menubar-bar { overflow: visible; flex-wrap: wrap; }"), "{wide}");
         assert!(wide.contains(".menubar-menu { position: relative; }") && wide.contains("position: absolute"), "{wide}");
+        // Logical sides, so right to left follows the computed direction; a menu that would cross the viewport's
+        // edge is aligned to its button's end, and never wider than the viewport less its gutters.
+        assert!(wide.contains("inset-inline-start: 0") && wide.contains("max-width: min(22rem, calc(100vw - var(--space-8)))"), "{wide}");
+        assert!(wide.contains(r#".menubar-popup[data-align="end"] { inset-inline-start: auto; inset-inline-end: 0; }"#), "{wide}");
+        assert!(!css::section("Menubar").contains(r#"[dir="rtl"]"#), "no physical right-to-left rule");
+        assert!(rule(r#".menubar-popup[data-sheet="top"]"#).contains("auto;"), "the phone sheet can go to the top edge");
     }
 
     #[test]

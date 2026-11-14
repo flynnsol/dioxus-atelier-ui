@@ -3626,7 +3626,7 @@ a.item-main[href], button.item-main:not(:disabled) { cursor: pointer; }
    its order and scrolls sideways inside itself (never the page), and an open menu is a sheet at the bottom of the
    screen, fixed so the row's scroller cannot clip it. From 48rem the row wraps and a menu drops down under its button.
    The open button has an accent underline as well as its tint, so the state does not rest on colour. Tokens only. */
-.menubar { max-width: 100%; }
+.menubar { min-width: 0; max-width: 100%; }
 .menubar-bar {
   display: flex;
   gap: var(--space-1);
@@ -3674,6 +3674,9 @@ a.item-main[href], button.item-main:not(:disabled) { cursor: pointer; }
   display: none;
 }
 .menubar-popup[data-state="open"] { display: block; }
+/* Set by place_script in menubar.rs when the button is in the lower half of the screen, so the sheet does not cover it. */
+.menubar-popup[data-sheet="top"] { inset: calc(var(--space-4) + env(safe-area-inset-top)) var(--space-4) auto; }
+.menubar-group { display: contents; }
 .menubar-item {
   position: relative;
   display: flex;
@@ -3697,8 +3700,20 @@ a.item-main[href], button.item-main:not(:disabled) { cursor: pointer; }
 @media (min-width: 48rem) {
   .menubar-bar { overflow: visible; flex-wrap: wrap; }
   .menubar-menu { position: relative; }
-  .menubar-popup { position: absolute; inset: calc(100% + var(--space-2)) auto auto 0; z-index: 30; min-width: 12rem; max-width: 22rem; width: max-content; max-height: none; overflow: visible; }
-  [dir="rtl"] .menubar-popup { inset: calc(100% + var(--space-2)) 0 auto auto; }
+  .menubar-popup, .menubar-popup[data-sheet] {
+    position: absolute;
+    inset: auto;
+    top: calc(100% + var(--space-2));
+    inset-inline-start: 0;
+    z-index: 30;
+    min-width: 12rem;
+    max-width: min(22rem, calc(100vw - var(--space-8)));
+    width: max-content;
+    max-height: none;
+    overflow: visible;
+  }
+  /* Set by place_script in menubar.rs when the menu would cross the viewport's edge. */
+  .menubar-popup[data-align="end"] { inset-inline-start: auto; inset-inline-end: 0; }
 }
 /* Instant, not the near-zero duration the tokens give everything else: important and more specific than their `*`. */
 @media (prefers-reduced-motion: reduce) {

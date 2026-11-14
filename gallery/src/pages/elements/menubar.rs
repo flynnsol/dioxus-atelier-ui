@@ -16,7 +16,7 @@ let menus = vec![
     MenubarMenu::new("View", vec![
         MenubarItem::checkbox("wrap", "Word wrap", wrap()),             // menuitemcheckbox
         MenubarItem::separator(),
-        MenubarItem::radio("zoom-100", "Zoom 100%", zoom() == "zoom-100"),   // menuitemradio
+        MenubarItem::radio("zoom-100", "Zoom 100%", zoom() == "zoom-100").group("Zoom"),   // a named radio group
         MenubarItem::radio("zoom-150", "Zoom 150%", zoom() == "zoom-150"),
     ]),
 ];
@@ -67,7 +67,7 @@ fn MenubarDemo() -> Element {
             vec![
                 MenubarItem::checkbox("wrap", "Word wrap", wrap()),
                 MenubarItem::separator(),
-                MenubarItem::radio("zoom-100", "Zoom 100%", zoom() == "zoom-100"),
+                MenubarItem::radio("zoom-100", "Zoom 100%", zoom() == "zoom-100").group("Zoom"),
                 MenubarItem::radio("zoom-150", "Zoom 150%", zoom() == "zoom-150"),
             ],
         ),
@@ -89,8 +89,26 @@ fn MenubarDemo() -> Element {
                 },
             }
             p { class: "muted", id: "editor-menubar-last", role: "status", "Last chosen: {last}" }
+            p { class: "muted", "A wider bar: on a phone it scrolls sideways inside itself, and its last menus open toward the start so they stay on screen." }
+            Menubar { id: "sheet-menubar", label: "Spreadsheet", menus: sheet_menus(), onselect: move |id: String| last.set(id) }
         }
     }
+}
+
+/// The wider bar: nine short menus.
+fn sheet_menus() -> Vec<MenubarMenu> {
+    let menu = |label: &str, items: [(&str, &str); 2]| MenubarMenu::new(label, items.iter().map(|(id, text)| MenubarItem::action(*id, *text)).collect());
+    vec![
+        menu("Sheet", [("sheet-new", "New sheet"), ("sheet-copy", "Duplicate sheet")]),
+        menu("Insert", [("insert-row", "Row above"), ("insert-column", "Column to the left")]),
+        menu("Format", [("format-number", "Number format"), ("format-clear", "Clear formatting")]),
+        menu("Data", [("data-sort", "Sort range"), ("data-filter", "Create a filter")]),
+        menu("Tools", [("tools-spell", "Spelling"), ("tools-macros", "Macros")]),
+        menu("Extensions", [("ext-add", "Add-ons"), ("ext-scripts", "Scripts")]),
+        menu("Window", [("window-split", "Split view"), ("window-freeze", "Freeze the top row")]),
+        menu("Account", [("account-profile", "Profile"), ("account-sign-out", "Sign out")]),
+        menu("Support", [("support-contact", "Contact the support team"), ("support-shortcuts", "Keyboard shortcuts")]),
+    ]
 }
 
 #[cfg(test)]
@@ -109,7 +127,10 @@ mod tests {
         assert!(demo.contains(r#"role="menuitemcheckbox" tabindex="-1" aria-checked="true""#), "{demo}");
         assert_eq!(demo.matches(r#"role="menuitemradio""#).count(), 2, "{demo}");
         assert!(demo.contains(r#"role="status">Last chosen: Nothing yet<"#), "{demo}");
-        for text in ["Menubar {", "MenubarMenu::new", "MenubarItem::action", "shortcut(", "disabled(true)", "checkbox(", "radio(", "separator()", "onselect:"] {
+        assert!(demo.contains(r#"<div class="menubar-group" role="group" aria-label="Zoom">"#), "{demo}");
+        assert!(demo.contains(r#"<div class="menubar-bar" role="menubar" aria-label="Spreadsheet">"#), "a second, wider bar: {demo}");
+        assert_eq!(demo.matches(r#"aria-haspopup="menu""#).count(), 13, "{demo}");
+        for text in ["Menubar {", "MenubarMenu::new", "MenubarItem::action", "shortcut(", "disabled(true)", "checkbox(", "radio(", "group(", "separator()", "onselect:"] {
             assert!(super::SNIPPET.contains(text), "the example leaves out {text:?}");
         }
         assert!(crate::snippets::all().contains(&super::SNIPPET));

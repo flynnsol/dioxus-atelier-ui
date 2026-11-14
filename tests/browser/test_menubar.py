@@ -25,6 +25,14 @@ TRIGGER = BAR + "-trigger-{}"
 MENU = BAR + "-menu-{}"
 ITEM = BAR + "-item-{}-{}"
 LAST = "#editor-menubar-last"
+SHEET = "#sheet-menubar"   # the second, wider bar
+# The demo's furthest right edge outside any scroller, the page's widths, and its shortest shown button.
+FIT_JS = """() => { const fill = document.querySelector('.component-page-demo-fill');
+  const clipped = e => { for (let p = e.parentElement; p && p !== fill; p = p.parentElement) if (getComputedStyle(p).overflowX !== 'visible') return true; return false };
+  const right = Math.max(...[...fill.querySelectorAll('*')].filter(e => !clipped(e)).map(e => e.getBoundingClientRect().right));
+  const shown = b => { const r = b.getBoundingClientRect(); return getComputedStyle(b).visibility === 'visible' && r.width > 0 && r.height > 0 };
+  const heights = [...fill.querySelectorAll('button')].filter(shown).map(b => b.getBoundingClientRect().height);
+  return { right, scroll: document.documentElement.scrollWidth, shortest: Math.min(...heights) } }"""
 MENUS = ("File", "Edit", "View", "Help")
 
 
@@ -156,6 +164,7 @@ class Menubar(harness.BrowserCase):
         pg.click(ITEM.format(0, 4), force=True)   # aria-disabled: Playwright would wait for it to be enabled
         self.assert_open(pg, 0)
         expect(pg.locator(LAST)).to_have_text("Last chosen: zoom-150")
+        self.assertNotEqual(pg.evaluate("document.activeElement.id"), TRIGGER.format(0)[1:], f"{name}: focus was moved back to the button")
         self.assertEqual(pg.errs, [], name)
 
     @per_browser
@@ -214,7 +223,14 @@ class Menubar(harness.BrowserCase):
     def test_on_a_phone_the_bar_scrolls_inside_itself_a_menu_is_a_sheet_and_the_page_never_scrolls_sideways(self, name, br):
         for width in (390, 320):
             pg = self.bar(br, width=width, height=780)
-            self.assert_demo_fits(pg, f"{name} {width}")
+            # assert_demo_fits would count the wide bar's buttons scrolled out of sight inside it, so: nothing outside
+            # a scroller reaches past the screen, the page does not scroll, and every button is 44px.
+            fit = pg.evaluate(FIT_JS)
+            self.assertLessEqual(fit["right"], width + 0.5, f"{name} {width}: {fit}")
+            self.assertLessEqual(fit["scroll"], width, f"{name} {width}: {fit}")
+            self.assertGreaterEqual(fit["shortest"], 43.99, f"{name} {width}: {fit}")
+            sheet = pg.evaluate(f"() => {{ const b = document.querySelector('{SHEET} .menubar-bar'); return [b.scrollWidth, b.clientWidth] }}")
+            self.assertGreater(sheet[0], sheet[1], f"{name} {width}: the wide bar scrolls inside itself")
             bar = pg.evaluate(f"() => {{ const b = document.querySelector('{BAR} .menubar-bar'); return [b.scrollWidth, b.clientWidth, getComputedStyle(b).overflowX] }}")
             self.assertEqual(bar[2], "auto", f"{name} {width}")
             pg.locator(TRIGGER.format(3)).focus()   # the last button scrolls into view inside the bar
@@ -224,11 +240,71 @@ class Menubar(harness.BrowserCase):
             self.assertGreaterEqual(box["x"], 0, f"{name} {width}")
             self.assertLessEqual(box["x"] + box["width"], width, f"{name} {width}")
             self.assertLessEqual(box["y"] + box["height"], 780, f"{name} {width}")
+            # The sheet never covers the button it belongs to (it goes to the top edge, or the page scrolls).
+            t = pg.locator(TRIGGER.format(3)).bounding_box()
+            self.assertTrue(t["y"] + t["height"] <= box["y"] or t["y"] >= box["y"] + box["height"], f"{name} {width}: {t} under {box}")
             for item in pg.locator(f"{MENU.format(3)} [role=menuitem]").all():
                 self.assertGreaterEqual(item.bounding_box()["height"], 43.99, f"{name} {width}")
             self.assertLessEqual(pg.evaluate("document.documentElement.scrollWidth"), width, f"{name} {width}")
             pg.keyboard.press("Escape")
             self.focused(pg, TRIGGER.format(3))
+
+    @per_browser
+    def test_a_touch_moving_onto_another_button_does_not_switch_menus(self, name, br):
+        ctx = br.new_context(viewport={"width": 1280, "height": 900}, has_touch=True, reduced_motion="reduce")
+        self.addCleanup(ctx.close)
+        pg = ctx.new_page()
+        pg.goto(harness.url() + PAGE)
+        pg.wait_for_selector(BAR + "[data-ready]", state="attached")
+        pg.tap(TRIGGER.format(0))
+        self.assert_open(pg, 0)
+        pg.locator(TRIGGER.format(1)).dispatch_event("pointerenter", {"pointerType": "touch", "bubbles": False})
+        pg.locator(TRIGGER.format(1)).dispatch_event("pointerenter", {"pointerType": "mouse", "bubbles": False})
+        self.assert_open(pg, 1)   # the mouse one does switch, so the touch one above was really delivered and ignored
+        pg.tap(TRIGGER.format(1))
+        self.assert_open(pg, None)
+
+    @per_browser
+    def test_two_bars_on_a_page_keep_to_themselves(self, name, br):
+        pg = self.bar(br)
+        pg.click(TRIGGER.format(0))
+        self.assert_open(pg, 0)
+        pg.click(SHEET + "-trigger-8")   # a press in the other bar (clear of the open menu) is outside this one
+        self.assert_open(pg, None)
+        expect(pg.locator(SHEET + "-trigger-8")).to_have_attribute("aria-expanded", "true")
+        pg.keyboard.press("ArrowRight")
+        expect(pg.locator(SHEET + "-trigger-0")).to_have_attribute("aria-expanded", "true")
+        expect(pg.locator(f"{BAR} [tabindex='0']")).to_have_count(1)
+        expect(pg.locator(f"{SHEET} [tabindex='0']")).to_have_count(1)
+        ids = pg.evaluate("() => [...document.querySelectorAll('.menubar [id]')].map(e => e.id)")
+        self.assertEqual(len(ids), len(set(ids)), name)
+        pg.keyboard.press("Escape")
+        expect(pg.locator(SHEET)).to_have_attribute("data-state", "closed")
+        self.assertEqual(pg.errs, [], name)
+
+    @per_browser
+    def test_from_768_to_1024_the_last_menus_of_a_wide_bar_stay_on_screen(self, name, br):
+        for width in (768, 900, 1024):
+            pg = self.bar(br, width=width, height=900)
+            for i in (6, 7, 8):
+                trigger = f"{SHEET}-trigger-{i}"
+                pg.click(trigger)
+                menu = pg.locator(f"{SHEET}-menu-{i}")
+                expect(menu).to_be_visible()
+                pg.wait_for_function("sel => { const r = document.querySelector(sel).getBoundingClientRect(); return r.right <= document.documentElement.clientWidth && r.left >= 0 }", arg=f"{SHEET}-menu-{i}", timeout=3000)
+                self.assertLessEqual(pg.evaluate("document.documentElement.scrollWidth"), width, f"{name} {width} menu {i}")
+                pg.keyboard.press("Escape")
+
+    @per_browser
+    def test_right_to_left_is_read_when_the_key_is_pressed(self, name, br):
+        pg = self.bar(br)
+        pg.evaluate(f"document.querySelector('{BAR}').dir = 'rtl'")
+        pg.locator(TRIGGER.format(0)).focus()
+        pg.keyboard.press("ArrowLeft")
+        self.focused(pg, TRIGGER.format(1))
+        pg.evaluate(f"document.querySelector('{BAR}').dir = 'ltr'")
+        pg.keyboard.press("ArrowLeft")
+        self.focused(pg, TRIGGER.format(0))
 
     @per_browser
     def test_wide_menus_drop_down_under_their_buttons_and_hold_still_for_reduced_motion(self, name, br):
