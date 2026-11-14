@@ -119,6 +119,7 @@ pub mod toggle_group;
 pub mod tool_call;
 pub mod tooltip;
 pub mod trace;
+pub mod tree_view;
 pub mod typography;
 
 /// Every Elements page, in registry order. Its demo, snippet and marker come from the component's module.
@@ -236,6 +237,7 @@ pub const PAGES: &[Page] = &[
     page!("sidebar", sidebar),
     page!("sidebar-section", sidebar_section),
     page!("sidebar-item", sidebar_item),
+    page!("tree-view", tree_view),
     page!("resizable", resizable),
     page!("resizable-panel", resizable_panel),
     page!("footer", footer),

@@ -4892,3 +4892,53 @@ button.stepper-target .stepper-title { text-decoration: underline; text-decorati
   .dropzone-area { transition: none !important; }
 }
 /* end Dropzone */
+
+/* TreeView: nested lists with the WAI-ARIA tree roles. Each item's row is 44px, indented by its depth
+   (--tree-depth, written by Rust), with the indent capped at eight levels and labels that wrap, so a deep tree never
+   scrolls sideways. The focus ring is drawn on the focused item's own row, not round its open group. A parent shows
+   a chevron that points along the row when closed and down when open; icons are decorative. The selected row has a
+   raised fill, an accent edge and bold text, so it does not rest on colour. */
+.tree-view, .tree-group { margin: 0; padding: 0; list-style: none; }
+.tree-view { display: grid; min-width: 0; color: var(--color-text); }
+.tree-item { min-width: 0; }
+.tree-item:focus-visible { outline: none; }
+.tree-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  padding-block: var(--space-1);
+  padding-inline: calc(var(--space-2) + var(--space-4) * min(var(--tree-depth), 8)) var(--space-2);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  user-select: none;
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+.tree-item:focus-visible > .tree-row { outline: 2px solid var(--color-accent-text); outline-offset: -2px; }
+@media (hover: hover) and (pointer: fine) {
+  .tree-row:hover { background: var(--color-surface-alt); }
+}
+.tree-item[aria-selected="true"] > .tree-row {
+  background: var(--color-surface-alt);
+  box-shadow: inset 2px 0 0 var(--color-accent-text);
+  font-weight: 600;
+}
+.tree-chevron { display: grid; flex: none; place-items: center; width: var(--space-4); height: var(--space-4); color: var(--color-text-muted); }
+.tree-chevron[data-open]::before {
+  content: "";
+  width: var(--space-2);
+  height: var(--space-2);
+  border-top: 2px solid currentColor;
+  border-right: 2px solid currentColor;
+  transform: translateX(-25%) rotate(45deg);
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+.tree-chevron[data-open="true"]::before { transform: translateY(-25%) rotate(135deg); }
+.tree-view:dir(rtl) .tree-chevron { transform: scaleX(-1); }
+.tree-icon { flex: none; width: var(--space-4); height: var(--space-4); color: var(--color-text-muted); }
+.tree-icon[data-icon="folder"] { color: var(--color-accent-text); }
+.tree-label { min-width: 0; overflow-wrap: anywhere; }
+@media (prefers-reduced-motion: reduce) {
+  .tree-row, .tree-chevron[data-open]::before { transition: none !important; }
+}
+/* end TreeView */

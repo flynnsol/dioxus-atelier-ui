@@ -92,6 +92,7 @@ mod toggle;
 mod tool_call;
 mod tooltip;
 mod trace;
+mod tree_view;
 
 pub use alert::{Alert, AlertTone};
 pub use alert_dialog::AlertDialog;
@@ -183,6 +184,7 @@ pub use toggle::{Toggle, ToggleGroup};
 pub use tool_call::{ToolCall, ToolCallState};
 pub use tooltip::{Tooltip, TooltipPlacement};
 pub use trace::{trace_total, Trace, TraceSpan};
+pub use tree_view::{tree_expanded, tree_ids_unique, tree_key, tree_rows, tree_step, tree_tab_stop, TreeAction, TreeIcon, TreeKey, TreeNode, TreeRow, TreeView};
 
 #[cfg(test)]
 pub(crate) fn render(app: fn() -> dioxus::prelude::Element) -> String {
