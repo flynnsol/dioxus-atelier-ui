@@ -79,6 +79,22 @@ class Rating(harness.BrowserCase):
         self.assertEqual(pg.errs, [])
 
     @per_browser
+    def test_hovering_previews_and_a_key_or_click_shows_the_picked_value_instead(self, name, br):
+        pg = self.open(br, PAGE)
+        full = pg.locator(GROUP + ' .rating-star[data-fill="full"]')
+        pg.locator("#rating-demo-5").hover()
+        expect(full).to_have_count(5)
+        pg.locator("#rating-demo-3").focus()
+        pg.keyboard.press("ArrowLeft")
+        self.checked(pg, 2)
+        expect(full).to_have_count(2)   # the mouse still rests on the fifth star
+        pg.locator("#rating-demo-4").click()
+        self.checked(pg, 4)
+        pg.locator("#rating-demo-4").dispatch_event("pointerenter", {"pointerType": "touch"})
+        pg.mouse.move(0, 0)
+        expect(full).to_have_count(4)
+
+    @per_browser
     def test_the_display_is_one_named_image_with_a_half_star(self, name, br):
         pg = self.open(br, PAGE)
         display = pg.locator("#rating-demo-display")

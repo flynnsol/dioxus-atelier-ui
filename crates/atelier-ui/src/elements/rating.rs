@@ -1,5 +1,6 @@
 use dioxus::prelude::*;
 
+use super::dropdown_menu::focus_script;
 use super::input::non_empty;
 
 /// How much of one star is filled.
@@ -56,7 +57,7 @@ pub fn star_fill(n: u8, value: f64) -> StarFill {
 pub fn rating_key(key: &str, value: u8, max: u8) -> Option<u8> {
     let max = rating_max(max);
     match key {
-        "ArrowRight" | "ArrowUp" => Some((value + 1).clamp(1, max)),
+        "ArrowRight" | "ArrowUp" => Some(value.saturating_add(1).clamp(1, max)),
         "ArrowLeft" | "ArrowDown" => Some(value.saturating_sub(1).clamp(1, max)),
         "Home" => Some(1),
         "End" => Some(max),
@@ -75,6 +76,12 @@ pub fn rating_label(value: f64, max: u8) -> String {
 /// One star's name in the radio group: "1 star", "2 stars".
 pub fn star_label(n: u8) -> String {
     if n == 1 { "1 star".to_string() } else { format!("{n} stars") }
+}
+
+/// The script that moves focus to star `n` of the group `base`, through the shared [`focus_script`], which escapes
+/// the id for the script's string.
+fn star_focus_script(base: &str, n: u8) -> String {
+    focus_script(&format!("{base}-{n}"))
 }
 
 /// A star drawn as an outline over the same star filled, with `data-fill` deciding how much of the fill shows. The
@@ -143,9 +150,6 @@ pub fn Rating(
     }
     let checked = rating_clamp(value, max, false) as u8;
     let shown = preview().unwrap_or(checked) as f64;
-    let focus = move |star_id: String| {
-        document::eval(&format!("document.getElementById('{star_id}')?.focus()"));
-    };
     rsx! {
         div {
             class: "rating",
@@ -153,7 +157,7 @@ pub fn Rating(
             role: "radiogroup",
             aria_label: if labelledby.is_empty() { Some(label.clone()) } else { None },
             aria_labelledby: non_empty(&labelledby),
-            onmouseleave: move |_| preview.set(None),
+            onpointerleave: move |_| preview.set(None),
             for n in 1..=max {
                 span {
                     key: "{n}",
@@ -163,12 +167,22 @@ pub fn Rating(
                     aria_checked: if checked == n { "true" } else { "false" },
                     aria_label: star_label(n),
                     tabindex: if checked == n || (checked == 0 && n == 1) { "0" } else { "-1" },
-                    onmouseenter: move |_| preview.set(Some(n)),
-                    onclick: move |_| onchange.call(n),
+                    // A preview follows a mouse only: after a tap or a pen it would stay stuck where it lifted.
+                    onpointerenter: move |e: PointerEvent| {
+                        if e.pointer_type() == "mouse" {
+                            preview.set(Some(n));
+                        }
+                    },
+                    onclick: move |_| {
+                        preview.set(None);
+                        onchange.call(n);
+                    },
                     onkeydown: {
                         let base = base.clone();
                         move |evt: KeyboardEvent| {
                             let key = evt.key().to_string();
+                            // The keyboard shows the value it picks, not where the mouse happens to rest.
+                            preview.set(None);
                             if key == "Enter" || key == " " {
                                 evt.prevent_default();
                                 onchange.call(n);
@@ -177,7 +191,7 @@ pub fn Rating(
                             if let Some(next) = rating_key(&key, checked, max) {
                                 evt.prevent_default();
                                 onchange.call(next);
-                                focus(format!("{base}-{next}"));
+                                document::eval(&star_focus_script(&base, next));
                             }
                         }
                     },
@@ -225,8 +239,19 @@ mod tests {
         assert_eq!(rating_key("ArrowLeft", 0, 5), Some(1));
         assert_eq!(rating_key("Home", 4, 5), Some(1));
         assert_eq!(rating_key("End", 1, 7), Some(7));
+        assert_eq!(rating_key("ArrowRight", 255, 255), Some(255), "no overflow at the largest max");
+        assert_eq!(rating_key("ArrowUp", 255, 255), Some(255));
+        assert_eq!(rating_key("End", 3, 255), Some(255));
         assert_eq!(rating_key("Tab", 3, 5), None);
         assert_eq!(rating_key("a", 3, 5), None);
+    }
+
+    #[test]
+    fn focus_goes_to_the_star_by_an_escaped_id() {
+        let js = star_focus_script("r", 4);
+        assert!(js.contains("getElementById('r-4')"), "{js}");
+        let js = star_focus_script("it's", 2);
+        assert!(js.contains(r"getElementById('it\'s-2')"), "a quote cannot end the string: {js}");
     }
 
     #[test]
