@@ -298,4 +298,16 @@ main:focus { outline: none; }
 .link-card-demo-list { display: grid; gap: var(--space-2); align-content: start; min-width: 0; }
 .link-card-demo-list > .nav-demo-caption { margin: 0; }
 .link-card-demo-rows { display: grid; gap: var(--space-1); padding: var(--space-1); border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-bg); }
+
+/* ---------- Sidebar demos (DAU-83) ---------- */
+/* Demo-only layout for the library Sidebar pages: the sidebars over the page they open on a phone, beside it from
+   48rem. Its classes never match the gallery's own .sidebar. */
+.sidebar-demo { display: grid; gap: var(--space-6); align-items: start; padding: var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-card); background: var(--color-bg); }
+.sidebar-demo-page { display: grid; gap: var(--space-2); align-content: start; min-width: 0; min-height: 100%; }
+.sidebar-demo-page > p { margin: 0; }
+.sidebar-demo-title { font-size: var(--text-h2); font-weight: 700; }
+@media (min-width: 48rem) {
+  .sidebar-demo { display: flex; }
+  .sidebar-demo-page { flex: 1; align-self: stretch; padding: var(--space-3) var(--space-6); border-inline-start: 1px solid var(--color-border); }
+}
 /* end Navigation demos */

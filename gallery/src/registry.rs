@@ -169,7 +169,10 @@ pub fn all() -> &'static [Entry] {
         e("NavigationTrigger", Elements, "navigation-trigger", "Part of NavigationMenu: the top-level button that opens its panel on a click, a key or a resting pointer; with text, as a chevron only or with a count."),
         e("NavigationPanel", Elements, "navigation-panel", "Part of NavigationMenu: the card a trigger opens, with groups of link cards and an optional featured block; in columns, as a mega panel or as a compact list."),
         e("NavigationLinkCard", Elements, "navigation-link-card", "Part of NavigationMenu: a link with a title, a one-line description and an optional icon; standard, a large feature tile or a compact row."),
-        e("Footer", Elements, "footer", "The site footer with brand and links."),
+        e("Sidebar", Elements, "sidebar", "A side navigation of grouped links: a menu button on a phone, a sticky column that scrolls inside itself from 48rem, or a rail of icons."),
+        e("SidebarSection", Elements, "sidebar-section", "Part of Sidebar: a list of items under an optional title that names it."),
+        e("SidebarItem", Elements, "sidebar-item", "Part of Sidebar: one link with an optional icon, marked when it is the current page; Up, Down, Home and End move between items."),
+        e("Footer", Elements, "footer","The site footer with brand and links."),
         Entry {
             name: "Typography",
             category: Elements,

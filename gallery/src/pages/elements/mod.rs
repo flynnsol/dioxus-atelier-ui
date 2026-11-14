@@ -53,6 +53,9 @@ pub mod section;
 pub mod select;
 pub mod separator;
 pub mod sheet;
+pub mod sidebar;
+pub mod sidebar_item;
+pub mod sidebar_section;
 pub mod skeleton;
 pub mod slider;
 pub mod sources;
@@ -142,6 +145,9 @@ pub const PAGES: &[Page] = &[
     page!("navigation-trigger", navigation_trigger),
     page!("navigation-panel", navigation_panel),
     page!("navigation-link-card", navigation_link_card),
+    page!("sidebar", sidebar),
+    page!("sidebar-section", sidebar_section),
+    page!("sidebar-item", sidebar_item),
     page!("footer", footer),
     page!("typography", typography),
 ];
