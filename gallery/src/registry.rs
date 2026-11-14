@@ -138,6 +138,8 @@ pub fn all() -> &'static [Entry] {
         e("Streaming", Elements, "streaming", "Text still arriving, followed by a blinking caret or pulse that holds still for reduced motion."),
         e("Popover", Elements, "popover", "A button that opens a small non-modal dialog beside it, closed by Escape or a click outside."),
         e("ToolCall", Elements, "tool-call", "One tool call in a reply, from input to output, marked running, done or failed in text."),
+        e("ChainOfThought", Elements, "chain-of-thought", "A summary of what a reply thought through, which expands into the steps it took and says how long it took."),
+        e("ChainOfThoughtStep", Elements, "chain-of-thought-step", "Part of ChainOfThought: one step it took, with an icon for a search, a read, a write or a check and an optional detail."),
         e("ToastRegion", Elements, "toast-region", "A polite live region of queued toasts that go by themselves, pause on hover or focus and can carry an action."),
         e("MessageScroller", Elements, "message-scroller", "A transcript that stays pinned to the newest text while it streams and lets go when the reader scrolls up."),
         e("Drawer", Elements, "drawer", "A modal panel that slides in from any edge, keeps focus inside and closes on Escape, the backdrop or a drag."),

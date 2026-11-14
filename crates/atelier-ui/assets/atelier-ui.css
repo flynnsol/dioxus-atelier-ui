@@ -1968,6 +1968,34 @@ html:has(dialog.modal[open]) { overflow: hidden; scrollbar-gutter: stable; }
 }
 /* end Reasoning */
 
+/* ChainOfThought: a Reasoning block (its head, height animation and reduced-motion rules above) whose body lists
+   the steps taken, each with an icon on a rail. While streaming a spinner ring (still under reduced motion) stands
+   in for the dot. */
+.chain-of-thought-spinner { font-size: var(--text-label); }
+.chain-of-thought-steps { display: grid; gap: var(--space-3); margin: 0; padding: var(--space-2) 0 var(--space-3); list-style: none; }
+.chain-of-thought-step { position: relative; display: flex; align-items: flex-start; gap: var(--space-3); }
+.chain-of-thought-step:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  inset-block: var(--space-6) calc(-1 * var(--space-3));
+  inset-inline-start: var(--space-3);
+  border-inline-start: 1px solid var(--color-border);
+}
+.chain-of-thought-icon {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: var(--space-6);
+  height: var(--space-6);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-alt);
+  color: var(--color-text);
+}
+.chain-of-thought-icon svg { width: var(--space-4); height: var(--space-4); }
+.chain-of-thought-text { display: grid; gap: var(--space-1); min-width: 0; padding-block-start: var(--space-1); color: var(--color-text); overflow-wrap: anywhere; }
+.chain-of-thought-detail { color: var(--color-text-muted); font-size: var(--text-label); }
+/* end ChainOfThought */
+
 /* Attachment: a file chip with a type icon or image preview, the name, kind and size, and a 44px
    remove button. Colours come from tokens, so it follows the light and dark themes. */
 .attachments { display: flex; flex-wrap: wrap; gap: var(--space-2); }

@@ -15,6 +15,8 @@ pub mod bubble;
 pub mod button;
 pub mod button_group;
 pub mod card;
+pub mod chain_of_thought;
+pub mod chain_of_thought_step;
 pub mod checkbox;
 pub mod code_block;
 pub mod drawer;
@@ -104,6 +106,8 @@ pub const PAGES: &[Page] = &[
     page!("streaming", streaming),
     page!("popover", popover),
     page!("tool-call", tool_call),
+    page!("chain-of-thought", chain_of_thought),
+    page!("chain-of-thought-step", chain_of_thought_step),
     page!("toast-region", toast_region),
     page!("message-scroller", message_scroller),
     page!("drawer", drawer),
