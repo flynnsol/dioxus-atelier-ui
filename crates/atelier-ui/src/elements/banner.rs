@@ -55,7 +55,8 @@ impl BannerTone {
 /// A `role="region"` landmark named `label` (by default the `title`, else "Announcement"), so it can be found and
 /// skipped. Inside it the message (an icon, the bold `title` and `children`) is a live region: a polite
 /// `role="status"` for info, success and neutral, an assertive `role="alert"` for warning and danger (see
-/// [`BannerTone::role`]). An optional `action` (a link or button) follows the message. With `dismissible` a 44px
+/// [`BannerTone::role`]); live regions announce changes, so a banner already there when the page loads is found by
+/// its landmark rather than read out, and one shown later is announced. An optional `action` (a link or button) follows the message. With `dismissible` a 44px
 /// native close button named `dismiss_label` ("Dismiss") calls `ondismiss`; the banner is controlled, so it stays
 /// until the caller sets `open` to false, and remembering a dismissal is up to the caller too. On a phone the parts
 /// wrap under one another; nothing scrolls sideways. Tones come from the status tokens, as for Alert; it eases in
