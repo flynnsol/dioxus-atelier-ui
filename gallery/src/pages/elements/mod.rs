@@ -27,6 +27,7 @@ pub mod combobox;
 pub mod command_palette;
 pub mod confirmation;
 pub mod context_menu;
+pub mod copy_button;
 pub mod data_table;
 pub mod date_picker;
 pub mod drawer;
@@ -138,6 +139,7 @@ pub const PAGES: &[Page] = &[
     page!("item-group", item_group),
     page!("tooltip", tooltip),
     page!("code-block", code_block),
+    page!("copy-button", copy_button),
     page!("message", message),
     page!("bubble", bubble),
     page!("prompt-input", prompt_input),

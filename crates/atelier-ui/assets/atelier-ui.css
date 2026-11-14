@@ -4069,3 +4069,22 @@ a.item-main[href], button.item-main:not(:disabled) { cursor: pointer; }
 }
 
 /* end DataTable */
+
+/* CopyButton: a .btn (any variant and size, 44px tall) with an icon and its words, and a visually hidden polite
+   status beside it. Copied: a tick, bolder words and, off the accent fill, the text-safe accent; failed: a cross and
+   the danger colour, so neither is told by colour alone. The icon pops in when the state changes. Icon only: a 44px
+   square named by its aria-label. */
+.copy-button { display: inline-flex; max-width: 100%; }
+.copy-button-btn { justify-content: center; }
+.copy-button-btn--icon { width: 44px; min-width: 44px; padding: 0; }
+.copy-button-icon { flex: none; width: var(--space-4); height: var(--space-4); }
+.copy-button-label { min-width: 0; overflow-wrap: anywhere; }
+.copy-button-btn[data-state="copied"] { font-weight: 600; }
+.copy-button-btn[data-state="copied"]:not(.btn--primary) { color: var(--color-accent-text); }
+.copy-button-btn[data-state="failed"]:not(.btn--primary) { color: var(--color-danger); }
+.copy-button-btn[data-state="copied"] .copy-button-icon, .copy-button-btn[data-state="failed"] .copy-button-icon { animation: copy-button-pop var(--dur-base) var(--ease-pop); }
+@keyframes copy-button-pop { from { transform: scale(0.6); } to { transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .copy-button-btn .copy-button-icon { animation: none; }
+}
+/* end CopyButton */

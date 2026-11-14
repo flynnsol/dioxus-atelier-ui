@@ -1,4 +1,4 @@
-//! The one copy-to-clipboard pattern the copy buttons share (CodeBlock, Terminal, StackTrace): the text goes to
+//! The one copy-to-clipboard pattern the copy buttons share (CodeBlock, Terminal, StackTrace, CopyButton): the text goes to
 //! `navigator.clipboard` through `eval`, the button reads "Copied" (or "Copy failed") for two seconds, and a polite
 //! live region says so.
 
@@ -40,6 +40,11 @@ pub(crate) fn copy_reset_applies(generation: u64, latest: u64) -> bool {
 /// The last copy's result (see [`copy_texts`]) and a callback that copies its text. When the script cannot run or
 /// answer (no `eval`), the copy reports failure.
 pub(crate) fn use_copy() -> (Signal<Option<bool>>, Callback<String>) {
+    use_copy_reporting(None)
+}
+
+/// [`use_copy`], also telling `report` each copy's result (`true` when it worked), the latest click's or not.
+pub(crate) fn use_copy_reporting(report: Option<EventHandler<bool>>) -> (Signal<Option<bool>>, Callback<String>) {
     let mut result = use_signal(|| None::<bool>);
     let mut latest = use_signal(|| 0u64);
     let copy = use_callback(move |text: String| {
@@ -52,6 +57,9 @@ pub(crate) fn use_copy() -> (Signal<Option<bool>>, Callback<String>) {
                 Ok(ok) => sent && ok,
                 Err(_) => false,
             };
+            if let Some(report) = report {
+                report.call(ok);
+            }
             if copy_reset_applies(generation, *latest.peek()) {
                 result.set(Some(ok));
             }

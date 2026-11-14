@@ -134,6 +134,7 @@ pub fn all() -> &'static [Entry] {
         e("ItemGroup", Elements, "item-group", "A named list of item rows on one surface, with hairlines between them or none."),
         e("Tooltip", Elements, "tooltip", "A short hint on hover or focus, after a delay, that Escape dismisses."),
         e("CodeBlock", Elements, "code-block", "A block of code with a language label and a copy button that confirms the copy."),
+        e("CopyButton", Elements, "copy-button", "A button that copies text anywhere and confirms it for two seconds, with a polite announcement and an icon-only form."),
         e("Message", Elements, "message", "One turn of a conversation, for the person or the reply, with an author, a time and an actions slot."),
         e("Bubble", Elements, "bubble", "The rounded box that holds the text of one turn, in the accent for the person or on the surface for the reply."),
         e("PromptInput", Elements, "prompt-input", "A message box that grows with its text and sends on Enter, with Shift+Enter for a new line."),
