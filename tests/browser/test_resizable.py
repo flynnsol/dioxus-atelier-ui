@@ -61,30 +61,89 @@ class Resizable(harness.BrowserCase):
         return 100 * sizes[i] / sum(sizes)
 
     @per_browser
-    def test_each_handle_is_a_named_separator_with_its_panels_size_and_a_44px_target(self, name, br):
+    def test_each_handle_is_a_named_separator_with_its_panels_size_and_a_24px_target_of_its_own(self, name, br):
         pg = self.group(br)
         handle = pg.locator(HANDLE)
         for attr, value in (("role", "separator"), ("tabindex", "0"), ("aria-orientation", "vertical"), ("aria-controls", "editor-split-panel-0"),
                             ("aria-label", "Resize Files"), ("aria-valuenow", "20"), ("aria-valuemin", "10"), ("aria-valuemax", "50")):
             expect(handle).to_have_attribute(attr, value)
         self.assertAlmostEqual(self.share(pg, 0), 20, delta=1, msg=name)
+        box = handle.bounding_box()
+        self.assertAlmostEqual(box["width"], 24, delta=0.5, msg=name)
         x, y = self.centre(pg, HANDLE)
-        for dx in (-20, 20):
-            self.assertTrue(pg.evaluate("([x, y, id]) => document.elementFromPoint(x, y)?.id === id", [x + dx, y, HANDLE[1:]]), f"{name}: {dx}px from the rule is still the handle")
+        at = "([x, y]) => { const e = document.elementFromPoint(x, y); return e && (e.closest('.resizable-handle, .resizable-panel')?.id || '') }"
+        for dx in (-10, 10):
+            self.assertEqual(pg.evaluate(at, [x + dx, y]), HANDLE[1:], f"{name}: {dx}px from the rule is the handle")
+        # Just past its box are the panels, not the handle.
+        self.assertEqual(pg.evaluate(at, [box["x"] - 2, y]), PANEL.format(0)[1:], name)
+        self.assertEqual(pg.evaluate(at, [box["x"] + box["width"] + 2, y]), PANEL.format(1)[1:], name)
         expect(pg.locator(STACK + "-handle-1")).to_have_attribute("aria-orientation", "horizontal")
+
+    @per_browser
+    def test_a_button_and_the_scrollbar_beside_the_split_stay_reachable(self, name, br):
+        pg = self.group(br)
+        # A button 10px from the split and enough content to give the panel a scrollbar on that side.
+        pg.evaluate("""sel => { const p = document.querySelector(sel); p.style.position = 'relative';
+          const b = document.createElement('button'); b.id = 'edge-button'; b.textContent = 'Edge';
+          b.style.cssText = 'position: absolute; right: 10px; top: 4px;'; b.onclick = () => { b.dataset.clicked = 'yes' };
+          const tall = document.createElement('div'); tall.style.height = '2000px'; p.append(b, tall);
+          p.parentElement.style.height = '12rem'; }""", PANEL.format(0))
+        pg.locator(SPLIT).scroll_into_view_if_needed()
+        pg.click("#edge-button")   # Playwright refuses if anything else would take the click
+        expect(pg.locator("#edge-button")).to_have_attribute("data-clicked", "yes")
+        panel = pg.locator(PANEL.format(0)).bounding_box()
+        overflow = pg.evaluate("sel => { const p = document.querySelector(sel); return [p.scrollHeight > p.clientHeight, p.offsetWidth - p.clientWidth] }", PANEL.format(0))
+        self.assertTrue(overflow[0], f"{name}: the panel scrolls")
+        # Its scrollbar (or, with overlay scrollbars, its last pixel column) is the panel's, not the handle's.
+        inset = overflow[1] / 2 if overflow[1] > 0 else 1
+        hit = pg.evaluate("([x, y, sel]) => document.querySelector(sel).contains(document.elementFromPoint(x, y))",
+                          [panel["x"] + panel["width"] - inset, panel["y"] + panel["height"] / 2, PANEL.format(0)])
+        self.assertTrue(hit, f"{name}: the panel's edge is reachable, not under the handle")
+        pg.mouse.wheel(0, 0)
+        before = pg.evaluate("sel => document.querySelector(sel).scrollTop", PANEL.format(0))
+        pg.mouse.move(panel["x"] + panel["width"] - inset, panel["y"] + panel["height"] / 2)
+        pg.mouse.wheel(0, 200)
+        pg.wait_for_function("([sel, t]) => document.querySelector(sel).scrollTop > t", arg=[PANEL.format(0), before])
 
     @per_browser
     def test_the_arrows_along_the_split_shift_home_and_end_move_the_handle_within_the_limits(self, name, br):
         pg = self.group(br)
         handle = pg.locator(HANDLE)
+        pg.evaluate("() => { window.__keys = []; addEventListener('keydown', (e) => __keys.push([e.key, e.defaultPrevented])) }")
         handle.focus()
-        for key, now in (("ArrowRight", "22"), ("Shift+ArrowRight", "32"), ("ArrowLeft", "30"), ("ArrowUp", "30"), ("ArrowDown", "30"),
-                         ("End", "50"), ("ArrowRight", "50"), ("Home", "10"), ("Shift+ArrowLeft", "10")):
+        # Each key that should do nothing is followed by one that does, so a late or wrong reaction shows in the value.
+        for key, now in (("ArrowRight", "22"), ("Shift+ArrowRight", "32"), ("ArrowLeft", "30"),
+                         ("ArrowUp", None), ("ArrowRight", "32"),
+                         ("Control+ArrowRight", None), ("ArrowLeft", "30"),
+                         ("Alt+End", None), ("ArrowLeft", "28"),
+                         ("End", "50"), ("ArrowRight", "50"), ("ArrowLeft", "48"), ("Home", "10"), ("Shift+ArrowLeft", "10")):
             pg.keyboard.press(key)
-            expect(handle).to_have_attribute("aria-valuenow", now)
+            if now:
+                expect(handle).to_have_attribute("aria-valuenow", now)
+            expect(handle).to_be_focused()
         self.assertAlmostEqual(self.share(pg, 0), 10, delta=1, msg=name)
         expect(pg.locator(SPLIT + "-handle-2")).to_have_attribute("aria-valuenow", "60")
         self.assertEqual(pg.evaluate("() => scrollX"), 0, f"{name}: the arrows do not scroll the page")
+        presses = {k: p for k, p in pg.evaluate("() => __keys.filter(([k]) => !['Shift', 'Control', 'Alt'].includes(k))")}
+        prevented = pg.evaluate("() => __keys.filter(([k]) => !['Shift', 'Control', 'Alt'].includes(k)).map(([k, p]) => p)")
+        self.assertEqual(prevented, [True, True, True, False, True, False, True, False, True, True, True, True, True, True], f"{name}: {presses}")
+
+    @per_browser
+    def test_right_to_left_the_arrows_and_a_drag_follow_the_direction(self, name, br):
+        pg = self.group(br)
+        pg.evaluate("sel => { document.querySelector(sel).dir = 'rtl' }", SPLIT)   # set after mount: read at event time
+        handle = pg.locator(HANDLE)
+        handle.focus()
+        pg.keyboard.press("ArrowLeft")
+        expect(handle).to_have_attribute("aria-valuenow", "22")
+        pg.keyboard.press("ArrowRight")
+        expect(handle).to_have_attribute("aria-valuenow", "20")
+        # Files is on the right now: dragging the handle left grows it.
+        before = self.size(pg, PANEL.format(0))
+        x, y = self.centre(pg, HANDLE)
+        pg.mouse.move(x, y); pg.mouse.down(); pg.mouse.move(x - 25, y); pg.mouse.move(x - 50, y); pg.mouse.up()
+        pg.wait_for_function("([sel, w]) => document.querySelector(sel).getBoundingClientRect().width > w + 40", arg=[PANEL.format(0), before])
+        self.assertAlmostEqual(self.size(pg, PANEL.format(0)), before + 50, delta=3, msg=name)
 
     @per_browser
     def test_a_pointer_drag_follows_the_pointer_beyond_the_handle_and_stops_at_the_limit(self, name, br):

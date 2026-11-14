@@ -5,8 +5,6 @@ use std::rc::Rc;
 
 use dioxus::prelude::*;
 
-use super::popover::js_str;
-
 /// How a [`Resizable`]'s panels sit from 48rem; on a phone they always stack at their natural height.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ResizableOrientation {
@@ -33,11 +31,15 @@ pub const RESIZE_STEP: f64 = 2.0;
 /// The step with Shift held.
 pub const RESIZE_BIG_STEP: f64 = 10.0;
 
-/// The meaning of `key` on a handle, with Shift held or not, or `None` to leave it to the browser. Only the arrows
-/// along the split move it: Right and Down grow the panel before the handle (Left, right to left), the opposite arrow
-/// shrinks it; Home and End take it to its smallest and largest.
-pub fn resizable_key(key: &str, shift: bool, orientation: ResizableOrientation, rtl: bool) -> Option<ResizeKey> {
-    let step = if shift { RESIZE_BIG_STEP } else { RESIZE_STEP };
+/// The meaning of `key` on a handle, or `None` to leave it to the browser. Only the arrows along the split move it:
+/// Right and Down grow the panel before the handle (Left, right to left), the opposite arrow shrinks it, and Shift
+/// makes the step bigger; Home and End take it to its smallest and largest. With Alt, Control or Meta held the key is
+/// always the browser's (a shortcut).
+pub fn resizable_key(key: &str, modifiers: Modifiers, orientation: ResizableOrientation, rtl: bool) -> Option<ResizeKey> {
+    if modifiers.intersects(Modifiers::ALT | Modifiers::CONTROL | Modifiers::META) {
+        return None;
+    }
+    let step = if modifiers.contains(Modifiers::SHIFT) { RESIZE_BIG_STEP } else { RESIZE_STEP };
     let (grow, shrink) = match orientation {
         ResizableOrientation::Horizontal if rtl => ("ArrowLeft", "ArrowRight"),
         ResizableOrientation::Horizontal => ("ArrowRight", "ArrowLeft"),
@@ -52,9 +54,13 @@ pub fn resizable_key(key: &str, shift: bool, orientation: ResizableOrientation, 
     }
 }
 
-/// Panel `i`'s smallest and largest size in percent; anything from 0 to 100 when it has no limits.
+/// Panel `i`'s smallest and largest size in percent, made sensible (within 0 to 100, the largest never below the
+/// smallest); anything from 0 to 100 when it has no limits.
 fn limit(limits: &[(f64, f64)], i: usize) -> (f64, f64) {
-    limits.get(i).copied().unwrap_or((0.0, 100.0))
+    let (lo, hi) = limits.get(i).copied().unwrap_or((0.0, 100.0));
+    let lo = if lo.is_finite() { lo.clamp(0.0, 100.0) } else { 0.0 };
+    let hi = if hi.is_finite() { hi.clamp(lo, 100.0) } else { 100.0 };
+    (lo, hi)
 }
 
 /// Where the panel before `handle` (handle `n` sits between panels `n - 1` and `n`) can go, in percent: within its own
@@ -87,10 +93,14 @@ pub fn resizable_move(sizes: &[f64], limits: &[(f64, f64)], handle: usize, befor
     out
 }
 
-/// `count` sizes in percent that add up to 100: the given ones in order (a size that is not a number, or is below 0,
-/// counts as missing), the panels with none sharing what is left, then all scaled to 100. Equal shares when there is
-/// nothing to scale.
-pub fn resizable_fit(sizes: &[f64], count: usize) -> Vec<f64> {
+/// `count` sizes in percent that add up to 100 and keep each panel within its `limits` (smallest, largest).
+///
+/// The rule: take the given sizes in order (a size that is not a number, or is below 0, counts as missing); the panels
+/// with none share what is left, and all are scaled to 100 (equal shares when there is nothing to scale). Then each
+/// panel outside its limits is held at the nearer one, and the difference that makes is shared by the other panels in
+/// proportion to the room they have left in that direction. When the limits cannot all hold (the smallest sizes add
+/// up to more than 100, or the largest to less), they are ignored and the scaled sizes are used.
+pub fn resizable_fit(sizes: &[f64], limits: &[(f64, f64)], count: usize) -> Vec<f64> {
     if count == 0 {
         return Vec::new();
     }
@@ -100,10 +110,30 @@ pub fn resizable_fit(sizes: &[f64], count: usize) -> Vec<f64> {
     let share = if missing > 0 { (100.0 - sum).max(0.0) / missing as f64 } else { 0.0 };
     let raw: Vec<f64> = given.iter().map(|g| g.unwrap_or(share)).collect();
     let total: f64 = raw.iter().sum();
-    if total <= 0.0 {
-        return vec![100.0 / count as f64; count];
+    let mut out: Vec<f64> = if total <= 0.0 { vec![100.0 / count as f64; count] } else { raw.iter().map(|v| v * 100.0 / total).collect() };
+    let bounds: Vec<(f64, f64)> = (0..count).map(|i| limit(limits, i)).collect();
+    let (lows, highs): (f64, f64) = bounds.iter().fold((0.0, 0.0), |(a, b), (lo, hi)| (a + lo, b + hi));
+    if lows > 100.0 + 1e-9 || highs < 100.0 - 1e-9 {
+        return out;
     }
-    raw.iter().map(|v| v * 100.0 / total).collect()
+    for _ in 0..=count {
+        for (v, (lo, hi)) in out.iter_mut().zip(&bounds) {
+            *v = v.clamp(*lo, *hi);
+        }
+        let diff = 100.0 - out.iter().sum::<f64>();
+        if diff.abs() < 1e-9 {
+            break;
+        }
+        let room: Vec<f64> = out.iter().zip(&bounds).map(|(v, (lo, hi))| if diff > 0.0 { hi - v } else { v - lo }).collect();
+        let total: f64 = room.iter().sum();
+        if total <= 0.0 {
+            break;
+        }
+        for (v, r) in out.iter_mut().zip(&room) {
+            *v += diff * r / total;
+        }
+    }
+    out
 }
 
 /// The size, in percent, of the panel before a dragged handle: `start` plus the pointer's movement `delta_px`, turned
@@ -118,7 +148,7 @@ pub fn resizable_drag(start: f64, pair_px: f64, pair_pct: f64, delta_px: f64) ->
 }
 
 /// A drag in progress: the handle, the pointer's starting coordinate along the split, the panel before's starting
-/// size and the two panels' sizes in pixels and percent.
+/// size, the two panels' sizes in pixels and percent, and whether the group runs right to left.
 #[derive(Clone, Copy)]
 struct Drag {
     handle: usize,
@@ -126,6 +156,7 @@ struct Drag {
     start: f64,
     pair_px: f64,
     pair_pct: f64,
+    rtl: bool,
 }
 
 /// Shared by the panels of one group.
@@ -133,31 +164,55 @@ struct Drag {
 struct Group {
     base: String,
     orientation: ResizableOrientation,
-    sizes: Signal<Vec<f64>>,
+    /// The group's own sizes, when the owner does not keep them.
+    local: Signal<Vec<f64>>,
+    /// The owner's sizes (the `sizes` prop), mirrored on every render.
+    owned: Signal<Option<Vec<f64>>>,
+    /// How many panels there are, once they have all rendered; 0 before.
+    counted: Signal<usize>,
     dragging: Signal<bool>,
     count: Rc<Cell<usize>>,
-    /// Each panel's label and limits, as the panels first render.
+    /// Each panel's label and limits, from its props on its latest render.
     panels: Rc<RefCell<Vec<(String, f64, f64)>>>,
-    rtl: Rc<Cell<bool>>,
     drag: Rc<Cell<Option<Drag>>>,
-    onchange: Option<EventHandler<Vec<f64>>>,
+    /// The latest `onchange`.
+    onchange: Rc<RefCell<Option<EventHandler<Vec<f64>>>>>,
 }
 
 impl Group {
     fn panel(&self, i: usize) -> String {
         format!("{}-panel-{i}", self.base)
     }
+    fn handle(&self, i: usize) -> String {
+        format!("{}-handle-{i}", self.base)
+    }
     fn limits(&self) -> Vec<(f64, f64)> {
         self.panels.borrow().iter().map(|(_, lo, hi)| (*lo, *hi)).collect()
     }
-    /// Show `next` and tell the owner, if it is a change.
+    /// The sizes shown: the owner's or the group's own, fitted to the panels and their limits. While the panels first
+    /// render, only those so far (and the sizes given) are counted. `track` subscribes the caller to them.
+    fn sizes(&self, track: bool) -> Vec<f64> {
+        let (raw, counted) = if track {
+            (self.owned.read().clone().unwrap_or_else(|| self.local.read().clone()), *self.counted.read())
+        } else {
+            (self.owned.peek().clone().unwrap_or_else(|| self.local.peek().clone()), *self.counted.peek())
+        };
+        let n = if counted > 0 { counted } else { self.count.get().max(raw.len()) };
+        resizable_fit(&raw, &self.limits(), n)
+    }
+    /// A handle moved to `next`. Uncontrolled, the group shows it; controlled, it only tells the owner, and shows
+    /// whatever the owner passes back. Either way `onchange` gets it, if it is a change.
     fn set(&self, next: Vec<f64>) {
-        let mut sizes = self.sizes;
-        if *sizes.peek() != next {
-            sizes.set(next.clone());
-            if let Some(f) = &self.onchange {
-                f.call(next);
-            }
+        if self.sizes(false) == next {
+            return;
+        }
+        if self.owned.peek().is_none() {
+            let mut local = self.local;
+            local.set(next.clone());
+        }
+        let onchange = *self.onchange.borrow();
+        if let Some(f) = onchange {
+            f.call(next);
         }
     }
     /// The pointer's coordinate along the split.
@@ -168,7 +223,7 @@ impl Group {
             ResizableOrientation::Vertical => p.y,
         }
     }
-    /// The two panels beside `handle`, in pixels along the split; 0 outside the browser.
+    /// The two panels beside `handle`, in pixels along the split; 0 outside the web renderer.
     fn pair_px(&self, handle: usize) -> f64 {
         #[cfg(all(target_arch = "wasm32", feature = "web"))]
         if let Some(doc) = web_sys::window().and_then(|w| w.document()) {
@@ -182,6 +237,19 @@ impl Group {
         }
         let _ = handle;
         0.0
+    }
+    /// Whether handle `i` runs right to left now, read from its computed style when the event happens (so a `dir`
+    /// set or changed later counts); false outside the web renderer.
+    fn rtl(&self, i: usize) -> bool {
+        #[cfg(all(target_arch = "wasm32", feature = "web"))]
+        if let Some(w) = web_sys::window() {
+            let el = w.document().and_then(|d| d.get_element_by_id(&self.handle(i)));
+            if let Some(Ok(Some(style))) = el.map(|el| w.get_computed_style(&el)) {
+                return style.get_property_value("direction").is_ok_and(|d| d == "rtl");
+            }
+        }
+        let _ = i;
+        false
     }
 }
 
@@ -202,15 +270,25 @@ fn capture(_e: &PointerEvent) {
 ///
 /// From 48rem the panels sit side by side (or, `Vertical`, one above the other in a box `height` tall) and a handle
 /// between each pair resizes those two: drag it with a mouse, pen or finger (the pointer is captured, so it can
-/// leave the handle), or focus it and press the arrows along the split (Shift for a bigger step), Home or End. Each
-/// handle is a focusable `separator` that names and controls the panel before it, with that panel's size and limits
-/// in percent as `aria-valuenow`, `aria-valuemin` and `aria-valuemax`; its touch target is 44px across. On a phone
-/// the panels stack at their natural height and the handles are not shown. Sizes are percentages of the group and
-/// add up to 100. Nothing is stored: pass `sizes` and `onchange` to keep them yourself. `data-ready` appears once the
-/// group is live in the browser and `data-dragging` while a handle is dragged. Colours, spacing and radii come from
-/// tokens; reduced motion drops the handle's tint transition.
+/// leave the handle), or focus it and press the arrows along the split (Shift for a bigger step), Home or End; keys
+/// with Alt, Control or Meta are left to the browser. The direction (right to left or not) is read when each key or
+/// drag happens. Each handle is a focusable `separator` that names and controls the panel before it, with that
+/// panel's size and limits in percent as `aria-valuenow`, `aria-valuemin` and `aria-valuemax`. Its target is its own
+/// 24px-wide box (the WCAG 2.5.8 minimum), so it never reaches over a panel's scrollbar or controls. On a phone the
+/// panels stack at their natural height and the handles are not shown. Sizes are percentages of the group, add up to
+/// 100 and keep every panel within its limits (see [`resizable_fit`]). `data-ready` appears once the group is live in
+/// the browser and `data-dragging` while a handle is dragged. Colours, spacing and radii come from tokens; reduced
+/// motion drops the transitions.
 ///
-/// Limitation: panels are counted as they first render, so keep the set of panels fixed.
+/// Uncontrolled (no `sizes`), the group keeps its sizes itself, starting from `default_sizes`, and reports each move
+/// to `onchange`. Controlled (`sizes` given), it shows only `sizes`: a move calls `onchange` and the group follows
+/// once the owner passes the new sizes back, so an owner that ignores a move keeps the handle where it is. Nothing is
+/// stored between visits.
+///
+/// Limitations: panels are counted as they first render, so keep the set of panels fixed; the sizes are right on the
+/// first render (and on the server) when every panel has one, otherwise the panels without one get their share once
+/// mounted. Outside the web renderer the pointer cannot be measured, so there the handles move by keyboard only.
+/// There is no Enter to collapse a panel.
 #[component]
 pub fn Resizable(
     /// The group's id, and the prefix of every other id: panel `n` (counted from 0) is `{id}-panel-{n}` and the handle
@@ -220,12 +298,11 @@ pub fn Resizable(
     /// Side by side (the default) or one above the other, from 48rem.
     #[props(default)]
     orientation: ResizableOrientation,
-    /// The starting sizes in percent, one per panel, scaled to add up to 100; panels with none share what is left
-    /// (equal shares when it is empty). Read once.
+    /// The starting sizes in percent, one per panel, fitted as [`resizable_fit`] says (equal shares when it is empty).
+    /// Read once; uncontrolled only.
     #[props(default)]
     default_sizes: Vec<f64>,
-    /// The sizes, when you keep them: they replace the group's own whenever they change. The group still moves at
-    /// once while a handle is dragged and reports each move to `onchange`.
+    /// The sizes, when you keep them (controlled): the group shows these, fitted, and nothing else.
     #[props(default)]
     sizes: Option<Vec<f64>>,
     /// Gets the new sizes, in percent, every time a handle moves.
@@ -238,41 +315,32 @@ pub fn Resizable(
     children: Element,
 ) -> Element {
     let base = if id.is_empty() { format!("resizable-{}", dioxus::core::current_scope_id().0) } else { id };
-    let first = sizes.clone().unwrap_or_else(|| default_sizes.clone());
-    let state = use_signal(|| first);
+    let local = use_signal(|| default_sizes.clone());
+    let mut owned = use_signal(|| sizes.clone());
+    // Mirror the owner's sizes before the panels render, so they show them in this same pass.
+    if *owned.peek() != sizes {
+        owned.set(sizes.clone());
+    }
+    let mut counted = use_signal(|| 0usize);
     let dragging = use_signal(|| false);
     let mut ready = use_signal(|| false);
     let group = use_context_provider(|| Group {
         base: base.clone(),
         orientation,
-        sizes: state,
+        local,
+        owned,
+        counted,
         dragging,
         count: Rc::default(),
         panels: Rc::default(),
-        rtl: Rc::default(),
         drag: Rc::default(),
-        onchange,
+        onchange: Rc::default(),
     });
-    // Once the panels are counted, and whenever the owner's sizes change: fit the sizes to the panels.
-    let fit = group.clone();
-    use_effect(use_reactive!(|sizes| {
-        let mut state = fit.sizes;
-        let wanted = sizes.unwrap_or_else(|| state.peek().clone());
-        let fitted = resizable_fit(&wanted, fit.count.get());
-        if *state.peek() != fitted {
-            state.set(fitted);
-        }
-    }));
-    let mount = group.clone();
+    *group.onchange.borrow_mut() = onchange;
+    let count = group.count.clone();
     use_effect(move || {
-        let group = mount.clone();
-        spawn(async move {
-            let script = format!("dioxus.send(getComputedStyle(document.getElementById('{}')).direction === 'rtl')", js_str(&group.base));
-            if let Ok(rtl) = document::eval(&script).recv::<bool>().await {
-                group.rtl.set(rtl);
-            }
-            ready.set(true);
-        });
+        counted.set(count.get());
+        ready.set(true);
     });
     let (class, name) = match orientation {
         ResizableOrientation::Horizontal => ("resizable resizable--horizontal", "horizontal"),
@@ -309,14 +377,19 @@ pub fn ResizablePanel(
 ) -> Element {
     let group = use_context::<Group>();
     let i = use_hook(|| {
-        group.panels.borrow_mut().push((label.clone(), min_size, max_size));
+        group.panels.borrow_mut().push((String::new(), 0.0, 100.0));
         group.count.replace(group.count.get() + 1)
     });
-    let sizes = (group.sizes)();
+    // From the props on every render, so a changed label or limit counts.
+    group.panels.borrow_mut()[i] = (label, min_size, max_size);
+    let sizes = group.sizes(true);
     let style = sizes.get(i).map(|s| format!("--resizable-size: {s};"));
     let handle = (i > 0).then(|| {
-        let before = group.panels.borrow().get(i - 1).map(|p| p.0.clone()).unwrap_or_default();
-        let value = (sizes.len() > i).then(|| (sizes[i - 1], resizable_bounds(&sizes, &group.limits(), i)));
+        let before = group.panels.borrow()[i - 1].0.clone();
+        let value = (sizes.len() > i).then(|| {
+            let (lo, hi) = resizable_bounds(&sizes, &group.limits(), i);
+            (sizes[i - 1].clamp(lo, hi), (lo, hi))
+        });
         let across = if group.orientation == ResizableOrientation::Horizontal { "vertical" } else { "horizontal" };
         (before, value, across)
     });
@@ -332,7 +405,7 @@ pub fn ResizablePanel(
         if let Some((before, value, across)) = handle {
             div {
                 class: "resizable-handle",
-                id: "{group.base}-handle-{i}",
+                id: group.handle(i),
                 role: "separator",
                 tabindex: "0",
                 aria_orientation: across,
@@ -342,9 +415,9 @@ pub fn ResizablePanel(
                 aria_valuemin: value.map(|(_, (lo, _))| format!("{}", lo.round())),
                 aria_valuemax: value.map(|(_, (_, hi))| format!("{}", hi.round())),
                 onkeydown: move |e: KeyboardEvent| {
-                    let Some(k) = resizable_key(&e.key().to_string(), e.modifiers().shift(), keys.orientation, keys.rtl.get()) else { return };
+                    let Some(k) = resizable_key(&e.key().to_string(), e.modifiers(), keys.orientation, keys.rtl(i)) else { return };
                     e.prevent_default();
-                    let now = keys.sizes.peek().clone();
+                    let now = keys.sizes(false);
                     if now.len() <= i {
                         return;
                     }
@@ -359,24 +432,23 @@ pub fn ResizablePanel(
                 },
                 onpointerdown: move |e: PointerEvent| {
                     let primary = matches!(e.trigger_button(), None | Some(dioxus::html::input_data::MouseButton::Primary));
-                    let now = down.sizes.peek().clone();
+                    let now = down.sizes(false);
                     if !primary || now.len() <= i {
                         return;
                     }
                     // No text selection or scrolling while dragging.
                     e.prevent_default();
                     capture(&e);
-                    down.drag.set(Some(Drag { handle: i, pos: down.along(&e), start: now[i - 1], pair_px: down.pair_px(i), pair_pct: now[i - 1] + now[i] }));
+                    let rtl = down.rtl(i) && down.orientation == ResizableOrientation::Horizontal;
+                    down.drag.set(Some(Drag { handle: i, pos: down.along(&e), start: now[i - 1], pair_px: down.pair_px(i), pair_pct: now[i - 1] + now[i], rtl }));
                     let mut dragging = down.dragging;
                     dragging.set(true);
                 },
                 onpointermove: move |e: PointerEvent| {
                     let Some(d) = moves.drag.get().filter(|d| d.handle == i) else { return };
-                    let mut delta = moves.along(&e) - d.pos;
-                    if moves.rtl.get() && moves.orientation == ResizableOrientation::Horizontal {
-                        delta = -delta;
-                    }
-                    let now = moves.sizes.peek().clone();
+                    let delta = moves.along(&e) - d.pos;
+                    let delta = if d.rtl { -delta } else { delta };
+                    let now = moves.sizes(false);
                     moves.set(resizable_move(&now, &moves.limits(), i, resizable_drag(d.start, d.pair_px, d.pair_pct, delta)));
                 },
                 onpointerup: move |_| end(&up),
@@ -396,35 +468,45 @@ mod tests {
     use ResizableOrientation::*;
 
     const OPEN: (f64, f64) = (0.0, 100.0);
+    const NONE: Modifiers = Modifiers::empty();
 
     #[test]
     fn the_arrows_along_the_split_step_and_shift_steps_further() {
-        assert_eq!(resizable_key("ArrowRight", false, Horizontal, false), Some(ResizeKey::By(RESIZE_STEP)));
-        assert_eq!(resizable_key("ArrowLeft", false, Horizontal, false), Some(ResizeKey::By(-RESIZE_STEP)));
-        assert_eq!(resizable_key("ArrowRight", true, Horizontal, false), Some(ResizeKey::By(RESIZE_BIG_STEP)));
-        assert_eq!(resizable_key("ArrowDown", false, Vertical, false), Some(ResizeKey::By(RESIZE_STEP)));
-        assert_eq!(resizable_key("ArrowUp", true, Vertical, false), Some(ResizeKey::By(-RESIZE_BIG_STEP)));
-        assert_eq!(resizable_key("Home", false, Horizontal, false), Some(ResizeKey::Min));
-        assert_eq!(resizable_key("End", true, Vertical, false), Some(ResizeKey::Max));
+        assert_eq!(resizable_key("ArrowRight", NONE, Horizontal, false), Some(ResizeKey::By(RESIZE_STEP)));
+        assert_eq!(resizable_key("ArrowLeft", NONE, Horizontal, false), Some(ResizeKey::By(-RESIZE_STEP)));
+        assert_eq!(resizable_key("ArrowRight", Modifiers::SHIFT, Horizontal, false), Some(ResizeKey::By(RESIZE_BIG_STEP)));
+        assert_eq!(resizable_key("ArrowDown", NONE, Vertical, false), Some(ResizeKey::By(RESIZE_STEP)));
+        assert_eq!(resizable_key("ArrowUp", Modifiers::SHIFT, Vertical, false), Some(ResizeKey::By(-RESIZE_BIG_STEP)));
+        assert_eq!(resizable_key("Home", NONE, Horizontal, false), Some(ResizeKey::Min));
+        assert_eq!(resizable_key("End", Modifiers::SHIFT, Vertical, false), Some(ResizeKey::Max));
         const { assert!(RESIZE_STEP > 0.0 && RESIZE_BIG_STEP > RESIZE_STEP) };
     }
 
     #[test]
     fn arrows_across_the_split_and_other_keys_are_left_alone() {
         for key in ["ArrowUp", "ArrowDown", "Tab", "Enter", " ", "a", "PageUp"] {
-            assert_eq!(resizable_key(key, false, Horizontal, false), None, "{key} on an upright handle");
+            assert_eq!(resizable_key(key, NONE, Horizontal, false), None, "{key} on an upright handle");
         }
         for key in ["ArrowLeft", "ArrowRight"] {
-            assert_eq!(resizable_key(key, false, Vertical, false), None, "{key} on a level handle");
+            assert_eq!(resizable_key(key, NONE, Vertical, false), None, "{key} on a level handle");
+        }
+    }
+
+    #[test]
+    fn with_alt_control_or_meta_held_every_key_is_the_browsers() {
+        for m in [Modifiers::ALT, Modifiers::CONTROL, Modifiers::META, Modifiers::CONTROL | Modifiers::SHIFT] {
+            for key in ["ArrowRight", "ArrowLeft", "Home", "End"] {
+                assert_eq!(resizable_key(key, m, Horizontal, false), None, "{m:?}+{key}");
+            }
         }
     }
 
     #[test]
     fn right_to_left_the_left_arrow_grows_the_panel_before_the_handle() {
-        assert_eq!(resizable_key("ArrowLeft", false, Horizontal, true), Some(ResizeKey::By(RESIZE_STEP)));
-        assert_eq!(resizable_key("ArrowRight", true, Horizontal, true), Some(ResizeKey::By(-RESIZE_BIG_STEP)));
-        assert_eq!(resizable_key("ArrowDown", false, Vertical, true), Some(ResizeKey::By(RESIZE_STEP)), "only the inline axis flips");
-        assert_eq!(resizable_key("Home", false, Horizontal, true), Some(ResizeKey::Min));
+        assert_eq!(resizable_key("ArrowLeft", NONE, Horizontal, true), Some(ResizeKey::By(RESIZE_STEP)));
+        assert_eq!(resizable_key("ArrowRight", Modifiers::SHIFT, Horizontal, true), Some(ResizeKey::By(-RESIZE_BIG_STEP)));
+        assert_eq!(resizable_key("ArrowDown", NONE, Vertical, true), Some(ResizeKey::By(RESIZE_STEP)), "only the inline axis flips");
+        assert_eq!(resizable_key("Home", NONE, Horizontal, true), Some(ResizeKey::Min));
     }
 
     #[test]
@@ -460,18 +542,35 @@ mod tests {
         assert_eq!(resizable_bounds(&[30.0, 30.0, 40.0], &limits, 2), (10.0, 60.0));
         assert_eq!(resizable_bounds(&[50.0, 50.0], &[(70.0, 100.0), (70.0, 100.0)], 1), (70.0, 70.0), "limits that cannot both hold: the first wins");
         assert_eq!(resizable_bounds(&[50.0, 50.0], &[OPEN, OPEN], 5), (0.0, 0.0), "no such handle");
+        // Not a number: no limit; a largest below the smallest: the smallest.
+        assert_eq!(resizable_bounds(&[50.0, 50.0], &[(f64::NAN, f64::INFINITY), (30.0, 10.0)], 1), (70.0, 70.0), "nonsense limits made sensible");
     }
 
     #[test]
     fn sizes_are_fitted_to_the_panels_and_add_up_to_100() {
-        assert_eq!(resizable_fit(&[], 4), vec![25.0; 4], "equal shares");
-        assert_eq!(resizable_fit(&[30.0], 3), vec![30.0, 35.0, 35.0], "the rest shared by the panels with no size");
-        assert_eq!(resizable_fit(&[1.0, 3.0], 2), vec![25.0, 75.0], "scaled to 100");
-        assert_eq!(resizable_fit(&[60.0, 60.0, 10.0], 2), vec![50.0, 50.0], "extra sizes dropped, then scaled");
-        assert_eq!(resizable_fit(&[f64::NAN, -5.0, 50.0], 3), vec![25.0, 25.0, 50.0], "a bad size counts as missing");
-        assert_eq!(resizable_fit(&[0.0, 0.0], 2), vec![50.0, 50.0], "nothing to scale: equal shares");
-        assert_eq!(resizable_fit(&[100.0], 2), vec![100.0, 0.0], "nothing left for the second");
-        assert!(resizable_fit(&[1.0], 0).is_empty());
+        assert_eq!(resizable_fit(&[], &[], 4), vec![25.0; 4], "equal shares");
+        assert_eq!(resizable_fit(&[30.0], &[], 3), vec![30.0, 35.0, 35.0], "the rest shared by the panels with no size");
+        assert_eq!(resizable_fit(&[1.0, 3.0], &[], 2), vec![25.0, 75.0], "scaled to 100");
+        assert_eq!(resizable_fit(&[60.0, 60.0, 10.0], &[], 2), vec![50.0, 50.0], "extra sizes dropped, then scaled");
+        assert_eq!(resizable_fit(&[f64::NAN, -5.0, 50.0], &[], 3), vec![25.0, 25.0, 50.0], "a bad size counts as missing");
+        assert_eq!(resizable_fit(&[0.0, 0.0], &[], 2), vec![50.0, 50.0], "nothing to scale: equal shares");
+        assert_eq!(resizable_fit(&[100.0], &[], 2), vec![100.0, 0.0], "nothing left for the second");
+        assert!(resizable_fit(&[1.0], &[], 0).is_empty());
+    }
+
+    #[test]
+    fn fitted_sizes_keep_every_panel_within_its_limits() {
+        assert_eq!(resizable_fit(&[5.0, 95.0], &[(20.0, 100.0), OPEN], 2), vec![20.0, 80.0], "raised to its smallest");
+        assert_eq!(resizable_fit(&[50.0, 50.0], &[(0.0, 30.0), OPEN], 2), vec![30.0, 70.0], "held at its largest");
+        assert_eq!(resizable_fit(&[10.0, 10.0, 80.0], &[(20.0, 100.0), (20.0, 100.0), (0.0, 50.0)], 3), vec![25.0, 25.0, 50.0], "the others share by the room they have");
+        assert_eq!(resizable_fit(&[], &[(0.0, 100.0), (60.0, 100.0)], 2), vec![40.0, 60.0], "equal shares, then the limits");
+        let fitted = resizable_fit(&[70.0, 20.0, 10.0], &[(0.0, 40.0), (30.0, 100.0), (25.0, 35.0)], 3);
+        assert!((fitted.iter().sum::<f64>() - 100.0).abs() < 1e-9, "{fitted:?}");
+        for (v, (lo, hi)) in fitted.iter().zip([(0.0, 40.0), (30.0, 100.0), (25.0, 35.0)]) {
+            assert!(*v >= lo - 1e-9 && *v <= hi + 1e-9, "{fitted:?}");
+        }
+        assert_eq!(resizable_fit(&[30.0, 70.0], &[(60.0, 100.0), (60.0, 100.0)], 2), vec![30.0, 70.0], "limits that cannot all hold are ignored");
+        assert_eq!(resizable_fit(&[30.0, 70.0], &[(0.0, 40.0), (0.0, 40.0)], 2), vec![30.0, 70.0], "nor largest sizes under 100");
     }
 
     #[test]
@@ -492,17 +591,61 @@ mod tests {
         }
     }
 
+    /// The tag of the first element whose markup contains `needle`, from `<` to `>`.
+    fn tag<'a>(html: &'a str, needle: &str) -> &'a str {
+        let at = html.find(needle).unwrap_or_else(|| panic!("{needle} missing from {html}"));
+        let start = html[..at].rfind('<').unwrap();
+        &html[start..at + html[at..].find('>').unwrap() + 1]
+    }
+
+    fn has(tag: &str, attrs: &[&str]) {
+        for attr in attrs {
+            assert!(tag.contains(attr), "{attr} missing from {tag}");
+        }
+    }
+
     #[test]
     fn it_renders_panels_split_by_a_focusable_separator_that_says_where_it_is() {
         let html = render(sample);
-        assert!(html.starts_with(r#"<div class="resizable resizable--horizontal" id="r" data-orientation="horizontal">"#), "{html}");
+        has(tag(&html, r#"id="r""#), &[r#"class="resizable resizable--horizontal""#, r#"data-orientation="horizontal""#]);
+        assert!(!tag(&html, r#"id="r""#).contains("style"), "only a vertical group has a height");
         assert!(html.contains(r#"<div class="resizable-panel" id="r-panel-0" style="--resizable-size: 30;">files</div>"#), "{html}");
-        assert!(
-            html.contains(r#"<div class="resizable-handle" id="r-handle-1" role="separator" tabindex="0" aria-orientation="vertical" aria-controls="r-panel-0" aria-label="Resize Files" aria-valuenow="30" aria-valuemin="20" aria-valuemax="60"></div>"#),
-            "{html}"
+        has(
+            tag(&html, r#"id="r-handle-1""#),
+            &[r#"role="separator""#, r#"tabindex="0""#, r#"aria-orientation="vertical""#, r#"aria-controls="r-panel-0""#, r#"aria-label="Resize Files""#, r#"aria-valuenow="30""#, r#"aria-valuemin="20""#, r#"aria-valuemax="60""#],
         );
         assert!(html.contains(r#"<div class="resizable-panel" id="r-panel-1" style="--resizable-size: 70;">editor</div>"#), "{html}");
         assert_eq!(html.matches(r#"role="separator""#).count(), 1, "one handle between two panels: {html}");
+    }
+
+    #[test]
+    fn the_first_render_already_keeps_the_panels_within_their_limits() {
+        fn app() -> Element {
+            rsx! {
+                Resizable { id: "f", default_sizes: vec![5.0, 95.0],
+                    ResizablePanel { label: "Narrow", min_size: 20.0, "a" }
+                    ResizablePanel { label: "Wide", "b" }
+                }
+            }
+        }
+        let html = render(app);
+        assert!(html.contains(r#"id="f-panel-0" style="--resizable-size: 20;""#), "{html}");
+        assert!(html.contains(r#"id="f-panel-1" style="--resizable-size: 80;""#), "{html}");
+        assert!(tag(&html, r#"id="f-handle-1""#).contains(r#"aria-valuenow="20""#), "{html}");
+    }
+
+    #[test]
+    fn aria_valuenow_stays_within_the_bounds_even_when_the_limits_cannot_all_hold() {
+        fn app() -> Element {
+            rsx! {
+                Resizable { id: "c", default_sizes: vec![50.0, 50.0],
+                    ResizablePanel { label: "A", min_size: 70.0, "a" }
+                    ResizablePanel { label: "B", min_size: 70.0, "b" }
+                }
+            }
+        }
+        let html = render(app);
+        has(tag(&html, r#"id="c-handle-1""#), &[r#"aria-valuenow="70""#, r#"aria-valuemin="70""#, r#"aria-valuemax="70""#]);
     }
 
     #[test]
@@ -517,9 +660,9 @@ mod tests {
             }
         }
         let html = render(app);
-        assert!(html.starts_with(r#"<div class="resizable resizable--vertical" id="v" data-orientation="vertical" style="--resizable-height: 24rem;">"#), "{html}");
-        assert!(html.contains(r#"id="v-handle-1" role="separator" tabindex="0" aria-orientation="horizontal" aria-controls="v-panel-0" aria-label="Resize Top" aria-valuenow="40" aria-valuemin="0" aria-valuemax="75""#), "{html}");
-        assert!(html.contains(r#"id="v-handle-2" role="separator" tabindex="0" aria-orientation="horizontal" aria-controls="v-panel-1" aria-label="Resize Middle" aria-valuenow="35""#), "{html}");
+        has(tag(&html, r#"id="v""#), &[r#"class="resizable resizable--vertical""#, r#"data-orientation="vertical""#, r#"style="--resizable-height: 24rem;""#]);
+        has(tag(&html, r#"id="v-handle-1""#), &[r#"aria-orientation="horizontal""#, r#"aria-controls="v-panel-0""#, r#"aria-label="Resize Top""#, r#"aria-valuenow="40""#, r#"aria-valuemin="0""#, r#"aria-valuemax="75""#]);
+        has(tag(&html, r#"id="v-handle-2""#), &[r#"aria-label="Resize Middle""#, r#"aria-valuenow="35""#]);
         assert!(html.contains(r#"style="--resizable-size: 25;">c</div>"#), "{html}");
     }
 
@@ -546,37 +689,47 @@ mod tests {
         &COMPONENTS_SRC[start..end]
     }
 
-    fn declarations(selector: &str) -> String {
+    /// The block of the `@media` rule whose condition is `query`, in the Resizable section.
+    fn media(query: &str) -> &'static str {
         let css = section();
-        let at = css.find(&format!("\n{selector} {{")).unwrap_or_else(|| panic!("{selector} rule missing"));
+        let at = css.find(&format!("@media {query} {{")).unwrap_or_else(|| panic!("no {query} block"));
         let body = &css[at..];
-        body[body.find('{').unwrap() + 1..body.find('}').unwrap()].to_string()
+        &body[..body.find("\n}").unwrap()]
+    }
+
+    /// The declarations of the rule whose selector is exactly `selector`, at the start of a line in `css`, whitespace
+    /// squashed to single spaces.
+    fn declarations_in(css: &str, selector: &str) -> String {
+        let pattern = format!("{selector} {{");
+        let at = css
+            .match_indices(&pattern)
+            .map(|(i, _)| i)
+            .find(|i| css[..*i].trim_end_matches(' ').ends_with('\n'))
+            .unwrap_or_else(|| panic!("{selector} rule missing from {css}"));
+        let body = &css[at + pattern.len()..];
+        body[..body.find('}').unwrap()].split_whitespace().collect::<Vec<_>>().join(" ")
     }
 
     #[test]
-    fn on_a_phone_the_panels_stack_without_handles_and_from_48rem_they_split_with_44px_handle_targets() {
-        assert!(declarations(".resizable").contains("flex-direction: column"));
-        assert!(declarations(".resizable-handle").contains("display: none"), "no handles on a phone, so none in the tab order");
-        let wide = section().split("@media (min-width: 48rem) {").nth(1).expect("a 48rem block");
-        let wide = &wide[..wide.find("\n}").unwrap()];
-        for rule in [
-            ".resizable--horizontal { flex-direction: row;",
-            ".resizable--vertical { height: var(--resizable-height);",
-            "flex: var(--resizable-size, 1) 1 0%",
-            "touch-action: none",
-            "width: 44px",
-            "height: 44px",
-            "cursor: col-resize",
-            "cursor: row-resize",
-        ] {
-            assert!(wide.contains(rule), "{rule} missing from {wide}");
-        }
+    fn on_a_phone_the_panels_stack_without_handles_and_from_48rem_they_split_with_24px_handles_of_their_own() {
+        assert!(declarations_in(section(), ".resizable").contains("flex-direction: column"));
+        assert!(declarations_in(section(), ".resizable-handle").contains("display: none"), "no handles on a phone, so none in the tab order");
+        let wide = media("(min-width: 48rem)");
+        assert!(declarations_in(wide, ".resizable--horizontal").contains("flex-direction: row"));
+        assert!(declarations_in(wide, ".resizable--vertical").contains("height: var(--resizable-height)"));
+        assert!(declarations_in(wide, ".resizable-panel").contains("flex: var(--resizable-size, 1) 1 0%"));
+        assert!(declarations_in(wide, ".resizable-handle").contains("touch-action: none"));
+        // The target is the handle's own box, 24px across (WCAG 2.5.8), with nothing reaching over the panels.
+        let across = declarations_in(wide, ".resizable--horizontal > .resizable-handle");
+        assert!(across.contains("width: var(--space-6)") && across.contains("cursor: col-resize"), "{across}");
+        let level = declarations_in(wide, ".resizable--vertical > .resizable-handle");
+        assert!(level.contains("height: var(--space-6)") && level.contains("cursor: row-resize"), "{level}");
+        assert!(!section().contains("44px"), "no target wider than the handle");
     }
 
     /// The lengths Resizable may write itself, each with its reason; everything else comes from a token.
-    const OWN_LENGTHS: [&str; 3] = [
+    const OWN_LENGTHS: [&str; 2] = [
         "1px",   // borders and the handle's rule
-        "44px",  // the handle's touch target
         "48rem", // the breakpoint (a media query cannot read a custom property)
     ];
 
@@ -599,10 +752,9 @@ mod tests {
 
     #[test]
     fn reduced_motion_drops_the_handle_tint() {
-        let reduced = section().split("@media (prefers-reduced-motion: reduce) {").nth(1).expect("a reduced-motion block");
-        let reduced = &reduced[..reduced.find("\n}").unwrap()];
-        assert!(reduced.contains(".resizable-handle") && reduced.contains("transition: none !important"), "{reduced}");
+        let reduced = media("(prefers-reduced-motion: reduce)");
+        let rule = declarations_in(reduced, ".resizable-handle, .resizable-handle::after, .resizable-panel");
         // Not even the tokens' near-zero transition on the panels: a new size is laid out at once.
-        assert!(reduced.contains(".resizable-panel"), "{reduced}");
+        assert!(rule.contains("transition: none !important"), "{reduced}");
     }
 }
