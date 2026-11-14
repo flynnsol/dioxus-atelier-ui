@@ -1,0 +1,237 @@
+//! The page the desktop smoke app shows: one section per curated component, covering every category (elements,
+//! widgets, motion), with the library styles inlined.
+//!
+//! The gallery's own demos are not reused: the gallery is a web-only binary and its page modules reach into its
+//! router, registry and test helpers, so this page is a curated set written from the gallery's code examples.
+
+use atelier_ui::prelude::*;
+use atelier_ui::styles::{COMPONENTS_SRC, PALETTES_SRC, TOKENS_SRC};
+use dioxus::prelude::*;
+
+/// Every section on the page, by its `data-smoke` name, with markup only that component renders (read by the tests
+/// and checked again in the webview by the binary).
+pub const SECTIONS: &[(&str, &str)] = &[
+    ("button", r#"class="btn btn--primary""#),
+    ("badge", r#"class="pill pill--success""#),
+    ("rating", r#"role="radiogroup""#),
+    ("select", r#"class="input dropdown-button""#),
+    ("combobox", r#"class="input combobox-input""#),
+    ("code-block", r#"class="code-block-pre""#),
+    ("copy-button", r#"class="btn copy-button-btn""#),
+    ("dropzone", r#"class="dropzone-area""#),
+    ("tabs", r#"role="tablist""#),
+    ("accordion", r#"class="accordion-head""#),
+    ("modal", r#"<dialog class="modal""#),
+    ("popover", r#"class="popover-panel""#),
+    ("dropdown-menu", r#"aria-haspopup="menu""#),
+    ("command-palette", r#"class="command-palette-host""#),
+    ("toast", r#"class="toast-region""#),
+    ("data-table", r#"class="data-table-sortable""#),
+    ("calendar", r#"class="calendar""#),
+    ("date-picker", r#"class="input date-picker-input""#),
+    ("tree-view", r#"role="tree""#),
+    ("count-up", r#"data-target="12500""#),
+    ("stat-tile", r#"class="stat-tile""#),
+    ("marquee", r#"class="marquee""#),
+    ("carousel", r#"aria-roledescription="carousel""#),
+    ("sidebar", r#"class="sidebar-nav""#),
+];
+
+/// The script the binary runs in the webview once the page is up: how many sections hold their marker, and whether
+/// the tokens stylesheet applies (a token resolves on `<html>`). Returns `"found/total styled"`.
+pub fn check_script() -> String {
+    let sections: Vec<String> = SECTIONS.iter().map(|(name, marker)| format!("[{name:?}, {marker:?}]")).collect();
+    format!(
+        "const all = [{}];\n\
+         const found = all.filter(([n, m]) => {{ const s = document.querySelector(`[data-smoke=\"${{n}}\"]`); return s && s.innerHTML.includes(m); }});\n\
+         const styled = getComputedStyle(document.documentElement).getPropertyValue('--space-4').trim() !== '';\n\
+         return `${{found.length}}/${{all.length}} ${{styled}}`;",
+        sections.join(", ")
+    )
+}
+
+/// A labelled section the webview check counts.
+#[component]
+fn Smoke(name: &'static str, children: Element) -> Element {
+    rsx! {
+        section { "data-smoke": name, style: "margin-block: var(--space-6)",
+            h2 { "{name}" }
+            {children}
+        }
+    }
+}
+
+/// The whole page. The stylesheets are inlined from the crate's raw sources: a plain `cargo run` has no dx bundle to
+/// serve `asset!` files from.
+#[component]
+pub fn Showcase() -> Element {
+    rsx! {
+        style { {PALETTES_SRC} }
+        style { {TOKENS_SRC} }
+        style { {COMPONENTS_SRC} }
+        ThemeProvider {
+            main { id: "smoke", style: "padding: var(--space-6)",
+                h1 { "Atelier UI desktop smoke" }
+                Elements {}
+                Overlays {}
+                Data {}
+                Motion {}
+                Navigation {}
+            }
+        }
+    }
+}
+
+#[component]
+fn Elements() -> Element {
+    let mut clicks = use_signal(|| 0u32);
+    let mut stars = use_signal(|| 3u8);
+    let options = vec![SelectOption::new("question", "A question"), SelectOption::new("bug", "A bug")];
+    let cities = ["Berlin", "Lagos", "Lisbon", "Osaka"].map(|c| SelectOption::new(c.to_lowercase(), c)).to_vec();
+    let mut topic = use_signal(String::new);
+    let mut city = use_signal(String::new);
+    rsx! {
+        Smoke { name: "button",
+            Button { variant: ButtonVariant::Primary, onclick: move |_| clicks += 1, "Clicked {clicks} times" }
+            Button { variant: ButtonVariant::Ghost, disabled: true, "Disabled" }
+        }
+        Smoke { name: "badge", Badge { tone: BadgeTone::Success, "Shipped" } }
+        Smoke { name: "rating",
+            Rating { label: "Your rating", value: stars() as f64, onchange: move |v: u8| stars.set(v) }
+        }
+        Smoke { name: "select",
+            label { r#for: "smoke-topic", "Topic" }
+            Select { id: "smoke-topic", options, placeholder: "Choose a topic", value: topic(), oninput: move |v: String| topic.set(v) }
+        }
+        Smoke { name: "combobox",
+            label { id: "smoke-city-label", r#for: "smoke-city", "City" }
+            Combobox { id: "smoke-city", label_id: "smoke-city-label", options: cities, value: city(), oninput: move |v: String| city.set(v) }
+        }
+        Smoke { name: "code-block", CodeBlock { language: "Rust", code: "let total = price * qty;" } }
+        Smoke { name: "copy-button", CopyButton { text: "https://atelier.example/invite/7f3k", label: "Copy link" } }
+        Smoke { name: "dropzone", Dropzone { label: "Drop PDFs or images here, or choose them", accept: ".pdf,image/*" } }
+    }
+}
+
+#[component]
+fn Overlays() -> Element {
+    let mut modal_open = use_signal(|| false);
+    let mut palette_open = use_signal(|| false);
+    let groups = vec![
+        CommandGroup::new("Files", vec![CommandItem::new("new", "New file"), CommandItem::new("rename", "Rename file")]),
+        CommandGroup::new("Theme", vec![CommandItem::new("dark", "Switch to dark theme")]),
+    ];
+    rsx! {
+        Smoke { name: "tabs",
+            Tabs { labels: vec!["Overview".to_string(), "Specifications".to_string()],
+                TabPanel { index: 0, p { "What it is." } }
+                TabPanel { index: 1, p { "What it is made of." } }
+            }
+        }
+        Smoke { name: "accordion",
+            Accordion { title: "Order #1042", ul { li { "Linen shirt, size M" } li { "Canvas tote" } } }
+        }
+        Smoke { name: "modal",
+            Button { onclick: move |_| modal_open.set(true), "Open the modal" }
+            Modal { open: modal_open, title: "Unlock higher limits", p { "One clear action per modal." } }
+        }
+        Smoke { name: "popover",
+            Popover { label: "Share this page", trigger: rsx! { "Share" }, p { "Anyone with the link can view this page." } }
+        }
+        Smoke { name: "dropdown-menu",
+            DropdownMenu { trigger: rsx! { "Actions" },
+                DropdownMenuItem { label: "Edit" }
+                DropdownMenuSeparator {}
+                DropdownMenuItem { label: "Delete" }
+            }
+        }
+        Smoke { name: "command-palette",
+            Button { onclick: move |_| palette_open.set(true), "Open the commands" }
+            CommandPalette { id: "smoke-commands", open: palette_open, groups }
+        }
+        Smoke { name: "toast",
+            ToastRegion { label: "Notifications", ToastButton {} }
+        }
+    }
+}
+
+/// Inside the region, so it can push to it.
+#[component]
+fn ToastButton() -> Element {
+    let toasts = use_toasts();
+    rsx! {
+        Button {
+            onclick: move |_| {
+                toasts.push(Toast::new("Saved").body("Your draft is safe."));
+            },
+            "Show a toast"
+        }
+    }
+}
+
+#[component]
+fn Data() -> Element {
+    let mut visit = use_signal(|| Some(CivilDate::today()));
+    let mut departure = use_signal(|| None::<CivilDate>);
+    rsx! {
+        Smoke { name: "data-table",
+            DataTable {
+                caption: "Deployments",
+                columns: vec![DataColumn::text("Service"), DataColumn::number("Requests"), DataColumn::date("Deployed")],
+                rows: vec![
+                    TableRow::new("api", ["api-gateway", "12,840", "2026-11-12"]),
+                    TableRow::new("search", ["search", "3,410", "2026-11-09"]),
+                ],
+            }
+        }
+        Smoke { name: "calendar",
+            Calendar { id: "smoke-calendar", value: visit(), onchange: move |day| visit.set(Some(day)) }
+        }
+        Smoke { name: "date-picker",
+            DatePicker { id: "smoke-departure", value: departure(), onchange: move |day: Option<CivilDate>| departure.set(day) }
+        }
+        Smoke { name: "tree-view",
+            TreeView {
+                label: "Project files",
+                nodes: vec![
+                    TreeNode::folder("src", "src", vec![TreeNode::file("main", "main.rs")]),
+                    TreeNode::file("readme", "README.md"),
+                ],
+                default_expanded: vec!["src".to_string()],
+            }
+        }
+    }
+}
+
+#[component]
+fn Motion() -> Element {
+    rsx! {
+        Smoke { name: "count-up", CountUp { target: 12500 } }
+        Smoke { name: "stat-tile",
+            StatTile { label: "Revenue", value: 48200, prefix: "$", trend: Trend::up("12% vs last week") }
+        }
+        Smoke { name: "marquee",
+            Marquee { label: "Teams that build with Atelier", span { "Northwind" } span { "Globex" } span { "Initech" } }
+        }
+        Smoke { name: "carousel",
+            Carousel {
+                label: "Customer stories",
+                items: vec![rsx! { p { "First story" } }, rsx! { p { "Second story" } }],
+            }
+        }
+    }
+}
+
+#[component]
+fn Navigation() -> Element {
+    rsx! {
+        Smoke { name: "sidebar",
+            Sidebar { label: "Documentation",
+                SidebarSection { title: "Get started",
+                    SidebarItem { href: "#install", current: true, "Install" }
+                    SidebarItem { href: "#theming", "Theming" }
+                }
+            }
+        }
+    }
+}

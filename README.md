@@ -23,6 +23,7 @@ It is designed to be used with Claude Code: the components follow the Atelier sk
 
 - `crates/atelier-ui`: the library
 - `gallery`: a web app showing every component with its code (`cd gallery && dx serve`)
+- `crates/desktop-smoke`: a Dioxus desktop app that renders a curated set of components (see [Desktop](#desktop))
 - `tests/browser`: browser tests for the widgets and the gallery's navigation
 
 ## Getting started
@@ -138,6 +139,40 @@ Controls are keyboard operable, state is exposed with ARIA, touch targets are at
 The animation crates (`dioxus-motion`, `web-sys`, `wasm-bindgen`) are declared under `[target.'cfg(target_arch = "wasm32")'.dependencies]` in `crates/atelier-ui/Cargo.toml`. As a plain dependency, `dioxus-motion` breaks hydration in fullstack (server) builds. On the server the components render their final state, so the server HTML already reads correctly and the browser takes over.
 
 If you add a motion feature to this library, keep browser-only crates under that wasm32 section and never as plain dependencies.
+
+## Desktop
+
+For a Dioxus desktop (webview) app, enable `desktop` on both crates:
+
+```toml
+dioxus = { version = "0.7.10", features = ["desktop"] }
+atelier-ui = { git = "https://github.com/flynnsol/dioxus-atelier-ui", tag = "v0.1.0", features = ["desktop"] }
+```
+
+`crates/desktop-smoke` is a desktop app that renders one section for each of 24 components across the categories: Button, Badge, Rating, Select, Combobox, CodeBlock, CopyButton, Dropzone, Tabs, Accordion, Modal, Popover, DropdownMenu, CommandPalette, ToastRegion, DataTable, Calendar, DatePicker, TreeView, CountUp, StatTile, Marquee, Carousel and Sidebar. It does not reuse the gallery's demos, because the gallery is a web-only binary whose pages depend on its router and test helpers. It inlines `PALETTES_SRC`, `TOKENS_SRC` and `COMPONENTS_SRC` in `<style>` tags, because a plain `cargo run` has no `dx` bundle to serve `asset!` files from.
+
+```sh
+cargo run -p desktop-smoke                                  # open the window
+ATELIER_SMOKE_EXIT_AFTER_MS=1500 cargo run -p desktop-smoke # or --smoke: check the page, print a report, close
+cargo test -p desktop-smoke                                 # the checks below
+```
+
+What is verified (by `cargo test -p desktop-smoke`, which `cargo test --workspace` includes):
+
+- The library compiles natively with the `desktop` feature, and the smoke app compiles and links against webkit2gtk and GTK 3 on Linux.
+- Each of the 24 sections renders with `dioxus-ssr` on the native target without panicking, and contains its component's own markup.
+- `tests/launch.rs` opens the real window. After the wait, a script in the webview checks that each section holds its component's markup and that the tokens apply (`--space-4` resolves on `<html>`). The binary prints `atelier-smoke: ok sections=24/24 styled=true` and exits with code 0, and the test fails on a non-zero exit, on panic text in stderr, or on any other report. This needs a display (`DISPLAY` or `WAYLAND_DISPLAY`). Without one, or with `ATELIER_SMOKE_SKIP_LAUNCH` set, the test prints `desktop launch NOT verified` and passes without launching anything.
+
+What is not verified:
+
+- Interaction on desktop: clicks, keyboard handling, focus traps, drag and drop, the clipboard, and opening the modal, popover or menus. Only the first render is checked.
+- Motion: the animation crates are wasm32-only, so the motion primitives use their non-browser paths on desktop. Whether they look right there has not been checked.
+- Visual appearance beyond "a token resolves". Nobody compares the window with the web gallery.
+- Loading the stylesheets and fonts through `asset!` (the `Styles` and `Fonts` components, or `with_static_head`) in a `dx`-bundled desktop app. The fonts are not loaded in the smoke app.
+- Every component other than the 24 listed, and macOS and Windows (only Linux with WebKitGTK has been run).
+- The browser test suites on a desktop webview engine.
+
+Building any part of the workspace natively (`cargo test --workspace` and `cargo clippy --workspace`) now needs the desktop system libraries: on Linux, webkit2gtk-4.1, GTK 3 and libxdo. `cargo check --workspace --target wasm32-unknown-unknown` still passes. On wasm32 the crate leaves out the desktop renderer, and its `main` does nothing.
 
 ## Develop
 

@@ -12,6 +12,9 @@ dioxus = { workspace = true }
 default = []
 web = ["dioxus/web"]
 server = ["dioxus/server"]
+# A native Dioxus desktop (webview) app. The animation crates stay wasm32-only, so on desktop the motion
+# primitives take their non-browser paths; crates/desktop-smoke builds and launches this.
+desktop = ["dioxus/desktop"]
 
 # Animation crates are browser-only. As a plain dependency, dioxus-motion breaks hydration in
 # fullstack (server) builds, so it lives under wasm32 only.
