@@ -3791,7 +3791,14 @@ a.item-main[href], button.item-main:not(:disabled) { cursor: pointer; }
 .chart-hit { fill: transparent; }
 .chart-point { outline: none; cursor: default; }
 .chart-point:focus-visible .chart-mark { stroke: var(--color-text); stroke-width: 3; }
-.chart-point[data-active] .chart-mark { stroke: var(--color-text); stroke-width: 3; }
+@media (hover: hover) and (pointer: fine) {
+  .chart-point:hover .chart-mark { stroke: var(--color-text); stroke-width: 3; }
+}
+/* The seventh series on shares the first six's colours, patterns and markers: outline its bars and draw its lines
+   thicker with hollow markers. */
+.chart-series--wrap .chart-bar { stroke: var(--color-text); stroke-width: 2; }
+.chart-series--wrap .chart-line { stroke-width: 4.5; }
+.chart-series--wrap .chart-mark { fill: var(--color-surface); stroke: var(--series); stroke-width: 2.5; }
 .chart-legend { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); margin: 0; padding: 0; list-style: none; font-size: var(--text-small); }
 .chart-legend li { display: inline-flex; align-items: center; gap: var(--space-2); }
 .chart-legend .chart-line { stroke-width: 2; }
@@ -3813,6 +3820,14 @@ a.item-main[href], button.item-main:not(:disabled) { cursor: pointer; }
 .chart-tip--start { translate: calc(-1 * var(--space-3)) calc(-100% - var(--space-3)); }
 .chart-tip--end { translate: calc(-100% + var(--space-3)) calc(-100% - var(--space-3)); }
 .chart-tip strong, .chart-tip span { display: block; }
+.chart-tip-anchor { display: contents; }
+/* Forced colours: the series keep their shapes, patterns and dashes in the system colours. */
+@media (forced-colors: active) {
+  .chart-fill, .chart-mark, .chart-area { fill: CanvasText; }
+  .chart-line, .chart-bar { stroke: CanvasText; }
+  .chart-hatch { stroke: Canvas; }
+  .chart-dot { fill: Canvas; }
+}
 /* The data table is .sr-only and clipped away; a fixed layout stops it growing to its content's width as well. */
 .chart-table { table-layout: fixed; }
 /* end Chart */

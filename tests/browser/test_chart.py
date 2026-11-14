@@ -34,7 +34,8 @@ def tearDownModule():
 class Charts(harness.BrowserCase):
     def ready(self, br, path, chart, **kw):
         pg = self.open(br, path, **kw)
-        pg.locator(f"#{chart}-s0-p0").wait_for(state="attached")
+        # data-ready is set by the chart's first effect: the app has hydrated and its handlers are live.
+        pg.locator(f"#{chart}[data-ready]").wait_for(state="attached")
         return pg
 
     def focused(self, pg, point):
@@ -114,6 +115,14 @@ class Charts(harness.BrowserCase):
         top_of_first = float(first.get_attribute("y"))
         bottom_of_second = float(mark.get_attribute("y")) + float(mark.get_attribute("height"))
         self.assertAlmostEqual(bottom_of_second, top_of_first, delta=0.05, msg=f"{name}: App sits on Web")
+        # Each stacked segment is hit on its own span: pointing at the lowest one names it, not the top series.
+        tip = pg.locator("#signups-chart-tip")
+        first.hover()
+        expect(tip).to_contain_text("Web: 120")
+        mark.hover()
+        expect(tip).to_contain_text("App: 220")
+        pg.locator("#signups-chart-s2-p0 .chart-mark").hover()
+        expect(tip).to_contain_text("Referral: 40")
         self.assertEqual(pg.errs, [], name)
 
     @per_browser

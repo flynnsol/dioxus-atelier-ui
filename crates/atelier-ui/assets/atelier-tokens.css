@@ -37,16 +37,19 @@
 }
 
 /* ---------- Chart series ---------- */
-/* The six series colours of the charts, from the colour tokens, so they follow the palette and the theme. Each is
-   3:1 or more on the page and the surface in every palette and theme (graphical objects, WCAG 1.4.11); a test checks
-   it. Charts also tell series apart by marker shape, dash or pattern, never by colour alone. */
+/* The six series colours of the charts, from the colour tokens, so they follow the theme: blue, red, green, the text
+   colour, and the purple and teal halfway between them. They come from the status colours, which every palette
+   shares, rather than the accent, which in some palettes is the same hue as one of them. Each is 3:1 or more on the
+   page and the surface (graphical objects, WCAG 1.4.11) and 0.12 or more apart in OKLab from every other, in every
+   palette and theme; a test checks both. Charts also tell series apart by marker shape, dash or pattern, never by
+   colour alone, and are designed for at most six series. */
 :root {
-  --chart-1: var(--color-accent-text);
-  --chart-2: var(--color-info);
-  --chart-3: var(--color-danger);
-  --chart-4: var(--color-warning);
-  --chart-5: var(--color-text);
-  --chart-6: var(--color-text-muted);
+  --chart-1: var(--color-info);
+  --chart-2: var(--color-danger);
+  --chart-3: var(--color-success);
+  --chart-4: var(--color-text);
+  --chart-5: color-mix(in oklab, var(--color-info), var(--color-danger));
+  --chart-6: color-mix(in oklab, var(--color-info), var(--color-success));
 }
 
 /* ---------- Type, space, shape, motion ---------- */
