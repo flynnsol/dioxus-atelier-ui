@@ -99,6 +99,7 @@ pub mod switch;
 pub mod table;
 pub mod task;
 pub mod terminal;
+pub mod test_results;
 pub mod textarea;
 pub mod theme_toggle;
 pub mod toast_region;
@@ -179,6 +180,7 @@ pub const PAGES: &[Page] = &[
     page!("confirmation", confirmation),
     page!("terminal", terminal),
     page!("stack-trace", stack_trace),
+    page!("test-results", test_results),
     page!("toast-region", toast_region),
     page!("message-scroller", message_scroller),
     page!("drawer", drawer),

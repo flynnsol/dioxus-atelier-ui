@@ -2663,6 +2663,114 @@ html:has(dialog.modal[open]) { overflow: hidden; scrollbar-gutter: stable; }
 }
 /* end StackTrace */
 
+/* TestResults: a card with the title, the summary line (each count after a swatch drawn like its part of the bar),
+   a bar of the passed, failed and skipped shares, the All/Failed filter (a ToggleGroup), then each suite as a
+   bordered disclosure. Passed is solid, failed diagonal stripes and skipped upright bars, so the parts differ by
+   pattern as well as colour; each test's status is a shape too (a tick, a cross, a dash). A failure opens on a
+   CodeBlock of its text, which scrolls inside itself. Rows sit a gap apart, so no two buttons touch. */
+.test-results {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+.test-results-head { display: grid; gap: var(--space-2); }
+.test-results-title { margin: 0; font-family: var(--font-display); font-size: var(--text-body); font-weight: 600; line-height: 1.4; }
+.test-results-summary { margin: 0; font-size: var(--text-small); }
+.test-results-count { white-space: nowrap; }
+.test-results-swatch {
+  display: inline-block;
+  width: var(--space-3);
+  height: var(--space-3);
+  margin-inline-end: var(--space-1);
+  border-radius: var(--radius-none);
+  vertical-align: middle;
+}
+.test-results-bar {
+  display: flex;
+  gap: calc(var(--space-1) / 2);
+  height: var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-alt);
+  overflow: hidden;
+}
+.test-results-segment { flex: 0 1 auto; min-width: var(--space-1); }
+.test-results-segment--passed, .test-results-swatch--passed { background: var(--color-success); }
+.test-results-segment--failed, .test-results-swatch--failed {
+  background: repeating-linear-gradient(-45deg, var(--color-danger) 0 var(--space-1), var(--color-surface) 0 calc(var(--space-1) * 1.5));
+}
+.test-results-segment--skipped, .test-results-swatch--skipped {
+  background: repeating-linear-gradient(90deg, var(--color-text-muted) 0 calc(var(--space-1) / 2), var(--color-surface) 0 var(--space-1));
+}
+.test-results-none { margin: 0; color: var(--color-text-muted); font-size: var(--text-small); }
+.test-results-suites { display: grid; gap: var(--space-2); }
+.test-results-suite { display: grid; min-width: 0; border: 1px solid var(--color-border); border-radius: var(--radius-sm); }
+.test-results-suite-toggle, .test-results-failure-toggle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  min-height: 44px;
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: var(--text-small);
+  text-align: start;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+.test-results-suite-toggle::before, .test-results-failure-toggle::before {
+  content: "\25B8" / "";
+  flex: none;
+  color: var(--color-text-muted);
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+.test-results-suite-toggle[aria-expanded="true"]::before, .test-results-failure-toggle[aria-expanded="true"]::before { transform: rotate(90deg); }
+.test-results-suite-name { flex: 1 1 auto; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+.test-results-suite-counts { margin-inline-start: auto; color: var(--color-text-muted); text-align: end; }
+.test-results-tests { display: grid; gap: var(--space-2); margin: 0; padding: 0 0 var(--space-2); list-style: none; }
+.test-results-tests[hidden], .test-results-failure[hidden] { display: none; }
+.test-results-test {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  min-width: 0;
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--text-small);
+}
+.test-results-test:has(> button) { display: grid; padding: 0; }
+.test-results-icon { flex: none; width: var(--space-4); font-weight: 700; text-align: center; }
+[data-status="passed"] .test-results-icon { color: var(--color-success); }
+[data-status="passed"] .test-results-icon::before { content: "\2713" / ""; }
+[data-status="failed"] .test-results-icon { color: var(--color-danger); }
+[data-status="failed"] .test-results-icon::before { content: "\2715" / ""; }
+[data-status="skipped"] .test-results-icon { color: var(--color-text-muted); }
+[data-status="skipped"] .test-results-icon::before { content: "\2013" / ""; }
+/* A test row stays on one line: its name breaks rather than wrapping away from its status. */
+.test-results-failure-toggle { flex-wrap: nowrap; }
+.test-results-name { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; }
+[data-status="skipped"] .test-results-name { color: var(--color-text-muted); }
+.test-results-time { flex: none; color: var(--color-text-muted); font-variant-numeric: tabular-nums; }
+.test-results-failure { min-width: 0; padding: var(--space-2) var(--space-3) var(--space-1); }
+/* Whitespace kept, long lines wrapped, so a diff needs no sideways scroll on a phone. */
+.test-results-failure .code-block-pre code { white-space: pre-wrap; overflow-wrap: anywhere; }
+.test-results-suite-toggle:focus-visible, .test-results-failure-toggle:focus-visible { outline: 2px solid var(--color-accent-text); outline-offset: -2px; }
+@media (hover: hover) and (pointer: fine) {
+  .test-results-suite-toggle:hover, .test-results-failure-toggle:hover { background: var(--color-surface-alt); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .test-results-suite-toggle, .test-results-failure-toggle, .test-results-suite-toggle::before, .test-results-failure-toggle::before { transition: none !important; }
+}
+/* end TestResults */
+
 /* Attachment: a file chip with a type icon or image preview, the name, kind and size, and a 44px
    remove button. Colours come from tokens, so it follows the light and dark themes. */
 .attachments { display: flex; flex-wrap: wrap; gap: var(--space-2); }
