@@ -128,6 +128,16 @@ mod tests {
     }
 
     #[test]
+    fn the_small_box_itself_takes_a_44px_square_round_it() {
+        // As Badge's remove button: the box stays small, a 44px ::after round it is the button's own hit area. Only
+        // in a Checkbox: the DataTable draws the same box inside its own 44px button.
+        assert!(declarations(".checkbox-box").contains("position: relative"));
+        let hit = declarations(".checkbox > .checkbox-box::after");
+        assert!(hit.contains(r#"content: """#) && hit.contains("position: absolute"), "{hit}");
+        assert!(hit.contains("inset: calc((1.25rem - 44px) / 2 - 2px)"), "44px from the border box: {hit}");
+    }
+
+    #[test]
     fn the_box_stops_animating_for_reduced_motion() {
         assert!(declarations(".checkbox-box").contains("transition:"));
         let reduced = COMPONENTS_SRC
