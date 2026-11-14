@@ -146,7 +146,7 @@ pub(crate) enum MenuEvent {
 
 /// What a key on a top-level item means.
 ///
-/// Not DropdownMenu's `MenuKey` (dropdown_menu.rs), which is for a vertical `role="menu"` with submenus and
+/// Not the shared `MenuKey` (menu_core.rs), which is for a vertical `role="menu"` with submenus and
 /// typeahead, nor the Menubar's `MenubarKey` (menubar.rs).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum MenuKey {
@@ -161,7 +161,7 @@ pub(crate) enum MenuKey {
 /// The menu after `e`. Only one panel is ever open. A panel the pointer opened or switched to belongs to
 /// hover: leaving closes it, and a click pins it rather than closing it. Hover never unpins a pinned panel.
 ///
-/// Not DropdownMenu's `menu_step` (dropdown_menu.rs), which moves focus between items; this is the panels' open
+/// Not the shared `menu_step` (menu_core.rs), which moves focus between items; this is the panels' open
 /// state machine (the Menubar's is `menubar_step` in menubar.rs).
 pub(crate) fn menu_step(s: MenuState, e: MenuEvent) -> MenuState {
     use MenuEvent::*;
@@ -193,7 +193,7 @@ pub(crate) fn hover_plan(s: MenuState, target: Option<usize>) -> Option<(u32, Me
 /// The meaning of `key` on a top-level trigger (`on_trigger`) or plain link, or `None` to leave it alone.
 /// Right to left (`rtl`), the left arrow goes to the next item.
 ///
-/// Not DropdownMenu's `menu_key` (dropdown_menu.rs), which maps keys inside a `role="menu"` (Up and Down move, Right
+/// Not the shared `menu_key` (menu_core.rs), which maps keys inside a `role="menu"` (Up and Down move, Right
 /// opens a submenu, letters search), nor `menubar_key` (menubar.rs).
 pub(crate) fn menu_key(key: &str, on_trigger: bool, rtl: bool) -> Option<MenuKey> {
     let (right, left) = if rtl { (MenuKey::Previous, MenuKey::Next) } else { (MenuKey::Next, MenuKey::Previous) };

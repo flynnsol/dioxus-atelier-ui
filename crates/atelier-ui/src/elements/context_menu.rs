@@ -9,7 +9,8 @@ use dioxus::core::{current_scope_id, Task};
 use dioxus::html::input_data::MouseButton;
 use dioxus::prelude::*;
 
-use super::dropdown_menu::{use_menu_list, MenuKey, MenuRoot, TRACK_POINTER};
+use super::dropdown_menu::{use_menu_list, MenuRoot, TRACK_POINTER};
+use super::menu_core::MenuKey;
 use super::popover::{js_str, outside_press_script, stop_listening, Listening};
 
 /// How long a finger rests on the target before the menu opens.

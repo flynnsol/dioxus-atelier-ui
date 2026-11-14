@@ -1,6 +1,5 @@
 use super::data_table::id_part;
-use super::dropdown_menu::{focus_script, menu_type_ahead, typeahead_buffer};
-use super::menu_core::is_rtl;
+use super::menu_core::{focus_script, is_rtl, menu_type_ahead, typeahead_buffer};
 use super::select::now_ms;
 use dioxus::prelude::*;
 use std::collections::HashSet;

@@ -1,5 +1,5 @@
 use super::attachment::{format_size, Attachment, Attachments};
-use super::dropdown_menu::focus_script;
+use super::menu_core::focus_script;
 use super::popover::js_str;
 use dioxus::html::HasFileData;
 use dioxus::prelude::*;

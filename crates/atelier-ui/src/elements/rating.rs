@@ -1,8 +1,7 @@
 use dioxus::prelude::*;
 
-use super::dropdown_menu::focus_script;
 use super::input::non_empty;
-use super::menu_core::is_rtl;
+use super::menu_core::{focus_script, is_rtl};
 
 /// How much of one star is filled.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

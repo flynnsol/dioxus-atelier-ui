@@ -5,8 +5,9 @@
 //! the focused one, which is `tabindex="0"`, and the arrow keys, typeahead and the pointer move DOM focus from item
 //! to item. A screen reader then follows focus without any extra wiring, and Tab from an item leaves the menu.
 //!
-//! The menu logic (the [`MenuRoot`] and [`MenuList`] contexts, the item, group, separator and submenu parts and
-//! [`menu_key`]) is shared with ContextMenu, which opens the same parts at the pointer.
+//! The menu logic (the [`MenuRoot`] and [`MenuList`] contexts and the item, group, separator and submenu parts) is
+//! shared with ContextMenu, which opens the same parts at the pointer. The keys, moves, typeahead and focus helpers
+//! they use ([`menu_key`], [`menu_step`] and the rest) live in menu_core.rs, shared with the Menubar.
 
 use std::cell::Cell;
 use std::rc::Rc;
@@ -15,86 +16,13 @@ use dioxus::core::{current_scope_id, Task};
 use dioxus::prelude::*;
 
 use super::input::non_empty;
-// The typeahead and focus helpers live in menu_core.rs; TreeView, Rating and Dropzone take them from here.
-pub(crate) use super::menu_core::{focus_script, menu_type_ahead, typeahead_buffer};
-use super::menu_core::{focus_now, TYPEAHEAD_MS};
+use super::menu_core::{focus_now, focus_script, menu_key, menu_step, menu_type_ahead, typeahead_buffer, MenuKey, TYPEAHEAD_MS};
 use super::navigation_menu::{panel_place, GUTTER};
 use super::popover::{focus_back_script, js_str, keep_clear_script, outside_press_script, popover_flip, stop_listening, Listening, PopoverPlacement, PopoverRect};
 use super::select::now_ms;
 
 /// The space between a menu and its trigger, in CSS pixels (`--space-2`).
 const GAP: f64 = 8.0;
-
-/// What a key means in a menu.
-///
-/// Not NavigationMenu's `MenuKey` (navigation_menu.rs), which moves between the top-level links and triggers of a
-/// header row, nor the Menubar's `MenubarKey` (menubar.rs), which also moves between the bar's menus: this one is for
-/// a vertical `role="menu"` with submenus and typeahead.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum MenuKey {
-    Next,
-    Previous,
-    First,
-    Last,
-    /// Enter or Space: choose the focused item.
-    Activate,
-    /// Escape: close the menu that has focus.
-    Close,
-    /// Tab: close every menu and let focus move on.
-    Tab,
-    /// Open the focused item's submenu and focus its first item.
-    OpenSub,
-    /// Close this submenu and go back to its item.
-    CloseSub,
-    /// A printable character, for typeahead.
-    Type,
-}
-
-/// The meaning of `key` in a menu (`in_sub` for a submenu) whose focused item opens a submenu (`on_sub_trigger`), or
-/// `None` to leave it alone. Right opens a submenu and Left closes it, swapped right to left (`rtl`). While a
-/// typeahead search is under way (`typing`: a letter within [`TYPEAHEAD_MS`]), Space is part of the search, as the
-/// APG asks, rather than choosing the item.
-///
-/// Not NavigationMenu's `menu_key` (navigation_menu.rs), which maps keys on the top-level row (Left and Right move
-/// between items, Down opens a panel); the Menubar's equivalent is `menubar_key` (menubar.rs).
-pub(crate) fn menu_key(key: &str, in_sub: bool, on_sub_trigger: bool, rtl: bool, typing: bool) -> Option<MenuKey> {
-    use MenuKey::*;
-    let (forward, back) = if rtl { ("ArrowLeft", "ArrowRight") } else { ("ArrowRight", "ArrowLeft") };
-    match key {
-        " " if typing => Some(Type),
-        "ArrowDown" => Some(Next),
-        "ArrowUp" => Some(Previous),
-        "Home" => Some(First),
-        "End" => Some(Last),
-        "Enter" | " " if on_sub_trigger => Some(OpenSub),
-        "Enter" | " " => Some(Activate),
-        "Escape" => Some(Close),
-        "Tab" => Some(Tab),
-        k if k == forward && on_sub_trigger => Some(OpenSub),
-        k if k == back && in_sub => Some(CloseSub),
-        k if k.chars().count() == 1 => Some(Type),
-        _ => None,
-    }
-}
-
-/// The item to focus after `key`, skipping `disabled` ones and wrapping at both ends; from nothing focused, Down
-/// goes to the first and Up to the last. `None` when no item can take focus. The items are the menu's, in document
-/// order, read from the DOM when the key is pressed.
-///
-/// Not NavigationMenu's `menu_step` (navigation_menu.rs), which is the open/close state machine of its panels; the
-/// Menubar's item moves are `step_enabled` in menubar.rs, which works on its own item data rather than the DOM.
-pub(crate) fn menu_step(disabled: &[bool], current: Option<usize>, key: MenuKey) -> Option<usize> {
-    let n = disabled.len();
-    let enabled = |i: &usize| !disabled[*i];
-    let current = current.filter(|&i| i < n);
-    match (key, current) {
-        (MenuKey::First, _) | (MenuKey::Next, None) => (0..n).find(enabled),
-        (MenuKey::Last, _) | (MenuKey::Previous, None) => (0..n).rev().find(enabled),
-        (MenuKey::Next, Some(i)) => (1..=n).map(|k| (i + k) % n).find(enabled),
-        (MenuKey::Previous, Some(i)) => (1..=n).map(|k| (i + n - k) % n).find(enabled),
-        (_, current) => current,
-    }
-}
 
 /// On a closed menu's trigger, Down opens it at the first item and Up at the last; Enter and Space click it.
 pub(crate) fn trigger_key(key: &str) -> Option<MenuKey> {
@@ -867,29 +795,6 @@ mod tests {
     use crate::styles::css_guard;
     use MenuKey::*;
 
-    #[test]
-    fn the_arrows_home_and_end_move_enter_and_space_activate_escape_and_tab_close() {
-        for (key, want) in [("ArrowDown", Next), ("ArrowUp", Previous), ("Home", First), ("End", Last), ("Enter", Activate), (" ", Activate), ("Escape", Close), ("Tab", Tab)] {
-            assert_eq!(menu_key(key, false, false, false, false), Some(want), "{key}");
-            assert_eq!(menu_key(key, true, false, false, false), Some(want), "{key} in a submenu");
-        }
-        for key in ["F5", "Shift", "Esc", "PageDown", "Backspace"] {
-            assert_eq!(menu_key(key, false, false, false, false), None, "{key} is left alone");
-        }
-    }
-
-    #[test]
-    fn letters_search_and_space_activates_unless_a_search_is_under_way() {
-        assert_eq!(menu_key("d", false, false, false, false), Some(Type));
-        assert_eq!(menu_key("É", false, false, false, false), Some(Type), "one character, not one byte");
-        assert_eq!(menu_key(" ", false, false, false, false), Some(Activate));
-        assert_eq!(menu_key(" ", false, false, false, true), Some(Type), "during a search Space is part of it (APG)");
-        assert_eq!(menu_key(" ", true, true, false, true), Some(Type), "even on a submenu's item");
-        assert_eq!(menu_key("Enter", false, false, false, true), Some(Activate), "Enter still chooses");
-        assert_eq!(typeahead_buffer("save", 1000.0, 1100.0, " "), "save ");
-        assert_eq!(menu_type_ahead(&["Save", "Save as", "Share"], &[false; 3], Some(0), "save "), Some(1), "a space narrows it");
-    }
-
     fn order(items: &[(usize, &str, bool)]) -> Vec<OrderedItem> {
         items.iter().map(|(n, l, d)| (*n, l.to_string(), *d)).collect()
     }
@@ -908,60 +813,6 @@ mod tests {
         assert_eq!(order_type_ahead(&o, Some(5), "o"), Some(1));
         assert_eq!(order_type_ahead(&o, Some(0), "s"), None, "Save as is disabled");
         assert_eq!(order_step(&[], None, First), None);
-    }
-
-    #[test]
-    fn right_opens_a_submenu_from_its_item_and_left_closes_it_swapped_right_to_left() {
-        assert_eq!(menu_key("ArrowRight", false, true, false, false), Some(OpenSub));
-        assert_eq!(menu_key("Enter", false, true, false, false), Some(OpenSub), "Enter on a submenu's item opens it too");
-        assert_eq!(menu_key(" ", false, true, false, false), Some(OpenSub));
-        assert_eq!(menu_key("ArrowRight", false, false, false, false), None, "no submenu to open");
-        assert_eq!(menu_key("ArrowLeft", true, false, false, false), Some(CloseSub));
-        assert_eq!(menu_key("ArrowLeft", false, false, false, false), None, "the top menu has nothing to go back to");
-        assert_eq!(menu_key("ArrowLeft", false, true, true, false), Some(OpenSub), "right to left the submenu opens to the left");
-        assert_eq!(menu_key("ArrowRight", true, false, true, false), Some(CloseSub));
-        assert_eq!(menu_key("ArrowRight", true, false, false, false), None);
-    }
-
-    #[test]
-    fn moving_wraps_and_skips_disabled_items() {
-        let d = [false, true, false, false, true];
-        assert_eq!(menu_step(&d, Some(0), Next), Some(2), "skips the disabled one");
-        assert_eq!(menu_step(&d, Some(3), Next), Some(0), "wraps past the last enabled item");
-        assert_eq!(menu_step(&d, Some(0), Previous), Some(3), "and the other way");
-        assert_eq!(menu_step(&d, Some(2), Previous), Some(0));
-        assert_eq!(menu_step(&d, Some(2), First), Some(0));
-        assert_eq!(menu_step(&d, Some(0), Last), Some(3), "the last enabled item");
-        assert_eq!(menu_step(&d, None, Next), Some(0), "from nothing, Down goes to the first");
-        assert_eq!(menu_step(&d, None, Previous), Some(3), "and Up to the last");
-        assert_eq!(menu_step(&[true, true], Some(0), Next), None, "every item disabled");
-        assert_eq!(menu_step(&[], None, First), None, "no items");
-        assert_eq!(menu_step(&[false], Some(0), Next), Some(0), "one item stays put");
-        assert_eq!(menu_step(&d, Some(9), Next), Some(0), "an index past the end starts again");
-        assert_eq!(menu_step(&d, Some(1), Activate), Some(1), "other keys keep the item");
-    }
-
-    #[test]
-    fn the_typeahead_buffer_grows_while_typing_and_starts_again_after_a_pause() {
-        assert_eq!(typeahead_buffer("", 0.0, 1000.0, "d"), "d");
-        assert_eq!(typeahead_buffer("d", 1000.0, 1200.0, "u"), "du");
-        assert_eq!(typeahead_buffer("du", 1200.0, 1200.0 + TYPEAHEAD_MS, "p"), "dup", "exactly the pause still counts");
-        assert_eq!(typeahead_buffer("du", 1200.0, 1201.0 + TYPEAHEAD_MS, "a"), "a", "a longer pause starts again");
-    }
-
-    #[test]
-    fn typing_finds_the_next_enabled_label_that_starts_with_it() {
-        let labels = ["Edit", "Duplicate", "Delete", "Download", "Archive"];
-        let d = [false, false, true, false, false];
-        assert_eq!(menu_type_ahead(&labels, &d, Some(0), "d"), Some(1));
-        assert_eq!(menu_type_ahead(&labels, &d, Some(1), "d"), Some(3), "the same letter cycles on, past the disabled Delete");
-        assert_eq!(menu_type_ahead(&labels, &d, Some(3), "d"), Some(1), "and wraps");
-        assert_eq!(menu_type_ahead(&labels, &d, Some(0), "dow"), Some(3), "more letters narrow it");
-        assert_eq!(menu_type_ahead(&labels, &d, Some(0), "DE"), None, "Delete is disabled, case is ignored");
-        assert_eq!(menu_type_ahead(&labels, &d, None, "e"), Some(0), "with nothing focused it starts at the top");
-        assert_eq!(menu_type_ahead(&labels, &d, Some(0), "z"), None);
-        assert_eq!(menu_type_ahead(&labels, &d, Some(0), ""), None);
-        assert_eq!(menu_type_ahead(&[], &[], None, "a"), None);
     }
 
     #[test]
@@ -992,7 +843,7 @@ mod tests {
     }
 
     #[test]
-    fn its_scripts_use_escaped_ids_and_wait_for_the_item_to_show() {
+    fn its_open_script_uses_escaped_ids() {
         let open = open_script("a'b");
         assert!(open.contains(r"getElementById('a\'b-trigger')") && open.contains(r"getElementById('a\'b-menu')"), "{open}");
         assert!(open.contains("pointerdown"), "it listens for a press outside: {open}");
@@ -1000,9 +851,6 @@ mod tests {
         assert!(open.contains("dataset.sheet"), "it keeps the trigger clear of the phone sheet: {open}");
         assert!(open.contains(TRACK_POINTER) && TRACK_POINTER.contains("e.movementX || e.movementY"), "hover waits for the mouse to really move: {open}");
         assert!(open.contains("clientWidth") && open.contains("rtl"), "{open}");
-        let focus = focus_script("x\ny");
-        assert!(focus.contains(r"getElementById('x\ny')") && focus.contains("requestAnimationFrame") && focus.contains(".focus()"), "{focus}");
-        assert!(focus.contains("visibility"), "it waits until the item can take focus: {focus}");
     }
 
     fn sample() -> Element {

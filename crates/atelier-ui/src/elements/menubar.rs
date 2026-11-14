@@ -5,7 +5,7 @@ use std::rc::Rc;
 
 use dioxus::prelude::*;
 
-use super::menu_core::{focus_now, is_rtl, menu_type_ahead};
+use super::menu_core::{focus_now, is_rtl, menu_step, menu_type_ahead, MenuKey};
 use super::popover::{js_str, outside_press_script, stop_listening, Listening};
 
 /// What a [`MenubarItem`] is: a command, a check box, one of a set of radio choices, or a rule between groups.
@@ -178,8 +178,10 @@ pub fn menubar_step(s: MenubarState, e: MenubarEvent, menus: &[MenubarMenu]) -> 
     let closed = MenubarState { open: None, item: None, ..s };
     // Open menu `i`, with focus on its button (`item` is `None`) or on item `item`.
     let open = |i: usize, item: Option<usize>| MenubarState { active: i, open: Some(i), item };
-    let first = |i: usize| ends(&menus[i].items, true);
-    let last = |i: usize| ends(&menus[i].items, false);
+    // Menu `i`'s items that focus skips (separators and disabled items), for the shared `menu_step` (menu_core.rs).
+    let blocked = |i: usize| menus[i].items.iter().map(|it| !it.focusable()).collect::<Vec<bool>>();
+    let first = |i: usize| menu_step(&blocked(i), None, MenuKey::First);
+    let last = |i: usize| menu_step(&blocked(i), None, MenuKey::Last);
     let labels: Vec<(&str, bool)> = menus.iter().map(|m| (m.label.as_str(), true)).collect();
     match (e, s.open.filter(|&m| m < n), s.item) {
         (MenubarEvent::Click(i), ..) if i < n => if s.open == Some(i) { MenubarState { active: i, ..closed } } else { open(i, None) },
@@ -191,8 +193,8 @@ pub fn menubar_step(s: MenubarState, e: MenubarEvent, menus: &[MenubarMenu]) -> 
             let items: Vec<(&str, bool)> = menus[m].items.iter().map(|it| (it.label.as_str(), it.focusable())).collect();
             let item = |to: Option<usize>| MenubarState { item: to.or(Some(j)), ..s };
             match k {
-                Down => item(step_enabled(&items, j, true)),
-                Up => item(step_enabled(&items, j, false)),
+                Down => item(menu_step(&blocked(m), Some(j), MenuKey::Next)),
+                Up => item(menu_step(&blocked(m), Some(j), MenuKey::Previous)),
                 First => item(first(m)),
                 Last => item(last(m)),
                 Char(c) => item(typeahead(&items, j, c)),
@@ -220,24 +222,6 @@ pub fn menubar_step(s: MenubarState, e: MenubarEvent, menus: &[MenubarMenu]) -> 
         }
         _ => s,
     }
-}
-
-/// The first (or, not `from_start`, the last) focusable item.
-fn ends(items: &[MenubarItem], from_start: bool) -> Option<usize> {
-    if from_start {
-        items.iter().position(MenubarItem::focusable)
-    } else {
-        items.iter().rposition(MenubarItem::focusable)
-    }
-}
-
-/// The next (or previous) enabled entry after `from`, wrapping; `None` when there is none but `from`.
-///
-/// DropdownMenu's equivalent is `menu_step` (dropdown_menu.rs), which reads the items' order from the DOM;
-/// NavigationMenu's `menu_step` is its panels' state machine instead.
-fn step_enabled(entries: &[(&str, bool)], from: usize, forward: bool) -> Option<usize> {
-    let n = entries.len();
-    (1..n).map(|k| if forward { (from + k) % n } else { (from + n - k) % n }).find(|&i| entries[i].1)
 }
 
 /// The next enabled entry after `from` whose label starts with `c` (ignoring case), wrapping round to `from` itself.
