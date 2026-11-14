@@ -11,6 +11,9 @@ use dioxus::prelude::*;
 /// The palette's host id, and the prefix of its list (`gallery-search-list`) and option ids.
 pub const SEARCH_ID: &str = "gallery-search";
 
+/// What the palette's count and empty list call the entries.
+const NOUN: (&str, &str) = ("component", "components");
+
 /// Ctrl+K or Cmd+K, from anywhere on the page, a text field included, as before the library palette.
 fn shortcut() -> CommandShortcut {
     CommandShortcut::new('k').in_editable(true)
@@ -85,6 +88,9 @@ fn SearchPalette(open: Signal<bool>) -> Element {
                 search_label: "Search components",
                 results_label: "Components",
                 placeholder: "Search components",
+                // Every entry with nothing typed, as before the library palette.
+                max_items: usize::MAX,
+                noun: NOUN,
                 onrun: move |slug: String| {
                     if let Some(entry) = entry(&slug) {
                         dioxus::router::navigator().push(entry.route());
@@ -100,7 +106,7 @@ mod tests {
     use super::*;
     use crate::registry::all;
     use crate::testing::render_at;
-    use atelier_ui::elements::{command_results, COMMAND_PALETTE_MAX};
+    use atelier_ui::elements::{command_results, command_status};
 
     /// The names `query` finds, best first, as the palette lists them.
     fn found(query: &str) -> Vec<String> {
@@ -139,6 +145,14 @@ mod tests {
     }
 
     #[test]
+    fn the_count_is_in_components() {
+        let (one, many) = NOUN;
+        assert_eq!(command_status(all().len(), all().len(), one, many), format!("{} components", all().len()));
+        assert_eq!(command_status(1, 1, one, many), "1 component");
+        assert_eq!(command_status(0, 0, one, many), "No components match");
+    }
+
+    #[test]
     fn the_shortcut_is_ctrl_or_cmd_k_anywhere_on_the_page() {
         assert_eq!((shortcut().key, shortcut().in_editable), ('k', true));
     }
@@ -165,8 +179,10 @@ mod tests {
             assert!(input.contains(attr), "{attr}: {input}");
         }
         assert!(html.contains(r#"id="gallery-search-list" role="listbox" aria-label="Components""#), "{html}");
-        // The library draws at most COMMAND_PALETTE_MAX at once; typing reaches the rest (found("") has them all).
-        assert_eq!(html.matches(r#"role="option""#).count(), all().len().min(COMMAND_PALETTE_MAX), "the first entries with an empty query");
+        assert_eq!(html.matches(r#"role="option""#).count(), all().len(), "every entry with an empty query");
+        for (n, entry) in all().iter().enumerate() {
+            assert!(html.contains(&format!(r#"id="{SEARCH_ID}-option-{n}" role="option" aria-selected="{}"><span class="command-palette-label">{}</span>"#, n == 0, entry.name)), "{} unreachable", entry.name);
+        }
         for category in Category::ALL {
             assert!(html.contains(&format!(r#"role="presentation">{}</div>"#, category.label())), "{html}");
         }

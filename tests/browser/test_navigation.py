@@ -10,7 +10,7 @@ ATELIER_UI_TARGET_DIR, ATELIER_CHROME, ATELIER_FIREFOX) are shared with test_wid
 Why in a browser: redirects that rewrite the address bar, client-side navigation, focus, the keyboard shortcut and
 the phone layout only exist there; the Rust tests render one URL on the host.
 """
-import os, sys, unittest
+import os, re, sys, unittest
 from urllib.parse import urlparse
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # finds harness however the tests are started
 import harness
@@ -47,8 +47,14 @@ PALETTE = ".palette-host dialog"
 PALETTE_HOST = ".palette-host"
 PALETTE_INPUT = ".palette-host input[role=combobox]"
 PALETTE_OPTIONS = "#gallery-search-list [role=option]"
+PALETTE_STATUS = ".palette-host [role=status]"
 SEARCH_BUTTON = "#search-open"
 SEARCH_READY = "!!document.getElementById('gallery-search')?.dataset.listening"   # the Ctrl+K listener is live
+
+
+def exactly(options, name):
+    """The option whose whole text is `name`, not one whose longer name contains it."""
+    return options.filter(has_text=re.compile(rf"^{re.escape(name)}$"))
 
 
 def sidebar_link(pg, href):
@@ -274,12 +280,15 @@ class CommandPalette(NavCase):
         for query, wanted in (("kbd", "Kbd"), ("toggle", "ToggleGroup")):
             pg.locator(PALETTE_INPUT).fill("")
             pg.keyboard.type(query)
-            expect(options.filter(has_text=wanted).first, f"'{query}' finds {wanted}").to_be_visible()
+            expect(exactly(options, wanted), f"'{query}' finds {wanted}").to_be_visible()
+            expect(pg.locator(PALETTE_STATUS), "the count is in components").to_have_text(re.compile(r"^(1 component|\d+ components)$"))
             texts = options.all_inner_texts()
             self.assertGreaterEqual(len(texts), 1, f"'{query}' matches something")
+            # Holds for these two queries only: no category label contains them and no other name has their letters in
+            # order (the library also matches by keyword and, from three letters, by letters in order).
             self.assertEqual([t for t in texts if query not in t.lower()], [], f"every option for '{query}' contains it")
         # Arrow down to ToggleGroup, however many options come before it, then choose it.
-        target = options.filter(has_text="ToggleGroup")
+        target = exactly(options, "ToggleGroup")
         for _ in range(options.count()):
             if target.get_attribute("aria-selected") == "true":
                 break

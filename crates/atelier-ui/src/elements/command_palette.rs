@@ -217,13 +217,14 @@ pub(crate) fn command_cap(found: &[(Option<usize>, Hits)], max: usize) -> (Found
     (out, total)
 }
 
-/// The announced result count: `shown` of `total` commands.
-pub fn command_status(shown: usize, total: usize) -> String {
+/// The announced result count: `shown` of `total`, counted in `one` and `many` (`"command"`, `"commands"` in the
+/// palette by default).
+pub fn command_status(shown: usize, total: usize, one: &str, many: &str) -> String {
     match (shown, total) {
-        (_, 0) => "No commands match".into(),
-        (_, 1) => "1 command".into(),
-        (s, t) if s < t => format!("First {s} of {t} commands shown"),
-        (_, t) => format!("{t} commands"),
+        (_, 0) => format!("No {many} match"),
+        (_, 1) => format!("1 {one}"),
+        (s, t) if s < t => format!("First {s} of {t} {many} shown"),
+        (_, t) => format!("{t} {many}"),
     }
 }
 
@@ -326,7 +327,8 @@ fn flat(found: &Found) -> Vec<(usize, usize)> {
 /// commands (see [`command_score`]), the group with the best match first; Down and Up move the highlight, wrapping,
 /// and Enter or a press runs it: `onrun` gets its id and the palette closes. A press in the list keeps focus in the
 /// search box, and the pointer only moves the highlight when it really moves. With nothing typed, the `recent` ids
-/// come first under "Recent". At most [`COMMAND_PALETTE_MAX`] options are drawn. Once you type, a polite status
+/// come first under "Recent". At most `max_items` options are drawn, [`COMMAND_PALETTE_MAX`] unless the caller says
+/// otherwise. Once you type, a polite status
 /// announces the count when typing pauses (not on opening), and an empty list says that nothing matches. The search
 /// starts empty each time it opens. The results are worked out only while it is open, and again only when the query,
 /// `groups` or `recent` change.
@@ -369,6 +371,13 @@ pub fn CommandPalette(
     /// (`{id}-option-{n}`, counted down the whole list). Made up when empty.
     #[props(default)]
     id: String,
+    /// The most options drawn at once; the status says when there are more. `usize::MAX` draws them all.
+    #[props(default = COMMAND_PALETTE_MAX)]
+    max_items: usize,
+    /// What the status and the empty list count, singular and plural: `("component", "components")` reads "12
+    /// components" and "No components match".
+    #[props(default = ("command", "commands"))]
+    noun: (&'static str, &'static str),
 ) -> Element {
     let base = if id.is_empty() { format!("command-palette-{}", dioxus::core::current_scope_id().0) } else { id };
     let mut query = use_signal(String::new);
@@ -395,13 +404,13 @@ pub fn CommandPalette(
         }
     }));
 
-    let found: Memo<Found> = use_memo(move || {
+    let found: Memo<Found> = use_memo(use_reactive!(|max_items| {
         if !open() {
             return Rc::new((Vec::new(), 0));
         }
         let all = command_found(&groups.read(), &recent.read(), &query());
-        Rc::new(command_cap(&all, COMMAND_PALETTE_MAX))
-    });
+        Rc::new(command_cap(&all, max_items))
+    }));
     let results = found();
     let total = results.1;
     let options = flat(&results);
@@ -411,7 +420,7 @@ pub fn CommandPalette(
 
     let wait = settling.clone();
     let was_typed = typed();
-    use_effect(use_reactive!(|(len, total, shown, was_typed)| {
+    use_effect(use_reactive!(|(len, total, shown, was_typed, noun)| {
         if let Some(t) = wait.take() {
             t.cancel();
         }
@@ -421,7 +430,7 @@ pub fn CommandPalette(
         }
         wait.set(Some(spawn(async move {
             if document::eval(SETTLE_JS).recv::<bool>().await.is_ok() {
-                status.set(command_status(len, total));
+                status.set(command_status(len, total, noun.0, noun.1));
             }
         })));
     }));
@@ -562,7 +571,7 @@ pub fn CommandPalette(
                             }
                         }
                         if len == 0 {
-                            p { class: "command-palette-empty", "No commands match" }
+                            p { class: "command-palette-empty", "No {noun.1} match" }
                         }
                     }
                 }
@@ -670,10 +679,16 @@ mod tests {
 
     #[test]
     fn the_status_counts_the_results_and_says_when_only_the_first_are_shown() {
-        assert_eq!(command_status(0, 0), "No commands match");
-        assert_eq!(command_status(1, 1), "1 command");
-        assert_eq!(command_status(12, 12), "12 commands");
-        assert_eq!(command_status(100, 250), "First 100 of 250 commands shown");
+        let status = |shown, total| command_status(shown, total, "command", "commands");
+        assert_eq!(status(0, 0), "No commands match");
+        assert_eq!(status(1, 1), "1 command");
+        assert_eq!(status(12, 12), "12 commands");
+        assert_eq!(status(100, 250), "First 100 of 250 commands shown");
+        let status = |shown, total| command_status(shown, total, "component", "components");
+        assert_eq!(status(0, 0), "No components match", "in the caller's words");
+        assert_eq!(status(1, 1), "1 component");
+        assert_eq!(status(142, 142), "142 components");
+        assert_eq!(status(100, 142), "First 100 of 142 components shown");
     }
 
     #[test]
@@ -798,6 +813,26 @@ mod tests {
         assert!(html.contains(r#"aria-expanded="false""#) && !html.contains("aria-activedescendant"), "{html}");
         assert!(html.contains(r#"<p class="command-palette-empty">No commands match</p>"#), "{html}");
         assert!(html.contains(">Run</h2>"), "{html}");
+    }
+
+    #[test]
+    fn a_caller_can_draw_fewer_or_more_options_and_name_them_in_its_own_words() {
+        fn few() -> Element {
+            let open = use_signal(|| true);
+            rsx! { CommandPalette { id: "cp", open, groups: groups(), max_items: 2 } }
+        }
+        assert_eq!(render(few).matches(r#"role="option""#).count(), 2);
+        fn many() -> Element {
+            let open = use_signal(|| true);
+            let all: Vec<CommandItem> = (0..150).map(|n| CommandItem::new(format!("c{n}"), format!("Command {n}"))).collect();
+            rsx! { CommandPalette { id: "cp", open, groups: vec![CommandGroup::new("All", all)], max_items: usize::MAX } }
+        }
+        assert_eq!(render(many).matches(r#"role="option""#).count(), 150, "past COMMAND_PALETTE_MAX when asked");
+        fn files() -> Element {
+            let open = use_signal(|| true);
+            rsx! { CommandPalette { id: "cp", open, groups: vec![], noun: ("file", "files") } }
+        }
+        assert!(render(files).contains(r#"<p class="command-palette-empty">No files match</p>"#));
     }
 
     #[test]

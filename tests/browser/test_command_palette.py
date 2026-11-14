@@ -202,7 +202,12 @@ class CommandPalette(harness.BrowserCase):
         except Exception:
             self.fail(f"{name}: {pg.evaluate('() => liveKeydownListeners()')} keydown listeners, expected {with_palette - 1}")
         pg.keyboard.press("Control+/")
-        self.assertEqual(pg.locator(HOST).count(), 0, name)   # the demo's palette is gone; the gallery's search stays
+        self.assertEqual(pg.locator(HOST).count(), 0, name)   # the demo's palette is gone
+        # The gallery's own search listens on: the demo's unmount removed only its own listener.
+        pg.keyboard.press("Control+K")
+        expect(pg.locator("#gallery-search dialog")).to_have_attribute("open", "")
+        pg.keyboard.press("Escape")
+        expect(pg.locator("#gallery-search dialog")).not_to_have_attribute("open", "")
         self.assertEqual(pg.errs, [], name)
 
     @per_browser
