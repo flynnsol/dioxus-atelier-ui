@@ -97,6 +97,7 @@ pub mod table;
 pub mod task;
 pub mod terminal;
 pub mod textarea;
+pub mod theme_toggle;
 pub mod toast_region;
 pub mod toggle;
 pub mod toggle_group;
@@ -186,6 +187,7 @@ pub const PAGES: &[Page] = &[
     page!("otp-input", otp_input),
     page!("textarea", textarea),
     page!("select", select),
+    page!("theme-toggle", theme_toggle),
     page!("combobox", combobox),
     page!("hero", hero),
     page!("hero-stats", hero_stats),

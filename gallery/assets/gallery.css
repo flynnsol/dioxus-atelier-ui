@@ -34,7 +34,6 @@ header.nav .nav-brand .brand { font-size: var(--text-body); }
   .palette-picker .dropdown-button { min-width: 10.5rem; padding-inline: var(--space-4); }
   .palette-picker .dropdown-label { position: static; width: auto; height: auto; margin: 0; overflow: hidden; clip: auto; }
 }
-.btn.theme-toggle { padding: 0; width: 44px; height: 44px; justify-content: center; }
 
 /* Components dropdown (DAU-158): the library NavigationMenu with an icon-only trigger, first in the header actions.
    Hidden on a phone, where the menu keeps the plain Components link (the sidebar lists the rest). From 48rem the

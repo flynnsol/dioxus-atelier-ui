@@ -198,7 +198,7 @@ mod tests {
         assert_eq!(matches("").len(), all().len());
         assert_eq!(matches("  ").len(), all().len());
         let names: Vec<&str> = matches("toggle").iter().map(|e| e.name).collect();
-        assert_eq!(names, ["Toggle", "ToggleGroup"]);
+        assert_eq!(names, ["Toggle", "ToggleGroup", "ThemeToggle"]);
         assert_eq!(matches("BUTTON")[0].name, "Button", "ignores case");
         let names: Vec<&str> = matches("motion").iter().map(|e| e.name).collect();
         assert_eq!(names, ["CountUp", "Reveal", "PointerVars"], "a category-only query");
@@ -298,11 +298,11 @@ mod tests {
     #[test]
     fn a_filtered_list_has_one_selected_option_and_announces_its_count() {
         let html = body_for("toggle", 1);
-        assert_eq!(html.matches(r#"role="option""#).count(), 2, "{html}");
+        assert_eq!(html.matches(r#"role="option""#).count(), 3, "{html}");
         assert_eq!(html.matches(r#"aria-selected="true""#).count(), 1, "{html}");
         assert!(html.contains(r#"id="palette-toggle-group" role="option" aria-selected="true""#), "{html}");
         assert!(html.contains(r#"aria-activedescendant="palette-toggle-group""#), "{html}");
-        assert!(html.contains(r#"role="status">2 components<"#), "{html}");
+        assert!(html.contains(r#"role="status">3 components<"#), "{html}");
     }
 
     #[test]

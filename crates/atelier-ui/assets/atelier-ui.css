@@ -4088,3 +4088,8 @@ a.item-main[href], button.item-main:not(:disabled) { cursor: pointer; }
   .copy-button-btn .copy-button-icon { animation: none; }
 }
 /* end CopyButton */
+
+/* ThemeToggle: a round .btn, a 44px square with the decorative moon or sun centred in it. The glyph's hover pop is
+   the shared .icon-pop, which the tokens' reduced-motion rule stills; nothing else here moves. */
+.btn.theme-toggle { width: 44px; height: 44px; padding: 0; justify-content: center; }
+/* end ThemeToggle */

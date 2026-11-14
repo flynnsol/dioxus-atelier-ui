@@ -212,22 +212,6 @@ fn PalettePicker() -> Element {
     }
 }
 
-#[component]
-fn ThemeToggle() -> Element {
-    let theme = use_theme();
-    let dark = theme.resolved() == Resolved::Dark;
-    let label = if dark { "Switch to light theme" } else { "Switch to dark theme" };
-    rsx! {
-        button {
-            class: "btn theme-toggle",
-            r#type: "button",
-            aria_label: label,
-            onclick: move |_| theme.toggle(),
-            span { class: "icon-pop", aria_hidden: "true", if dark { "☀" } else { "☾" } }
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::{sidebar_attrs, sidebar_step, SidebarInput};
