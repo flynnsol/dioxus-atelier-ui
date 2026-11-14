@@ -25,6 +25,14 @@ HIT_JS = """sel => [...document.querySelectorAll(sel)].map(b => {
   const points = [[cx - h, cy - h], [cx + h, cy - h], [cx - h, cy + h], [cx + h, cy + h], [cx, cy - h], [cx, cy + h], [cx - h, cy], [cx + h, cy]];
   return { w: r.width, h: r.height, hit: points.every(([x, y]) => { const e = document.elementFromPoint(x, y); return !!e && b.contains(e) }) } })"""
 
+# The hit area of each remove button (the 44px square round its centre) and Reset's box, with a name for each.
+AREAS_JS = """sel => { const row = document.querySelector(sel);
+  const areas = [...row.querySelectorAll('.pill-remove')].map(b => { const r = b.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+    return { name: b.getAttribute('aria-label'), l: x - 22, r: x + 22, t: y - 22, b: y + 22 } });
+  const reset = document.getElementById('badge-demo-reset');
+  if (reset) { const r = reset.getBoundingClientRect(); areas.push({ name: 'Reset', l: r.left, r: r.right, t: r.top, b: r.bottom }) }
+  return areas }"""
+
 
 def setUpModule():
     harness.start()
@@ -63,11 +71,31 @@ class Badge(harness.BrowserCase):
         expect(pg.locator(TAGS + " .pill")).to_have_count(0)
         expect(said).to_have_text("Removed WebAssembly.")
         reset = pg.locator("#badge-demo-reset")
-        expect(reset).to_be_focused()
+        expect(reset).to_be_focused()   # the last removal hands focus to Reset, rendered in the same update
         pg.keyboard.press("Enter")
         expect(pg.locator(TAGS + " .pill")).to_have_count(3)
         expect(reset).to_have_count(0)
+        # By mouse too, removing the last one straight after the others.
+        for tag in ("Rust", "Dioxus", "WebAssembly"):
+            pg.get_by_role("button", name=f"Remove {tag}").click()
+        expect(pg.locator(TAGS + " .pill")).to_have_count(0)
+        expect(reset).to_be_focused()
         self.assertEqual(pg.errs, [])
+
+    @per_browser
+    def test_neighbouring_hit_areas_do_not_overlap(self, name, br):
+        # Each cross's 44px hit area reaches past its badge, so the row gap must keep it clear of the next remove
+        # button's area and of Reset.
+        for width in (1280, 390, 320):
+            pg = self.open(br, PAGE, width=width, height=800, touch=width < 1280)
+            pg.get_by_role("button", name="Remove Dioxus").click()   # brings Reset in beside the remaining two
+            expect(pg.locator("#badge-demo-reset")).to_have_count(1)
+            boxes = pg.evaluate(AREAS_JS, TAGS)
+            self.assertEqual(len(boxes), 3, boxes)
+            for i, a in enumerate(boxes):
+                for b in boxes[i + 1:]:
+                    apart = a["r"] <= b["l"] or b["r"] <= a["l"] or a["b"] <= b["t"] or b["b"] <= a["t"]
+                    self.assertTrue(apart, f"{name} {width}px: {a['name']} and {b['name']} overlap: {a} {b}")
 
     @per_browser
     def test_the_cross_is_small_but_its_hit_area_is_44px_and_the_demo_fits_a_phone(self, name, br):

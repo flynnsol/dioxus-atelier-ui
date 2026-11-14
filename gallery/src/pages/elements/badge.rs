@@ -32,6 +32,10 @@ for tag in tags() {
     }
 }"#;
 
+/// After a removal the pressed button is gone: focus the next remove button, or Reset when none is left. Two frames,
+/// so the browser has laid out what the render wrote.
+const FOCUS_NEXT: &str = "requestAnimationFrame(() => requestAnimationFrame(() => (document.querySelector('#badge-demo-tags .pill-remove') || document.getElementById('badge-demo-reset'))?.focus()))";
+
 /// The tags the removable row starts with.
 const TAGS: [&str; 3] = ["Rust", "Dioxus", "WebAssembly"];
 
@@ -52,6 +56,16 @@ fn pin() -> Element {
 fn BadgesDemo() -> Element {
     let mut tags = use_signal(|| TAGS.to_vec());
     let mut said = use_signal(String::new);
+    // Set by a removal; the effect below runs once the row has re-rendered without the pressed button (and with
+    // Reset after the last one), so focus goes to an element that exists rather than racing the render.
+    let mut refocus = use_signal(|| false);
+    use_effect(move || {
+        let _ = tags.read().len();
+        if *refocus.peek() {
+            refocus.set(false);
+            document::eval(FOCUS_NEXT);
+        }
+    });
     rsx! {
         div {
             div { class: "element-row",
@@ -86,10 +100,9 @@ fn BadgesDemo() -> Element {
                         removable: true,
                         remove_label: "Remove {tag}",
                         onremove: move |_| {
+                            refocus.set(true);
                             tags.write().retain(|t| *t != tag);
                             said.set(format!("Removed {tag}."));
-                            // The pressed button is gone: focus the next remove button, or Reset when none is left.
-                            document::eval("requestAnimationFrame(() => (document.querySelector('#badge-demo-tags .pill-remove') || document.getElementById('badge-demo-reset'))?.focus())");
                         },
                         "{tag}"
                     }
