@@ -10,6 +10,9 @@ use dioxus::prelude::*;
 use super::popover::{js_str, stop_listening, Listening};
 use crate::widgets::Modal;
 
+/// The most options a [`CommandPalette`] draws at once; the status says when there are more.
+pub const COMMAND_PALETTE_MAX: usize = 100;
+
 /// One command a [`CommandPalette`] can run.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct CommandItem {
@@ -56,57 +59,79 @@ impl CommandGroup {
 }
 
 /// The key that opens (and closes) a [`CommandPalette`] with Control, or Command on a Mac: `CommandShortcut::new('k')`
-/// is Ctrl+K or Cmd+K. Shift and Alt must be up.
+/// is Ctrl+K or Cmd+K. Shift and Alt must be up, and a key held down does not repeat it. By default it does nothing
+/// while you type in a text field, text area, select or editable element elsewhere on the page (in the palette's own
+/// search box it still closes it); [`CommandShortcut::in_editable`] turns that off.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CommandShortcut {
     /// The key, matched without regard to case.
     pub key: char,
+    /// Whether it also works while focus is in an editable element outside the palette.
+    pub in_editable: bool,
 }
 
 impl CommandShortcut {
     /// Ctrl or Cmd with `key`.
     pub fn new(key: char) -> Self {
-        Self { key }
+        Self { key, in_editable: false }
     }
-    /// The `aria-keyshortcuts` value for the button that opens the palette, such as `Control+K`.
+    /// Let it work while typing in a text field elsewhere on the page too.
+    pub fn in_editable(self, yes: bool) -> Self {
+        Self { in_editable: yes, ..self }
+    }
+    /// The `aria-keyshortcuts` value for the button that opens the palette: both keys, such as `Control+K Meta+K`.
     pub fn aria(self) -> String {
-        format!("Control+{}", self.key.to_uppercase())
-    }
-    /// Whether a key press is this shortcut. The browser listener runs the same test (see `shortcut_script`).
-    pub fn matches(self, key: &str, ctrl: bool, meta: bool, shift: bool, alt: bool) -> bool {
-        let mut chars = key.chars();
-        let same = match (chars.next(), chars.next()) {
-            (Some(c), None) => c.to_lowercase().eq(self.key.to_lowercase()),
-            _ => false,
-        };
-        same && (ctrl || meta) && !shift && !alt
+        let key: String = self.key.to_uppercase().collect();
+        format!("Control+{key} Meta+{key}")
     }
 }
 
-/// How well `query` matches a command, higher is better, or `None` when it does not match. Case is ignored. The
-/// label counts most: the whole label, then its start, then the start of one of its words, then anywhere in it; then
-/// a keyword, then the hint; and last, the query's letters in order in the label (so "nwf" finds "New file").
-pub fn command_score(query: &str, item: &CommandItem) -> Option<u32> {
-    let q = query.trim().to_lowercase();
-    if q.is_empty() {
-        return Some(0);
-    }
-    let label = item.label.to_lowercase();
+/// Lower case with the common Latin accents taken off, so "e" finds "é" and "É".
+fn fold(s: &str) -> String {
+    s.chars()
+        .flat_map(char::to_lowercase)
+        .map(|c| match c {
+            'à' | 'á' | 'â' | 'ã' | 'ä' | 'å' | 'ā' | 'ă' | 'ą' => 'a',
+            'ç' | 'ć' | 'č' => 'c',
+            'ď' | 'đ' => 'd',
+            'è' | 'é' | 'ê' | 'ë' | 'ē' | 'ė' | 'ę' | 'ě' => 'e',
+            'ğ' => 'g',
+            'ì' | 'í' | 'î' | 'ï' | 'ī' | 'į' | 'ı' => 'i',
+            'ł' => 'l',
+            'ñ' | 'ń' | 'ň' => 'n',
+            'ò' | 'ó' | 'ô' | 'õ' | 'ö' | 'ø' | 'ō' | 'ő' => 'o',
+            'ř' => 'r',
+            'ś' | 'š' | 'ş' => 's',
+            'ť' | 'ţ' => 't',
+            'ù' | 'ú' | 'û' | 'ü' | 'ū' | 'ů' | 'ű' => 'u',
+            'ý' | 'ÿ' => 'y',
+            'ź' | 'ż' | 'ž' => 'z',
+            c => c,
+        })
+        .collect()
+}
+
+/// The fewest letters a query needs before its letters may match out of place, in order ("nwf" for "New file").
+const IN_ORDER_MIN: usize = 3;
+
+/// [`command_score`] for a query already trimmed and folded, and not empty.
+fn score_folded(q: &str, item: &CommandItem) -> Option<u32> {
+    let label = fold(&item.label);
     let in_order = || {
         let mut rest = label.chars();
-        q.chars().all(|c| rest.any(|l| l == c))
+        q.chars().count() >= IN_ORDER_MIN && q.chars().all(|c| rest.any(|l| l == c))
     };
     if label == q {
         Some(100)
-    } else if label.starts_with(&q) {
+    } else if label.starts_with(q) {
         Some(80)
-    } else if label.split_whitespace().any(|w| w.starts_with(&q)) {
+    } else if label.split_whitespace().any(|w| w.starts_with(q)) {
         Some(60)
-    } else if label.contains(&q) {
+    } else if label.contains(q) {
         Some(40)
-    } else if item.keywords.iter().any(|k| k.to_lowercase().contains(&q)) {
+    } else if item.keywords.iter().any(|k| fold(k).contains(q)) {
         Some(30)
-    } else if item.hint.to_lowercase().contains(&q) {
+    } else if fold(&item.hint).contains(q) {
         Some(20)
     } else if in_order() {
         Some(10)
@@ -115,40 +140,90 @@ pub fn command_score(query: &str, item: &CommandItem) -> Option<u32> {
     }
 }
 
-/// The groups to show for `query`: with nothing typed, a "Recent" group of the `recent` ids that exist (in that
-/// order, unknown ids skipped, duplicates dropped) and then every group; otherwise only the matching commands of each
-/// group, best first (ties keep their order), and no group left empty.
-pub fn command_results<'a>(groups: &'a [CommandGroup], recent: &[String], query: &str) -> Vec<(String, Vec<&'a CommandItem>)> {
+/// How well `query` matches a command, higher is better, or `None` when it does not match. Case and the common Latin
+/// accents are ignored. The label counts most: the whole label, then its start, then the start of one of its words,
+/// then anywhere in it; then a keyword, then the hint; and last, for a query of three letters or more, its letters in
+/// order in the label (so "nwf" finds "New file").
+pub fn command_score(query: &str, item: &CommandItem) -> Option<u32> {
+    let q = fold(query.trim());
+    if q.is_empty() {
+        Some(0)
+    } else {
+        score_folded(&q, item)
+    }
+}
+
+/// Commands found, as `(group, item)` indices.
+type Hits = Vec<(usize, usize)>;
+/// Groups of commands found: `Some(group)`, or `None` for Recent, with its hits.
+type FoundGroups = Vec<(Option<usize>, Hits)>;
+
+/// [`command_results`] by index: each group as `Some(group)` (or `None` for Recent) with its commands as
+/// `(group, item)` pairs.
+pub(crate) fn command_found(groups: &[CommandGroup], recent: &[String], query: &str) -> FoundGroups {
+    let q = fold(query.trim());
     let mut out = Vec::new();
-    if query.trim().is_empty() {
-        let mut found: Vec<&CommandItem> = Vec::new();
+    if q.is_empty() {
+        let mut found: Vec<(usize, usize)> = Vec::new();
         for id in recent {
-            let item = groups.iter().flat_map(|g| &g.items).find(|i| &i.id == id);
-            if let Some(item) = item.filter(|i| !found.iter().any(|f| f.id == i.id)) {
-                found.push(item);
+            let at = groups.iter().enumerate().find_map(|(g, group)| group.items.iter().position(|i| &i.id == id).map(|j| (g, j)));
+            if let Some(at) = at.filter(|at| !found.contains(at)) {
+                found.push(at);
             }
         }
         if !found.is_empty() {
-            out.push(("Recent".to_string(), found));
+            out.push((None, found));
+        }
+        out.extend(groups.iter().enumerate().filter(|(_, g)| !g.items.is_empty()).map(|(g, group)| (Some(g), (0..group.items.len()).map(|j| (g, j)).collect())));
+        return out;
+    }
+    let mut ranked: Vec<(u32, usize, Hits)> = Vec::new();
+    for (g, group) in groups.iter().enumerate() {
+        let mut scored: Vec<(u32, usize)> = group.items.iter().enumerate().filter_map(|(j, i)| score_folded(&q, i).map(|s| (s, j))).collect();
+        // Stable sorts, so equal scores keep the caller's order.
+        scored.sort_by_key(|&(s, _)| std::cmp::Reverse(s));
+        if let Some(&(best, _)) = scored.first() {
+            ranked.push((best, g, scored.into_iter().map(|(_, j)| (g, j)).collect()));
         }
     }
-    for g in groups {
-        let mut scored: Vec<(u32, &CommandItem)> = g.items.iter().filter_map(|i| command_score(query, i).map(|s| (s, i))).collect();
-        // A stable sort, so equal scores keep the group's order.
-        scored.sort_by_key(|&(score, _)| std::cmp::Reverse(score));
-        if !scored.is_empty() {
-            out.push((g.heading.clone(), scored.into_iter().map(|(_, i)| i).collect()));
-        }
-    }
-    out
+    // The group with the best match comes first, so Enter on the first result runs the best command.
+    ranked.sort_by_key(|&(best, ..)| std::cmp::Reverse(best));
+    ranked.into_iter().map(|(_, g, items)| (Some(g), items)).collect()
 }
 
-/// The announced result count.
-pub fn command_status(len: usize) -> String {
-    match len {
-        0 => "No commands match".into(),
-        1 => "1 command".into(),
-        n => format!("{n} commands"),
+/// The groups to show for `query`: with nothing typed, a "Recent" group of the `recent` ids that exist (in that
+/// order, unknown ids skipped, duplicates dropped) and then every group; otherwise only the matching commands of each
+/// group, best first (ties keep their order), the group with the best match first, and no group left empty.
+pub fn command_results<'a>(groups: &'a [CommandGroup], recent: &[String], query: &str) -> Vec<(String, Vec<&'a CommandItem>)> {
+    command_found(groups, recent, query)
+        .into_iter()
+        .map(|(g, items)| (g.map_or_else(|| "Recent".to_string(), |g| groups[g].heading.clone()), items.into_iter().map(|(g, j)| &groups[g].items[j]).collect()))
+        .collect()
+}
+
+/// The first `max` results, in order, with any group left empty dropped, and how many there were in all.
+pub(crate) fn command_cap(found: &[(Option<usize>, Hits)], max: usize) -> (FoundGroups, usize) {
+    let total = found.iter().map(|(_, items)| items.len()).sum();
+    let mut left = max;
+    let mut out = Vec::new();
+    for (g, items) in found {
+        if left == 0 {
+            break;
+        }
+        let take: Vec<(usize, usize)> = items.iter().copied().take(left).collect();
+        left -= take.len();
+        out.push((*g, take));
+    }
+    (out, total)
+}
+
+/// The announced result count: `shown` of `total` commands.
+pub fn command_status(shown: usize, total: usize) -> String {
+    match (shown, total) {
+        (_, 0) => "No commands match".into(),
+        (_, 1) => "1 command".into(),
+        (s, t) if s < t => format!("First {s} of {t} commands shown"),
+        (_, t) => format!("{t} commands"),
     }
 }
 
@@ -163,9 +238,9 @@ pub enum CommandKey {
     Nothing,
 }
 
-/// Down and Up move the highlight, wrapping at the ends, and Enter runs it; nothing happens mid IME composition or
-/// with no results. Home, End and the side arrows stay with the text box, for the caret. `active` past the end is
-/// taken as the last result.
+/// Down and Up move the highlight, wrapping at the ends, and Enter runs it; nothing happens mid IME composition (see
+/// [`command_composing`]) or with no results. Home, End and the side arrows stay with the text box, for the caret.
+/// `active` past the end is taken as the last result.
 pub fn command_key(key: &str, composing: bool, active: usize, len: usize) -> CommandKey {
     if len == 0 || composing {
         return CommandKey::Nothing;
@@ -179,22 +254,49 @@ pub fn command_key(key: &str, composing: bool, active: usize, len: usize) -> Com
     }
 }
 
-/// Listen on the document for `shortcut` and send `true` each time it is pressed (and stop the browser's own use of
-/// it); skip IME composition, keys something else has handled, and autofill keydowns with no key. The listener goes
-/// as soon as Rust sends the eval any message (see [`stop_listening`]). While it is live, `data-listening` on the
-/// element `host` counts it, so a test can wait for it.
+/// Whether a key press belongs to an IME composition: the event says so, or (Safari, which sends the Enter that
+/// confirms a composition after it ends) its key is `Process` or its key code 229.
+pub fn command_composing(is_composing: bool, key: &str, key_code: u32) -> bool {
+    is_composing || key == "Process" || key_code == 229
+}
+
+/// The legacy key code of a key press, for [`command_composing`]. Only in the browser.
+#[cfg(all(target_arch = "wasm32", feature = "web"))]
+fn key_code(e: &KeyboardEvent) -> u32 {
+    use dioxus::web::WebEventExt;
+    e.data().as_web_event().key_code()
+}
+
+#[cfg(not(all(target_arch = "wasm32", feature = "web")))]
+fn key_code(_e: &KeyboardEvent) -> u32 {
+    0
+}
+
+/// Listen on the document for `shortcut` and, each time it is pressed, send whether the palette should now be open:
+/// the opposite of whether its dialog is open on screen, a state rather than a toggle, so a message handled late cannot
+/// flip it back (and stop the browser's own use of the key). It sends on the next task, not during the key press:
+/// a modal dialog opened while Chromium is still dispatching the keydown that opened it is sometimes closed again at
+/// once. It skips IME composition, held-down repeats, keys something else has handled, autofill keydowns with no key
+/// and, unless `in_editable`, keys typed into an editable element outside the element `host`. The listener goes as soon as Rust sends the eval any message (see [`stop_listening`]),
+/// and a new listener for the same host removes any earlier one first (kept in `window.__atelierShortcuts`), so there
+/// is never more than one: two would each send their own answer for one key press. While it is live,
+/// `data-listening` on `host` counts it, so a test can wait for it.
 fn shortcut_script(host: &str, shortcut: CommandShortcut) -> String {
     let key: String = shortcut.key.to_lowercase().collect();
     format!(
         "(() => {{ const h = document.getElementById('{host}'); let live = true; \
-         const on = (e) => {{ if (e.isComposing || e.defaultPrevented || typeof e.key !== 'string') return; \
-         if (e.key.toLowerCase() === '{key}' && (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey) {{ e.preventDefault(); dioxus.send(true); }} }}; \
-         const stop = () => {{ if (!live) return; live = false; document.removeEventListener('keydown', on); \
+         const reg = (window.__atelierShortcuts ||= {{}}); reg['{host}']?.(); \
+         const on = (e) => {{ if (e.isComposing || e.repeat || e.defaultPrevented || typeof e.key !== 'string') return; \
+         if (e.key.toLowerCase() !== '{key}' || !(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey) return; \
+         const t = e.target; if (!{edit} && t instanceof Element && !h?.contains(t) && (t.closest('input, textarea, select') || t.isContentEditable)) return; \
+         e.preventDefault(); const want = !h?.querySelector('dialog')?.open; setTimeout(() => dioxus.send(want), 0); }}; \
+         const stop = () => {{ if (!live) return; live = false; document.removeEventListener('keydown', on); if (reg['{host}'] === stop) delete reg['{host}']; \
          if (h) {{ const n = (+h.dataset.listening || 1) - 1; if (n > 0) h.dataset.listening = n; else delete h.dataset.listening; }} }}; \
-         document.addEventListener('keydown', on); if (h) h.dataset.listening = (+h.dataset.listening || 0) + 1; \
+         reg['{host}'] = stop; document.addEventListener('keydown', on); if (h) h.dataset.listening = (+h.dataset.listening || 0) + 1; \
          dioxus.recv().then(stop); }})()",
         host = js_str(host),
         key = js_str(&key),
+        edit = shortcut.in_editable,
     )
 }
 
@@ -206,6 +308,14 @@ fn scroll_script(id: &str) -> String {
 /// Wait a moment, then send: typing restarts the wait, so the count is announced once typing pauses.
 const SETTLE_JS: &str = "await new Promise((r) => setTimeout(r, 400)); dioxus.send(true);";
 
+/// The results to draw and how many there are in all; empty while the palette is closed.
+type Found = Rc<(FoundGroups, usize)>;
+
+/// The drawn options, in order, as `(group, item)` indices.
+fn flat(found: &Found) -> Vec<(usize, usize)> {
+    found.0.iter().flat_map(|(_, items)| items.iter().copied()).collect()
+}
+
 /// A search-and-run palette: a modal dialog with a search box over a list of commands in groups, a "Recent" group
 /// first, such as `CommandPalette { open, groups, recent, onrun: move |id| run(id) }`.
 ///
@@ -213,9 +323,13 @@ const SETTLE_JS: &str = "await new Promise((r) => setTimeout(r, 400)); dioxus.se
 /// it is open and goes back to whatever had it when it closes, by Escape, the close button, the backdrop or running a
 /// command. The search box is a `combobox` over a `listbox` of options in named `group`s; the highlighted option is
 /// named by `aria-activedescendant` and marked by an accent edge as well as its tint. Typing filters and ranks the
-/// commands (see [`command_score`]); Down and Up move the highlight, wrapping, and Enter or a press runs it: `onrun`
-/// gets its id and the palette closes. With nothing typed, the `recent` ids come first under "Recent". A polite
-/// status announces the count once typing pauses, and an empty list says that nothing matches.
+/// commands (see [`command_score`]), the group with the best match first; Down and Up move the highlight, wrapping,
+/// and Enter or a press runs it: `onrun` gets its id and the palette closes. A press in the list keeps focus in the
+/// search box, and the pointer only moves the highlight when it really moves. With nothing typed, the `recent` ids
+/// come first under "Recent". At most [`COMMAND_PALETTE_MAX`] options are drawn. Once you type, a polite status
+/// announces the count when typing pauses (not on opening), and an empty list says that nothing matches. The search
+/// starts empty each time it opens. The results are worked out only while it is open, and again only when the query,
+/// `groups` or `recent` change.
 ///
 /// With `shortcut`, Ctrl or Cmd and that key open the palette anywhere on the page, and close it again; the listener
 /// is added to the document on mount and removed on unmount, and `data-listening` on the host counts it. Give the
@@ -226,22 +340,28 @@ pub fn CommandPalette(
     /// Shows the palette; it sets this back to false when it closes.
     open: Signal<bool>,
     /// The commands, in groups.
-    groups: Vec<CommandGroup>,
+    groups: ReadSignal<Vec<CommandGroup>>,
     /// Called with a command's `id` when it runs, before the palette closes.
     #[props(default)]
     onrun: EventHandler<String>,
-    /// Called each time the palette closes, however it was closed.
+    /// Called each time the palette closes, however it was closed; not when it is unmounted while open.
     #[props(default)]
     onclose: EventHandler<()>,
     /// Ids of recently run commands, newest first, shown under "Recent" while nothing is typed. Keep it short.
     #[props(default)]
-    recent: Vec<String>,
+    recent: ReadSignal<Vec<String>>,
     /// The search box's placeholder.
     #[props(default = "Type a command or search".to_string(), into)]
     placeholder: String,
-    /// The dialog's title, which also names the search box and the list.
+    /// The dialog's title.
     #[props(default = "Commands".to_string(), into)]
     title: String,
+    /// The search box's name for screen readers.
+    #[props(default = "Search commands".to_string(), into)]
+    search_label: String,
+    /// The list's name for screen readers.
+    #[props(default = "Results".to_string(), into)]
+    results_label: String,
     /// Ctrl or Cmd with this key opens and closes the palette from anywhere on the page.
     #[props(default)]
     shortcut: Option<CommandShortcut>,
@@ -253,39 +373,55 @@ pub fn CommandPalette(
     let base = if id.is_empty() { format!("command-palette-{}", dioxus::core::current_scope_id().0) } else { id };
     let mut query = use_signal(String::new);
     let mut active = use_signal(|| 0usize);
+    let mut typed = use_signal(|| false);
     let mut status = use_signal(String::new);
     let was_open = use_hook(|| Rc::new(Cell::new(false)));
+    let pointer = use_hook(|| Rc::new(Cell::new(None::<(f64, f64)>)));
     let settling = use_hook(|| Rc::new(Cell::new(None::<Task>)));
     let listening = use_hook(|| Rc::new(Listening::default()));
 
     let shown = open();
+    let (opening, resting) = (was_open.clone(), pointer.clone());
     use_effect(use_reactive!(|shown| {
-        if was_open.get() && !shown {
+        let before = opening.replace(shown);
+        if shown && !before {
+            // A fresh search each time it opens, so the closing fade never shows the list unfiltered.
             query.set(String::new());
             active.set(0);
+            typed.set(false);
+            resting.set(None);
+        } else if before && !shown {
             onclose.call(());
         }
-        was_open.set(shown);
     }));
 
-    let results = command_results(&groups, &recent, &query());
-    let ids: Rc<Vec<String>> = Rc::new(results.iter().flat_map(|(_, items)| items.iter().map(|i| i.id.clone())).collect());
-    let len = ids.len();
+    let found: Memo<Found> = use_memo(move || {
+        if !open() {
+            return Rc::new((Vec::new(), 0));
+        }
+        let all = command_found(&groups.read(), &recent.read(), &query());
+        Rc::new(command_cap(&all, COMMAND_PALETTE_MAX))
+    });
+    let results = found();
+    let total = results.1;
+    let options = flat(&results);
+    let len = options.len();
     let current = active().min(len.saturating_sub(1));
     let option = |k: usize| format!("{base}-option-{k}");
 
     let wait = settling.clone();
-    use_effect(use_reactive!(|(len, shown)| {
+    let was_typed = typed();
+    use_effect(use_reactive!(|(len, total, shown, was_typed)| {
         if let Some(t) = wait.take() {
             t.cancel();
         }
-        if !shown {
+        if !shown || !was_typed {
             status.set(String::new());
             return;
         }
         wait.set(Some(spawn(async move {
             if document::eval(SETTLE_JS).recv::<bool>().await.is_ok() {
-                status.set(command_status(len));
+                status.set(command_status(len, total));
             }
         })));
     }));
@@ -297,9 +433,10 @@ pub fn CommandPalette(
         let mut pressed = document::eval(&shortcut_script(&host, keys));
         let mut open = open;
         let task = spawn(async move {
-            while pressed.recv::<bool>().await.is_ok() {
-                let now = *open.peek();
-                open.set(!now);
+            while let Ok(want) = pressed.recv::<bool>().await {
+                if *open.peek() != want {
+                    open.set(want);
+                }
             }
         });
         slot.set(Some((task, pressed)));
@@ -311,33 +448,34 @@ pub fn CommandPalette(
         }
     });
 
-    let run = {
-        let ids = ids.clone();
-        let mut open = open;
-        move |k: usize| {
-            if let Some(id) = ids.get(k) {
-                onrun.call(id.clone());
-                open.set(false);
-            }
+    // Reads the drawn options when it runs, not when the closure was made.
+    let mut run = move |k: usize| {
+        let at = flat(&found.peek()).get(k).copied();
+        if let Some((g, j)) = at {
+            let id = groups.peek()[g].items[j].id.clone();
+            onrun.call(id);
+            open.set(false);
         }
     };
-    let mut keyed = run.clone();
     let scroll_base = base.clone();
+    let all = groups.read();
     let mut next = 0usize;
-    // Each group's index and heading, and its items numbered down the whole list.
-    type Row = (usize, String, Vec<(usize, CommandItem)>);
+    // Each group's index, heading and drawn options as (number down the whole list, label, hint).
+    type Row<'a> = (usize, &'a str, Vec<(usize, &'a str, &'a str)>);
     let rows: Vec<Row> = results
+        .0
         .iter()
         .enumerate()
-        .map(|(g, (heading, items))| {
-            let numbered: Vec<(usize, CommandItem)> = items
+        .map(|(n, (g, items))| {
+            let heading = g.map_or("Recent", |g| all[g].heading.as_str());
+            let drawn = items
                 .iter()
-                .map(|i| {
+                .map(|&(g, j)| {
                     next += 1;
-                    (next - 1, (*i).clone())
+                    (next - 1, all[g].items[j].label.as_str(), all[g].items[j].hint.as_str())
                 })
                 .collect();
-            (g, heading.clone(), numbered)
+            (n, heading, drawn)
         })
         .collect();
     rsx! {
@@ -348,7 +486,7 @@ pub fn CommandPalette(
                         class: "input command-palette-input",
                         r#type: "text",
                         role: "combobox",
-                        aria_label: "{title}",
+                        aria_label: "{search_label}",
                         aria_expanded: if len > 0 { "true" } else { "false" },
                         aria_controls: "{base}-list",
                         aria_autocomplete: "list",
@@ -360,68 +498,74 @@ pub fn CommandPalette(
                         oninput: move |e| {
                             query.set(e.value());
                             active.set(0);
+                            typed.set(true);
                         },
-                        onkeydown: move |e: KeyboardEvent| match command_key(&e.key().to_string(), e.is_composing(), current, len) {
-                            CommandKey::Move(i) => {
-                                e.prevent_default();
-                                active.set(i);
-                                document::eval(&scroll_script(&format!("{scroll_base}-option-{i}")));
+                        onkeydown: move |e: KeyboardEvent| {
+                            // The state as it is now: two quick keys can land before the next render.
+                            let len = flat(&found.peek()).len();
+                            let current = (*active.peek()).min(len.saturating_sub(1));
+                            let key = e.key().to_string();
+                            match command_key(&key, command_composing(e.is_composing(), &key, key_code(&e)), current, len) {
+                                CommandKey::Move(i) => {
+                                    e.prevent_default();
+                                    active.set(i);
+                                    document::eval(&scroll_script(&format!("{scroll_base}-option-{i}")));
+                                }
+                                CommandKey::Run(i) => {
+                                    e.prevent_default();
+                                    run(i);
+                                }
+                                CommandKey::Nothing => {}
                             }
-                            CommandKey::Run(i) => {
-                                e.prevent_default();
-                                keyed(i);
-                            }
-                            CommandKey::Nothing => {}
                         },
                     }
                     p { class: "command-palette-status", role: "status", "{status}" }
-                    div { class: "command-palette-list", id: "{base}-list", role: "listbox", aria_label: "{title}",
-                        for (g, heading, items) in rows {
-                            div { key: "{g}-{heading}", class: "command-palette-group", role: "group", aria_labelledby: "{base}-group-{g}",
-                                div { class: "command-palette-heading", id: "{base}-group-{g}", role: "presentation", "{heading}" }
-                                for (k, item) in items {
-                                    CommandOption {
-                                        key: "{k}",
-                                        id: option(k),
-                                        item,
-                                        active: k == current,
-                                        onpick: {
-                                            let mut run = run.clone();
-                                            move |_| run(k)
-                                        },
-                                        onpoint: move |_| active.set(k),
+                    if shown {
+                        div {
+                            class: "command-palette-list",
+                            id: "{base}-list",
+                            role: "listbox",
+                            aria_label: "{results_label}",
+                            // A press in the list must not take focus from the search box.
+                            onmousedown: move |e| e.prevent_default(),
+                            for (n, heading, drawn) in rows {
+                                div { key: "{n}-{heading}", class: "command-palette-group", role: "group", aria_labelledby: "{base}-group-{n}",
+                                    div { class: "command-palette-heading", id: "{base}-group-{n}", role: "presentation", "{heading}" }
+                                    for (k, label, hint) in drawn {
+                                        div {
+                                            key: "{k}",
+                                            class: if k == current { "command-palette-option is-active" } else { "command-palette-option" },
+                                            id: option(k),
+                                            role: "option",
+                                            aria_selected: if k == current { "true" } else { "false" },
+                                            onclick: move |_| run(k),
+                                            // Only a pointer that really moved: a list scrolling under a resting
+                                            // mouse sends moves at the same spot.
+                                            onpointermove: {
+                                                let last = pointer.clone();
+                                                move |e: PointerEvent| {
+                                                    let at = e.client_coordinates();
+                                                    let prev = last.replace(Some((at.x, at.y)));
+                                                    let moved = prev.is_some_and(|p| p != (at.x, at.y));
+                                                    if moved && e.pointer_type() == "mouse" && *active.peek() != k {
+                                                        active.set(k);
+                                                    }
+                                                }
+                                            },
+                                            span { class: "command-palette-label", "{label}" }
+                                            if !hint.is_empty() {
+                                                span { class: "command-palette-hint", "{hint}" }
+                                            }
+                                        }
                                     }
                                 }
                             }
                         }
-                    }
-                    if len == 0 {
-                        p { class: "command-palette-empty", "No commands match" }
+                        if len == 0 {
+                            p { class: "command-palette-empty", "No commands match" }
+                        }
                     }
                 }
-            }
-        }
-    }
-}
-
-/// One option row of a [`CommandPalette`].
-#[component]
-fn CommandOption(id: String, item: CommandItem, active: bool, onpick: EventHandler<()>, onpoint: EventHandler<()>) -> Element {
-    rsx! {
-        div {
-            class: if active { "command-palette-option is-active" } else { "command-palette-option" },
-            id: "{id}",
-            role: "option",
-            aria_selected: if active { "true" } else { "false" },
-            onclick: move |_| onpick.call(()),
-            onpointermove: move |e: PointerEvent| {
-                if e.pointer_type() == "mouse" && !active {
-                    onpoint.call(());
-                }
-            },
-            span { class: "command-palette-label", "{item.label}" }
-            if !item.hint.is_empty() {
-                span { class: "command-palette-hint", "{item.hint}" }
             }
         }
     }
@@ -471,6 +615,10 @@ mod tests {
         assert_eq!(score("xyz"), None);
         assert_eq!(score("new files"), None, "longer than the label");
         assert_eq!(command_score("é", &CommandItem::new("c", "Café")), command_score("É", &CommandItem::new("c", "Café")), "not just ASCII");
+        assert_eq!(command_score("cafe", &CommandItem::new("c", "Café")), Some(100), "accents are folded away");
+        assert_eq!(command_score("resume", &CommandItem::new("r", "Résumé builder")), Some(80));
+        assert_eq!(command_score("nf", &item), None, "two letters out of place are too few to count");
+        assert_eq!(score("nwfe"), Some(10), "three or more may");
         assert_eq!(command_score("a", &CommandItem::new("e", "")), None, "an empty label");
     }
 
@@ -494,10 +642,47 @@ mod tests {
     }
 
     #[test]
-    fn the_status_counts_the_results() {
-        assert_eq!(command_status(0), "No commands match");
-        assert_eq!(command_status(1), "1 command");
-        assert_eq!(command_status(12), "12 commands");
+    fn the_group_with_the_best_match_comes_first_so_enter_runs_it() {
+        let groups = vec![
+            CommandGroup::new("Edit", vec![CommandItem::new("undo", "Undo").keywords(["revert theme"])]),
+            CommandGroup::new("Theme", vec![CommandItem::new("dark", "Theme: dark")]),
+        ];
+        // Undo matches "theme" only by a keyword; "Theme: dark" starts with it, so its later group goes first.
+        assert_eq!(ids(&command_results(&groups, &[], "theme")), [row("Theme", &["dark"]), row("Edit", &["undo"])]);
+        // Equal best scores keep the caller's order.
+        let tie = vec![CommandGroup::new("A", vec![CommandItem::new("a", "Go")]), CommandGroup::new("B", vec![CommandItem::new("b", "Go")])];
+        assert_eq!(ids(&command_results(&tie, &[], "go")), [row("A", &["a"]), row("B", &["b"])]);
+        // Nothing typed: the caller's order.
+        assert_eq!(ids(&command_results(&groups, &[], "")), [row("Edit", &["undo"]), row("Theme", &["dark"])]);
+    }
+
+    #[test]
+    fn at_most_the_cap_is_drawn_across_groups_and_the_total_is_kept() {
+        let found = vec![(None, vec![(0, 0)]), (Some(0), vec![(0, 0), (0, 1), (0, 2)]), (Some(1), vec![(1, 0), (1, 1)])];
+        assert_eq!(command_cap(&found, 3), (vec![(None, vec![(0, 0)]), (Some(0), vec![(0, 0), (0, 1)])], 6));
+        assert_eq!(command_cap(&found, 100).0, found);
+        assert_eq!(command_cap(&found, 0), (vec![], 6));
+        assert_eq!(command_cap(&[], 5), (vec![], 0));
+        let many: Vec<CommandItem> = (0..250).map(|n| CommandItem::new(format!("c{n}"), format!("Command {n}"))).collect();
+        let (drawn, total) = command_cap(&command_found(&[CommandGroup::new("All", many)], &[], "command"), COMMAND_PALETTE_MAX);
+        assert_eq!((drawn[0].1.len(), total), (100, 250));
+    }
+
+    #[test]
+    fn the_status_counts_the_results_and_says_when_only_the_first_are_shown() {
+        assert_eq!(command_status(0, 0), "No commands match");
+        assert_eq!(command_status(1, 1), "1 command");
+        assert_eq!(command_status(12, 12), "12 commands");
+        assert_eq!(command_status(100, 250), "First 100 of 250 commands shown");
+    }
+
+    #[test]
+    fn an_ime_composition_is_seen_however_the_browser_reports_it() {
+        assert!(command_composing(true, "Enter", 13));
+        assert!(command_composing(false, "Process", 0), "Chromium's key during a composition");
+        assert!(command_composing(false, "Enter", 229), "Safari's Enter that confirms a composition");
+        assert!(!command_composing(false, "Enter", 13));
+        assert!(!command_composing(false, "ArrowDown", 0));
     }
 
     #[test]
@@ -519,34 +704,32 @@ mod tests {
     }
 
     #[test]
-    fn only_ctrl_or_cmd_with_the_key_and_no_shift_or_alt_is_the_shortcut() {
+    fn the_shortcut_names_both_keys_and_works_in_text_fields_only_when_asked() {
         let k = CommandShortcut::new('k');
-        assert!(k.matches("k", true, false, false, false), "Ctrl+K");
-        assert!(k.matches("K", true, false, false, false), "caps lock");
-        assert!(k.matches("k", false, true, false, false), "Cmd+K");
-        assert!(!k.matches("j", true, false, false, false));
-        assert!(!k.matches("k", false, false, false, false), "plain K");
-        assert!(!k.matches("k", true, false, true, false), "Ctrl+Shift+K");
-        assert!(!k.matches("k", true, false, false, true), "Ctrl+Alt+K");
-        assert!(!k.matches("", true, false, false, false));
-        assert!(CommandShortcut::new('/').matches("/", true, false, false, false));
-        assert_eq!(k.aria(), "Control+K");
-        assert_eq!(CommandShortcut::new('/').aria(), "Control+/");
+        assert_eq!(k.aria(), "Control+K Meta+K");
+        assert_eq!(CommandShortcut::new('/').aria(), "Control+/ Meta+/");
+        assert!(!k.in_editable && k.in_editable(true).in_editable);
+        assert!(shortcut_script("p", k).contains("if (!false && t instanceof Element && !h?.contains(t)"), "skips editable targets outside the palette");
+        assert!(shortcut_script("p", k.in_editable(true)).contains("if (!true &&"), "or not");
     }
 
     #[test]
-    fn the_shortcut_listener_mirrors_the_test_counts_itself_and_goes_when_told() {
+    fn the_shortcut_listener_is_ctrl_or_cmd_and_the_key_only_counts_itself_and_goes_when_told() {
         let js = shortcut_script("p'1", CommandShortcut::new('\''));
         for part in [
             r"getElementById('p\'1')",
-            r"e.key.toLowerCase() === '\''",
-            "(e.ctrlKey || e.metaKey)",
-            "!e.shiftKey",
-            "!e.altKey",
+            r"e.key.toLowerCase() !== '\''",
+            "!(e.ctrlKey || e.metaKey)",
+            "e.shiftKey || e.altKey) return",
             "e.isComposing",
+            "e.repeat",
+            r"reg['p\'1']?.()",
+            r"reg['p\'1'] = stop",
+            r"if (reg['p\'1'] === stop) delete reg['p\'1']",
             "e.defaultPrevented",
+            "t.closest('input, textarea, select') || t.isContentEditable",
             "preventDefault()",
-            "dioxus.send(true)",
+            "const want = !h?.querySelector('dialog')?.open; setTimeout(() => dioxus.send(want), 0)",
             "addEventListener('keydown', on)",
             "removeEventListener('keydown', on)",
             "h.dataset.listening = (+h.dataset.listening || 0) + 1",
@@ -560,7 +743,7 @@ mod tests {
     fn sample() -> Element {
         let open = use_signal(|| true);
         rsx! {
-            CommandPalette { id: "cp", open, groups: groups(), recent: vec!["dark".to_string()], placeholder: "Search commands" }
+            CommandPalette { id: "cp", open, groups: groups(), recent: vec!["dark".to_string()], placeholder: "Find a command" }
         }
     }
 
@@ -575,18 +758,18 @@ mod tests {
             r#"class="input command-palette-input""#,
             r#"type="text""#,
             r#"role="combobox""#,
-            r#"aria-label="Commands""#,
+            r#"aria-label="Search commands""#,
             r#"aria-expanded="true""#,
             r#"aria-controls="cp-list""#,
             r#"aria-autocomplete="list""#,
             r#"aria-activedescendant="cp-option-0""#,
-            r#"placeholder="Search commands""#,
+            r#"placeholder="Find a command""#,
             r#"autocomplete="off""#,
             "autofocus",
         ] {
             assert!(input.contains(attr), "{attr}: {input}");
         }
-        assert!(html.contains(r#"<div class="command-palette-list" id="cp-list" role="listbox" aria-label="Commands">"#), "{html}");
+        assert!(html.contains(r#"<div class="command-palette-list" id="cp-list" role="listbox" aria-label="Results">"#), "a name of its own: {html}");
         assert!(
             html.contains(r#"<div class="command-palette-group" role="group" aria-labelledby="cp-group-0"><div class="command-palette-heading" id="cp-group-0" role="presentation">Recent</div>"#),
             "{html}"
@@ -601,7 +784,7 @@ mod tests {
         );
         assert_eq!(html.matches(r#"role="option""#).count(), 6, "one recent and five commands: {html}");
         assert_eq!(html.matches(r#"aria-selected="true""#).count(), 1);
-        assert!(html.contains(r#"<p class="command-palette-status" role="status"></p>"#), "the status fills after a pause: {html}");
+        assert!(html.contains(r#"<p class="command-palette-status" role="status"></p>"#), "the status is there but quiet until you type: {html}");
         assert!(!html.contains("command-palette-empty"), "{html}");
     }
 
@@ -614,7 +797,18 @@ mod tests {
         let html = render(app);
         assert!(html.contains(r#"aria-expanded="false""#) && !html.contains("aria-activedescendant"), "{html}");
         assert!(html.contains(r#"<p class="command-palette-empty">No commands match</p>"#), "{html}");
-        assert!(html.contains(">Run</h2>") && html.contains(r#"aria-label="Run""#), "{html}");
+        assert!(html.contains(">Run</h2>"), "{html}");
+    }
+
+    #[test]
+    fn closed_it_draws_no_list_and_works_nothing_out() {
+        fn app() -> Element {
+            let open = use_signal(|| false);
+            rsx! { CommandPalette { id: "cp", open, groups: groups() } }
+        }
+        let html = render(app);
+        assert!(!html.contains(r#"role="option""#) && !html.contains(r#"id="cp-list""#) && !html.contains("command-palette-empty"), "{html}");
+        assert!(html.contains(r#"role="status""#), "the live region stays, so a later count is announced");
     }
 
     fn rule(selector: &str) -> &'static str {
@@ -622,7 +816,8 @@ mod tests {
     }
 
     /// The lengths the palette writes itself, each with its reason.
-    const OWN: [&str; 5] = [
+    const OWN: [&str; 6] = [
+        "1px",   // the visually hidden status's box
         "92vw",  // the dialog's width on a phone, as the library modal's
         "36rem", // its widest
         "40vh",  // the tallest the list grows before it scrolls, so the dialog itself need not
@@ -637,6 +832,8 @@ mod tests {
         let active = rule(".command-palette-option.is-active");
         assert!(active.contains("box-shadow: inset 3px 0 0 var(--color-accent)"), "marked by more than colour: {active}");
         assert!(rule(".command-palette-list").contains("overflow-y: auto"));
+        let quiet = rule(".command-palette-status:empty");
+        assert!(quiet.contains("clip: rect(0 0 0 0)") && !quiet.contains("display: none"), "an empty status stays in the accessibility tree: {quiet}");
         let reduced = css::section("CommandPalette").split("@media (prefers-reduced-motion: reduce) {").nth(1).expect("a reduced-motion block");
         assert!(reduced.contains(".command-palette-option") && reduced.contains("transition: none !important"), "{reduced}");
     }

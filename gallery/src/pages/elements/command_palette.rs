@@ -96,14 +96,11 @@ mod tests {
     #[test]
     fn its_demo_opens_a_grouped_palette_from_a_button_or_a_shortcut_and_keeps_recent_commands() {
         let demo = demo_html("command-palette");
-        assert!(demo.contains(r#"id="demo-commands-open" type="button" aria-haspopup="dialog" aria-keyshortcuts="Control+/""#), "{demo}");
+        assert!(demo.contains(r#"id="demo-commands-open" type="button" aria-haspopup="dialog" aria-keyshortcuts="Control+/ Meta+/""#), "{demo}");
         assert!(demo.contains(r#"<div class="command-palette-host" id="demo-commands">"#), "{demo}");
         assert!(demo.contains(r#"placeholder="Type a command""#), "{demo}");
-        for heading in ["Files", "Go to", "Theme"] {
-            assert!(demo.contains(&format!(r#"role="presentation">{heading}</div>"#)), "{heading}: {demo}");
-        }
-        assert!(!demo.contains(">Recent</div>"), "nothing has run yet: {demo}");
-        assert_eq!(demo.matches(r#"role="option""#).count(), 9, "{demo}");
+        // Closed, it draws no list (the groups are checked in test_command_palette.py, open in a browser).
+        assert!(!demo.contains(r#"role="option""#), "{demo}");
         assert!(demo.contains(r#"role="status">Last run: Nothing yet<"#), "{demo}");
         for text in ["CommandPalette {", "CommandGroup::new", "CommandItem::new", "hint(", "keywords(", "CommandShortcut::new", "recent:", "onrun:", "aria_keyshortcuts"] {
             assert!(super::SNIPPET.contains(text), "the example leaves out {text:?}");

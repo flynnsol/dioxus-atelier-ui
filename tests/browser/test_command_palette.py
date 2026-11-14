@@ -81,7 +81,9 @@ class CommandPalette(harness.BrowserCase):
         expect(pg.locator(OPTIONS)).to_have_count(9)
         for heading in ("Files", "Go to", "Theme"):
             expect(pg.get_by_role("group", name=heading)).to_have_count(1)
-        expect(pg.locator(STATUS)).to_have_text("9 commands")
+        expect(pg.get_by_role("combobox", name="Search commands")).to_be_focused()
+        expect(pg.get_by_role("listbox", name="Results")).to_have_count(1)
+        expect(pg.locator(STATUS)).to_have_text("")   # nothing announced on opening, only once you type
         pg.keyboard.press("Escape")
         self.assert_closed(pg)
         expect(pg.locator(OPEN)).to_be_focused()
@@ -114,6 +116,7 @@ class CommandPalette(harness.BrowserCase):
         expect(pg.locator(INPUT)).to_have_attribute("aria-activedescendant", "demo-commands-option-1")
         expect(pg.locator("#demo-commands-option-1")).to_have_attribute("aria-selected", "true")
         pg.keyboard.press("ArrowUp")
+        expect(pg.locator(INPUT)).to_have_attribute("aria-activedescendant", "demo-commands-option-0")
         pg.keyboard.press("ArrowUp")
         expect(pg.locator(INPUT)).to_have_attribute("aria-activedescendant", "demo-commands-option-8")   # wrapped
         self.assertEqual(pg.locator(f"{OPTIONS}[aria-selected=true]").count(), 1, active())
@@ -146,11 +149,46 @@ class CommandPalette(harness.BrowserCase):
         expect(pg.locator(DIALOG)).to_have_attribute("open", "")
         pg.keyboard.press("Escape")
         self.assert_closed(pg)
+        # Not Ctrl+Shift+/, Alt+/ or Ctrl+Alt+/, not a held-down repeat, and not while typing in a field elsewhere:
+        # after all of them one real Ctrl+/ opens it, so none of them toggled it.
+        for keys in ("Control+Shift+/", "Alt+/", "Control+Alt+/"):
+            pg.keyboard.press(keys)
+        pg.evaluate("document.dispatchEvent(new KeyboardEvent('keydown', { key: '/', ctrlKey: true, repeat: true, bubbles: true }))")
+        pg.evaluate("() => { const i = document.createElement('input'); i.id = 'elsewhere'; document.querySelector('main').append(i); i.focus() }")
+        pg.keyboard.press("Control+/")
+        expect(pg.locator("#elsewhere")).to_be_focused()
+        pg.locator("main h1").click()
+        pg.keyboard.press("Control+/")
+        expect(pg.locator(DIALOG)).to_have_attribute("open", "")
+        pg.keyboard.press("Escape")
+        self.assert_closed(pg)
         pg.keyboard.press("Control+k")
         expect(pg.locator("#search-open")).to_have_attribute("aria-expanded", "true")
         self.assert_closed(pg)
         pg.keyboard.press("Escape")
         expect(pg.locator("#search-open")).to_have_attribute("aria-expanded", "false")
+        self.assertEqual(pg.errs, [], name)
+
+    @per_browser
+    def test_a_press_in_the_list_keeps_focus_in_the_search_box_and_only_a_moving_pointer_moves_the_highlight(self, name, br):
+        pg = self.palette(br, reduced="reduce")
+        self.open_with_button(pg)
+        box = pg.locator("#demo-commands-option-2").bounding_box()
+        x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+        pg.mouse.move(x, y - 4)
+        pg.mouse.move(x, y)
+        expect(pg.locator(INPUT)).to_have_attribute("aria-activedescendant", "demo-commands-option-2")
+        pg.keyboard.press("ArrowDown")
+        expect(pg.locator(INPUT)).to_have_attribute("aria-activedescendant", "demo-commands-option-3")
+        # A move at the same spot, as a list scrolling under a resting mouse sends, leaves the highlight alone.
+        pg.locator("#demo-commands-option-2").dispatch_event("pointermove", {"pointerType": "mouse", "clientX": x, "clientY": y, "bubbles": True})
+        expect(pg.locator(INPUT)).to_have_attribute("aria-activedescendant", "demo-commands-option-3")
+        # Pressing (before releasing) leaves focus in the search box; releasing runs the command.
+        pg.mouse.down()
+        expect(pg.locator(INPUT)).to_be_focused()
+        pg.mouse.up()
+        self.assert_closed(pg)
+        expect(pg.locator(LAST)).to_have_text("Last run: save")
         self.assertEqual(pg.errs, [], name)
 
     @per_browser

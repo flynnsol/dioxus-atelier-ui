@@ -86,7 +86,7 @@ pub use checkbox::Checkbox;
 pub use citation::{InlineCitation, Source, Sources};
 pub use code_block::CodeBlock;
 pub use combobox::Combobox;
-pub use command_palette::{command_key, command_results, command_score, command_status, CommandGroup, CommandItem, CommandKey, CommandPalette, CommandShortcut};
+pub use command_palette::{command_composing, command_key, command_results, command_score, command_status, CommandGroup, CommandItem, CommandKey, CommandPalette, CommandShortcut, COMMAND_PALETTE_MAX};
 pub use confirmation::{Confirmation, ConfirmationDecision};
 pub use date_picker::{check_typed_date, DatePicker, DateProblem};
 pub use drawer::{drag_distance, should_close, Drawer, DrawerSide, Sheet};

@@ -3729,7 +3729,8 @@ a.item-main[href], button.item-main:not(:disabled) { cursor: pointer; }
 .modal:has(.command-palette) { width: min(92vw, 36rem); max-width: none; margin-block: var(--space-12) auto; }
 .command-palette { display: grid; gap: var(--space-3); min-width: 0; }
 .command-palette-status { margin: 0; color: var(--color-text-muted); font-size: var(--text-label); }
-.command-palette-status:empty { display: none; }
+/* Empty, it is visually hidden but stays in the accessibility tree, so the count it later gets is announced. */
+.command-palette-status:empty { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .command-palette-list { display: grid; gap: var(--space-3); max-height: 40vh; overflow-y: auto; overscroll-behavior: contain; }
 .command-palette-list:empty { display: none; }
 .command-palette-group { display: grid; gap: var(--space-1); }
