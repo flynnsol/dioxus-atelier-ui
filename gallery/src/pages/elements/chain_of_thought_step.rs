@@ -49,5 +49,6 @@ mod tests {
         for text in ["ChainOfThoughtStep {", "ChainOfThoughtIcon::Write", "detail:", "Drafted the summary"] {
             assert!(super::SNIPPET.contains(text), "the example leaves out {text:?}");
         }
+        assert!(crate::snippets::all().contains(&super::SNIPPET));
     }
 }

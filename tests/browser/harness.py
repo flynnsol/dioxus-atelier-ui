@@ -109,8 +109,26 @@ def per_browser(test):
     return run
 
 
+# How the demo fits the screen: the furthest right edge of anything in it, the page's widths, and the shortest
+# button a reader can reach (shown: not visibility hidden, display none or zero-sized).
+FIT_JS = """() => { const fill = document.querySelector('.component-page-demo-fill');
+  const right = Math.max(...[...fill.querySelectorAll('*')].map(e => e.getBoundingClientRect().right));
+  const shown = b => { const r = b.getBoundingClientRect(); return getComputedStyle(b).visibility === 'visible' && r.width > 0 && r.height > 0 };
+  const heights = [...fill.querySelectorAll('button')].filter(shown).map(b => b.getBoundingClientRect().height);
+  return { right, width: document.documentElement.clientWidth, scroll: document.documentElement.scrollWidth, shortest: Math.min(...heights) } }"""
+
+
 class BrowserCase(unittest.TestCase):
     REDUCED = "no-preference"
+
+    def assert_demo_fits(self, pg, where):
+        """The page's demo is no wider than the screen and every button in it is a 44px target (a hair of
+        sub-pixel rounding allowed)."""
+        fit = pg.evaluate(FIT_JS)
+        where = f"{where}: {fit}"
+        self.assertLessEqual(fit["right"], fit["width"] + 0.5, where)
+        self.assertLessEqual(fit["scroll"], fit["width"], where)
+        self.assertGreaterEqual(fit["shortest"], 43.99, where)
 
     def open(self, browser, path, width=1280, height=900, reduced=None):
         """A new page at `path` in its own context (closed after the test), with page errors in `pg.errs`."""

@@ -1,4 +1,4 @@
-use super::chain_of_thought::format_duration;
+use super::duration::format_duration;
 use super::task::chevron;
 use dioxus::prelude::*;
 

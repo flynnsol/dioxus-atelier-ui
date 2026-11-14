@@ -1,28 +1,6 @@
+use super::duration::format_duration;
 use super::reasoning::{default_label, is_open};
 use dioxus::prelude::*;
-
-/// A duration in milliseconds as a short label: `"350ms"`, `"1.2s"`, `"12s"`, `"2m 5s"` or `"1h 4m"`.
-///
-/// Rounded to the unit shown; a negative or non-finite value reads as `"0ms"`.
-pub fn format_duration(ms: f64) -> String {
-    let ms = if ms.is_finite() && ms > 0.0 { ms } else { 0.0 };
-    if ms.round() < 1000.0 {
-        return format!("{}ms", ms.round());
-    }
-    let tenths = (ms / 100.0).round() / 10.0;
-    if tenths < 10.0 {
-        return format!("{tenths}s");
-    }
-    // A float past u64::MAX saturates, so a huge value is a very large number of hours, not a panic.
-    let secs = (ms / 1000.0).round() as u64;
-    match (secs / 3600, secs % 3600 / 60, secs % 60) {
-        (0, 0, s) => format!("{s}s"),
-        (0, m, 0) => format!("{m}m"),
-        (0, m, s) => format!("{m}m {s}s"),
-        (h, 0, _) => format!("{h}h"),
-        (h, m, _) => format!("{h}h {m}m"),
-    }
-}
 
 /// The button text when no `label` is given: Reasoning's words, with how long the thinking took once it is done.
 pub(crate) fn chain_label(streaming: bool, duration_ms: Option<f64>) -> String {
@@ -168,41 +146,13 @@ mod tests {
     use crate::styles::COMPONENTS_SRC;
 
     fn section() -> &'static str {
-        let start = COMPONENTS_SRC.find("/* ChainOfThought").expect("a ChainOfThought section");
-        let end = start + COMPONENTS_SRC[start..].find("/* end ChainOfThought */").expect("its end");
-        &COMPONENTS_SRC[start..end]
+        crate::styles::css_section("ChainOfThought")
     }
 
     fn attr<'a>(html: &'a str, name: &str) -> &'a str {
         let at = html.find(&format!(r#"{name}=""#)).unwrap_or_else(|| panic!("{name} not found in {html}"));
         let start = at + name.len() + 2;
         &html[start..start + html[start..].find('"').unwrap()]
-    }
-
-    #[test]
-    fn durations_read_in_the_largest_sensible_unit() {
-        for (ms, text) in [
-            (0.0, "0ms"),
-            (350.4, "350ms"),
-            (999.6, "1s"),
-            (1_200.0, "1.2s"),
-            (9_960.0, "10s"),
-            (12_000.0, "12s"),
-            (59_600.0, "1m"),
-            (125_000.0, "2m 5s"),
-            (3_600_000.0, "1h"),
-            (3_840_000.0, "1h 4m"),
-        ] {
-            assert_eq!(format_duration(ms), text, "{ms}ms");
-        }
-    }
-
-    #[test]
-    fn negative_non_finite_and_huge_durations_do_not_panic() {
-        assert_eq!(format_duration(-5.0), "0ms");
-        assert_eq!(format_duration(f64::NAN), "0ms");
-        assert_eq!(format_duration(f64::INFINITY), "0ms");
-        assert!(format_duration(f64::MAX).ends_with('h'), "{}", format_duration(f64::MAX));
     }
 
     #[test]
@@ -271,18 +221,7 @@ mod tests {
 
     #[test]
     fn it_builds_on_the_reasoning_styles_and_its_own_are_drawn_from_tokens() {
-        let css = section();
-        assert!(!css.contains('#'), "raw colour in {css}");
-        for word in css.split(|c: char| !(c.is_ascii_alphanumeric() || c == '.')) {
-            let is_length = word.starts_with(|c: char| c.is_ascii_digit() || c == '.') && ["px", "em"].iter().any(|u| word.ends_with(u));
-            assert!(!is_length || OWN_LENGTHS.contains(&word), "raw length {word} in the ChainOfThought CSS");
-        }
-        for (property, token) in [("border-radius:", "var(--radius-"), ("font-size:", "var(--text-")] {
-            for (at, _) in css.match_indices(property) {
-                assert!(css[at + property.len()..].trim_start().starts_with(token), "{}", &css[at..at + 40]);
-            }
-        }
-        assert!(!css.contains("@media (max-width") && !css.contains("width <"), "phone first");
+        crate::styles::assert_tokens_only(section(), &OWN_LENGTHS);
         // The head (a 44px target), the height animation and their reduced-motion rules are Reasoning's.
         assert!(COMPONENTS_SRC.contains(".reasoning-head {") && COMPONENTS_SRC.contains(".reasoning.open .reasoning-body"));
     }

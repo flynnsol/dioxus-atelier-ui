@@ -34,9 +34,47 @@ pub fn Styles() -> Element {
     }
 }
 
+/// The text of a component's CSS section, from `/* {name}` to `/* end {name} */`.
+#[cfg(test)]
+pub(crate) fn css_section(name: &str) -> &'static str {
+    let start = COMPONENTS_SRC.find(&format!("/* {name}")).unwrap_or_else(|| panic!("a {name} section"));
+    let end = start + COMPONENTS_SRC[start..].find(&format!("/* end {name} */")).unwrap_or_else(|| panic!("the end of {name}"));
+    &COMPONENTS_SRC[start..end]
+}
+
+/// Asserts a component's CSS is drawn from the tokens: no raw colour, no length (px, em, rem, vw, vh, ch or %)
+/// except the ones in `own` (each listed with its reason by the caller), radii from `--radius-*`, type sizes from
+/// `--text-*`, and media queries that only grow from the phone.
+#[cfg(test)]
+pub(crate) fn assert_tokens_only(css: &str, own: &[&str]) {
+    assert!(!css.contains('#'), "raw colour in {css}");
+    for word in css.split(|c: char| !(c.is_ascii_alphanumeric() || c == '.' || c == '%')) {
+        let is_length = word.starts_with(|c: char| c.is_ascii_digit() || c == '.')
+            && ["px", "em", "rem", "vw", "vh", "ch", "%"].iter().any(|u| word.ends_with(u));
+        assert!(!is_length || own.contains(&word), "raw length {word} in {css}");
+    }
+    for (property, token) in [("border-radius:", "var(--radius-"), ("font-size:", "var(--text-")] {
+        for (at, _) in css.match_indices(property) {
+            let rest = &css[at + property.len()..];
+            assert!(rest.trim_start().starts_with(token), "{}", &rest[..rest.len().min(40)]);
+        }
+    }
+    for shrink in ["@media (max-width", "width <", "height <"] {
+        assert!(!css.contains(shrink), "a media query that undoes a wider layout: {shrink}");
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_tokens_only_guard_lets_tokens_and_listed_lengths_through_and_catches_the_rest() {
+        assert_tokens_only(".a { width: var(--space-4); border: 1px solid var(--color-border); font-size: var(--text-small); }", &["1px"]);
+        for bad in [".a { width: 3px; }", ".a { width: 2rem; }", ".a { width: 50%; }", ".a { width: 10vw; }", ".a { color: #fff; }", ".a { font-size: 1rem; }", "@media (max-width: 4rem) {}"] {
+            assert!(std::panic::catch_unwind(|| assert_tokens_only(bad, &["4rem", "1rem"])).is_err(), "{bad} got through");
+        }
+    }
 
     #[test]
     fn tokens_define_core_variables_for_light_and_dark() {

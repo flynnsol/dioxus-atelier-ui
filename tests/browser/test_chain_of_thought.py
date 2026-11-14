@@ -21,12 +21,6 @@ LIVE = "#chain-demo .chain-of-thought >> nth=0"
 DONE = "#chain-demo .chain-of-thought >> nth=1"
 FINISH = "#chain-finish"
 
-# The furthest right edge of anything in the demo, and the shortest button in it.
-FIT_JS = """() => { const fill = document.querySelector('.component-page-demo-fill');
-  const right = Math.max(...[...fill.querySelectorAll('*')].map(e => e.getBoundingClientRect().right));
-  const heights = [...fill.querySelectorAll('button')].map(b => b.getBoundingClientRect().height);
-  return { right, width: document.documentElement.clientWidth, scroll: document.documentElement.scrollWidth, shortest: Math.min(...heights) } }"""
-
 
 def setUpModule():
     harness.start()
@@ -93,10 +87,7 @@ class ChainOfThought(harness.BrowserCase):
             pg = self.open(br, PAGE, width=width, height=780)
             self.head(pg, DONE).click()
             expect(self.head(pg, DONE)).to_have_attribute("aria-expanded", "true")
-            fit = pg.evaluate(FIT_JS)
-            self.assertLessEqual(fit["right"], fit["width"] + 0.5, f"{name} {width}px: {fit}")
-            self.assertLessEqual(fit["scroll"], fit["width"], f"{name} {width}px: {fit}")
-            self.assertGreaterEqual(round(fit["shortest"]), 44, f"{name} {width}px: {fit}")
+            self.assert_demo_fits(pg, f"{name} {width}px")
 
 
 if __name__ == "__main__":
