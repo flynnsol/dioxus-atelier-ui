@@ -72,6 +72,7 @@ pub mod pagination;
 pub mod palette_picker;
 pub mod plan;
 pub mod popover;
+pub mod pricing_card;
 pub mod progress;
 pub mod prompt_input;
 pub mod queue;
@@ -209,6 +210,7 @@ pub const PAGES: &[Page] = &[
     page!("logo-strip", logo_strip),
     page!("email-capture", email_capture),
     page!("stat-tile", stat_tile),
+    page!("pricing-card", pricing_card),
     page!("card", card),
     page!("section", section),
     page!("nav", nav),

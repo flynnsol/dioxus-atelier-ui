@@ -4506,3 +4506,50 @@ a.item-main[href], button.item-main:not(:disabled) { cursor: pointer; }
 .stat-tile-trend--neutral { color: var(--color-text-muted); }
 .stat-tile-helper { margin: 0; color: var(--color-text-muted); font-size: var(--text-small); }
 /* end StatTile */
+
+/* PricingCard: a plan as a column (head, price, description, features, then the CTA pushed to the foot) that fills its
+   grid cell, so cards side by side are as tall as the tallest and their buttons line up. The highlighted card adds an
+   accent ring and a soft shadow; its badge says it in words. Features are a tick or a cross with a hidden word. In a
+   .pricing-card-grid: one column on a phone, as many columns (each at least twice --space-32) as fit from there. --text-plan and
+   --text-price are the card's own sizes, from the body size. Tokens only; nothing moves. */
+.pricing-card-grid {
+  display: grid;
+  gap: var(--space-6);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(var(--space-32) * 2)), 1fr));
+  align-items: stretch;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pricing-card {
+  --text-plan: calc(var(--text-body) * 1.25);
+  --text-price: calc(var(--text-body) * 2.5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  height: 100%;
+  min-width: 0;
+  padding: var(--space-6);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+.pricing-card--highlighted {
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 1px var(--color-accent), 0 var(--space-4) var(--space-12) color-mix(in srgb, var(--color-accent) 22%, transparent);
+}
+.pricing-card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-3); }
+.pricing-card-name { margin: 0; min-width: 0; font-size: var(--text-plan); line-height: 1.2; overflow-wrap: anywhere; }
+.pricing-card-price { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-2); margin: 0; }
+.pricing-card-amount { font-family: var(--font-display); font-size: var(--text-price); font-weight: 700; line-height: 1; overflow-wrap: anywhere; }
+.pricing-card-period { color: var(--color-text-muted); font-size: var(--text-small); }
+.pricing-card-description { margin: 0; color: var(--color-text-muted); }
+.pricing-card-features { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.pricing-card-feature { display: flex; align-items: flex-start; gap: var(--space-2); min-width: 0; overflow-wrap: anywhere; }
+.pricing-card-icon { flex: none; width: calc(var(--space-4) + var(--space-1)); height: calc(var(--space-4) + var(--space-1)); margin-top: calc(var(--space-1) / 2); }
+.pricing-card-feature--included .pricing-card-icon { color: var(--color-accent-text); }
+.pricing-card-feature--excluded { color: var(--color-text-muted); }
+.pricing-card-cta { margin-top: auto; padding-top: var(--space-2); }
+.pricing-card-cta > * { width: 100%; justify-content: center; text-align: center; }
+/* end PricingCard */
