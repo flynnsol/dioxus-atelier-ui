@@ -172,6 +172,7 @@ pub fn all() -> &'static [Entry] {
         e("StackTrace", Elements, "stack-trace", "A failed call with its frames, the reader's own code marked and library frames folded behind a count, and a copy button."),
         e("TestResults", Elements, "test-results", "A test run summed up: pass, fail and skip counts with a bar, suites that open on their failures and a Failed filter."),
         e("Checkpoint", Elements, "checkpoint", "A marker in a conversation to return to: a rule with a label and a time, and a Restore button on the past ones."),
+        e("ContextMeter", Elements, "context-meter", "How much of a context window is used, with a breakdown by kind on hover or focus and warnings near the limit."),
         e("ToastRegion", Elements, "toast-region", "A polite live region of queued toasts that go by themselves, pause on hover or focus and can carry an action."),
         e("MessageScroller", Elements, "message-scroller", "A transcript that stays pinned to the newest text while it streams and lets go when the reader scrolls up."),
         e("Drawer", Elements, "drawer", "A modal panel that slides in from any edge, keeps focus inside and closes on Escape, the backdrop or a drag."),

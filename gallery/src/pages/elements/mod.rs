@@ -29,6 +29,7 @@ pub mod combobox;
 pub mod command_palette;
 pub mod confirmation;
 pub mod context_menu;
+pub mod context_meter;
 pub mod copy_button;
 pub mod data_table;
 pub mod date_picker;
@@ -183,6 +184,7 @@ pub const PAGES: &[Page] = &[
     page!("stack-trace", stack_trace),
     page!("test-results", test_results),
     page!("checkpoint", checkpoint),
+    page!("context-meter", context_meter),
     page!("toast-region", toast_region),
     page!("message-scroller", message_scroller),
     page!("drawer", drawer),
