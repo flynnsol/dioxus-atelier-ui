@@ -185,9 +185,11 @@ main:focus { outline: none; }
 .sidebar-panel { padding-block: var(--space-4) var(--space-2); }
 .sidebar-group + .sidebar-group { margin-top: var(--space-6); }
 .sidebar-heading { margin: 0 0 var(--space-2); color: var(--color-text-muted); font-size: var(--text-label); font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; }
-.sidebar-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-1); }
+/* The track never grows past the list, and a name too long for it wraps (at a <wbr> between its words first), so
+   no link reaches past the sidebar column and under the footer however long the names get (DAU-188). */
+.sidebar-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-1); }
 .sidebar-link {
-  display: flex; align-items: center; min-height: 44px; padding-inline: var(--space-3);
+  display: flex; align-items: center; min-height: 44px; padding-inline: var(--space-3); overflow-wrap: anywhere;
   border-radius: var(--radius-pill); color: var(--color-text); text-decoration: none;
   transition: background-color var(--dur-fast) var(--ease-out);
 }

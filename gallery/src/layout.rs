@@ -159,7 +159,16 @@ fn Sidebar() -> Element {
                         ul { class: "sidebar-list", aria_labelledby: "sidebar-{category.slug()}",
                             for entry in registry::all().iter().filter(|e| e.category == category) {
                                 li { key: "{entry.slug}",
-                                    Link { class: "sidebar-link", to: entry.route(), "{entry.name}" }
+                                    // A break chance between camel-case words, so a long name wraps at a word (DAU-188).
+                                    // One span, so the link's flex layout sees one item, not a word and <wbr> each.
+                                    Link { class: "sidebar-link", to: entry.route(),
+                                        span {
+                                            for (i, word) in words(entry.name).into_iter().enumerate() {
+                                                if i > 0 { wbr {} }
+                                                "{word}"
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -168,6 +177,22 @@ fn Sidebar() -> Element {
             }
         }
     }
+}
+
+/// A name split before each capital that follows a lower-case letter: "DropdownMenuItem" is Dropdown, Menu, Item.
+fn words(name: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    let mut start = 0;
+    let mut prev_lower = false;
+    for (i, c) in name.char_indices() {
+        if c.is_uppercase() && prev_lower {
+            out.push(&name[start..i]);
+            start = i;
+        }
+        prev_lower = c.is_lowercase();
+    }
+    out.push(&name[start..]);
+    out
 }
 
 /// What reaches the sidebar menu: the button, a click inside the panel (choosing a link), or a key.
@@ -196,7 +221,7 @@ fn sidebar_attrs(open: bool) -> (&'static str, &'static str) {
 
 #[cfg(test)]
 mod tests {
-    use super::{sidebar_attrs, sidebar_step, SidebarInput};
+    use super::{sidebar_attrs, sidebar_step, words, SidebarInput};
     use crate::registry::{all, Category};
     use crate::routes::{nav, Route};
     use crate::testing::render_at;
@@ -253,6 +278,15 @@ mod tests {
         let card = format!(r#"href="{href}" aria-current="page""#);
         assert_eq!(dropdown(html).matches(CURRENT).count(), usize::from(dropdown(html).contains(&card)), "{}", dropdown(html));
         assert_eq!(html.matches(CURRENT).count(), 2 + dropdown(html).matches(CURRENT).count(), "nowhere else: {html}");
+    }
+
+    #[test]
+    fn long_sidebar_names_can_wrap_between_their_words() {
+        assert_eq!(words("DropdownMenuCheckboxItem"), ["Dropdown", "Menu", "Checkbox", "Item"]);
+        assert_eq!(words("Button"), ["Button"]);
+        assert_eq!(words("Input OTP"), ["Input OTP"]);
+        let side = render_at("/elements/kbd");
+        assert!(sidebar(&side).contains(">Dropdown<wbr/>Menu<wbr/>Checkbox<wbr/>Item</span></a>"), "{side}");
     }
 
     #[test]

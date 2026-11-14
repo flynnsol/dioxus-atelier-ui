@@ -136,6 +136,15 @@ LINK_GAP_JS = """() => {
   return Math.min(...gaps);
 }"""
 
+# Links (and their text) that reach past the sidebar's content box, and whether the sidebar scrolls sideways.
+WIDTH_JS = """() => {
+  const s = document.querySelector('.sidebar'), S = s.getBoundingClientRect(), cs = getComputedStyle(s), r = document.createRange();
+  const right = S.right - parseFloat(cs.borderRightWidth) - parseFloat(cs.paddingRight) + 0.5;
+  const out = [...s.querySelectorAll('.sidebar-link')].filter(a => { r.selectNodeContents(a);
+    return a.getBoundingClientRect().right > right || r.getBoundingClientRect().right > right; }).map(a => a.textContent.trim());
+  return { out, sw: s.scrollWidth, cw: s.clientWidth };
+}"""
+
 # Page-coordinate boxes of the shell parts. The sidebar is null on pages without one.
 SHELL_JS = """() => {
   const box = sel => { const e = document.querySelector(sel); if (!e) return null;
@@ -205,6 +214,14 @@ class SidebarAndFooter(unittest.TestCase):
             self.assertAlmostEqual(got["footer"]["bottom"], got["doc"], delta=1, msg=where)
             self.assertLessEqual(got["sidebar"]["bottom"], got["footer"]["bottom"] + 1, where)
             self.assertGreaterEqual(got["footer"]["top"], got["main"]["bottom"] - 1, where)
+
+    @per_browser
+    def test_every_sidebar_link_stays_inside_the_sidebar_column(self, name, br):
+        # DAU-188: an unbreakable name (DropdownMenuCheckboxItem) widened its list's grid track past the 16rem
+        # column, so every link in that list ran under the page column and lined up with the footer.
+        got = self.open(br, "/elements/kbd").evaluate(WIDTH_JS)
+        self.assertEqual(got["out"], [], f"{name}: {got}")
+        self.assertLessEqual(got["sw"], got["cw"], f"{name}: the sidebar scrolls sideways {got}")
 
     @per_browser
     def test_sidebar_links_clear_the_layout_guards_4px_with_room_for_rounding(self, name, br):
