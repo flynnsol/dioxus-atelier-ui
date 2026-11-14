@@ -4639,9 +4639,10 @@ a.feature-main .feature-title { color: var(--color-accent-text); }
 /* end FeatureGrid */
 
 /* Timeline: one column of events, each a marker beside its time, title and description, joined by a line down the
-   start edge. Status shows in shape and fill: done is a filled marker with a tick and a solid accent line on; current
-   a ringed marker with a dot and a halo; upcoming a hollow dashed marker. The line on from anything not done is
-   dashed. Titles wrap rather than widening the page. Tokens only; nothing moves. */
+   start edge. Status shows in shape and fill: done is a filled marker with a tick; current a ringed marker with a dot
+   and a halo; upcoming a hollow dashed marker. A line between two events is solid accent when the older of them is
+   done (Timeline adds --line-solid, in either order) and dashed otherwise. Titles wrap rather than widening the
+   page. Tokens only; nothing moves. */
 .timeline {
   --timeline-marker: var(--space-8);
   display: grid;
@@ -4667,7 +4668,7 @@ a.feature-main .feature-title { color: var(--color-accent-text); }
   inset-inline-start: calc(var(--timeline-marker) / 2 - 1px);
   border-inline-start: 2px dashed var(--color-text-muted);
 }
-.timeline-event--done:not(:last-child)::before { border-inline-start-style: solid; border-inline-start-color: var(--color-accent); }
+.timeline-event--line-solid:not(:last-child)::before { border-inline-start-style: solid; border-inline-start-color: var(--color-accent); }
 .timeline-marker {
   box-sizing: border-box;
   display: grid;

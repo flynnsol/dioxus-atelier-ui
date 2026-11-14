@@ -5,7 +5,7 @@ use dioxus::prelude::*;
 /// Where an event of a [`Timeline`] stands.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum TimelineStatus {
-    /// It has happened: a filled marker with a tick, and a solid line on to the next event.
+    /// It has happened: a filled marker with a tick, and a solid line to the newer event beside it.
     Done,
     /// It is happening now: a ringed marker with a dot and a halo, and `aria-current="step"`.
     Current,
@@ -79,6 +79,17 @@ pub fn timeline_order(len: usize, reversed: bool) -> Vec<usize> {
     if reversed { (0..len).rev().collect() } else { (0..len).collect() }
 }
 
+/// For each event in the order shown (see [`timeline_order`]), whether the line under it to the next one shown is
+/// solid. `statuses` are oldest first. A line joins two neighbouring events and is solid when the older of them is
+/// done (that stretch has been travelled): oldest first that is the event above the line, newest first the one below
+/// it. The last event shown has no line (`false`).
+pub fn timeline_lines(statuses: &[TimelineStatus], reversed: bool) -> Vec<bool> {
+    let order = timeline_order(statuses.len(), reversed);
+    (0..order.len())
+        .map(|p| order.get(p + 1).is_some_and(|&next| statuses[order[p].min(next)] == TimelineStatus::Done))
+        .collect()
+}
+
 /// The marker's own glyph when the event has no icon: a tick when done, a dot when current, nothing when upcoming.
 fn default_marker(status: TimelineStatus) -> Element {
     match status {
@@ -100,8 +111,9 @@ fn default_marker(status: TimelineStatus) -> Element {
 ///
 /// An `ol` (named by `label` when given) of events, each a decorative marker, a `time` element (with its `datetime`
 /// when given), the title and an optional description, joined by a line down the start edge. Status shows in shape
-/// and fill, not colour alone: done is a filled marker with a tick and a solid line on, current a ringed marker with a
-/// dot and a halo, upcoming a hollow dashed marker and a dashed line; each title also starts with a hidden status word,
+/// and fill, not colour alone: done is a filled marker with a tick, current a ringed marker with a dot and a halo,
+/// upcoming a hollow dashed marker. A line is solid where the older of the two events it joins is done and dashed
+/// otherwise (see [`timeline_lines`]), whichever way the list runs. Each title also starts with a hidden status word,
 /// and the current event has `aria-current="step"`. `reversed` shows the newest first (and marks the list
 /// `reversed`). One column at every width; titles wrap rather than widening the page. Tokens only; nothing moves.
 #[component]
@@ -119,13 +131,15 @@ pub fn Timeline(
     id: Option<String>,
 ) -> Element {
     let order = timeline_order(events.len(), reversed);
+    let lines = timeline_lines(&events.iter().map(|e| e.status).collect::<Vec<_>>(), reversed);
     rsx! {
         ol { class: "timeline", role: "list", id, aria_label: label, reversed: reversed.then_some(true),
-            for i in order {
+            for (i, solid) in order.into_iter().zip(lines) {
                 {
                     let event = events[i].clone();
+                    let class = if solid { format!("{} timeline-event--line-solid", event.status.class()) } else { event.status.class().to_string() };
                     rsx! {
-                        li { key: "{i}", class: event.status.class(), aria_current: (event.status == TimelineStatus::Current).then_some("step"),
+                        li { key: "{i}", class, aria_current: (event.status == TimelineStatus::Current).then_some("step"),
                             span { class: "timeline-marker", "aria-hidden": "true",
                                 match event.icon {
                                     Some(icon) => icon,
@@ -165,6 +179,48 @@ mod tests {
     }
 
     #[test]
+    fn a_line_is_solid_when_the_older_event_it_joins_is_done_in_either_order() {
+        use TimelineStatus::*;
+        let statuses = [Done, Done, Current, Upcoming];
+        // Oldest first: the line under each event leads on from it, so it follows that event.
+        assert_eq!(timeline_lines(&statuses, false), [true, true, false, false]);
+        // Newest first: the line under each event leads back to the older one below it, so it follows that one.
+        assert_eq!(timeline_lines(&statuses, true), [false, true, true, false], "the same two stretches as oldest first");
+        assert_eq!(timeline_lines(&[Done, Upcoming], false), [true, false]);
+        assert_eq!(timeline_lines(&[Done, Upcoming], true), [true, false], "shown Upcoming then Done: the line between leads back to Done");
+        assert!(timeline_lines(&[], true).is_empty());
+        assert_eq!(timeline_lines(&[Done], false), [false], "the last event has no line");
+    }
+
+    #[test]
+    fn reversed_mixed_statuses_put_the_solid_lines_between_the_done_events() {
+        fn app() -> Element {
+            rsx! {
+                Timeline { reversed: true,
+                    events: vec![
+                        TimelineEvent::new("1", "Kickoff").status(TimelineStatus::Done),
+                        TimelineEvent::new("2", "Freeze").status(TimelineStatus::Done),
+                        TimelineEvent::new("3", "Beta").status(TimelineStatus::Current),
+                        TimelineEvent::new("4", "Launch"),
+                    ],
+                }
+            }
+        }
+        let html = render(app);
+        let classes: Vec<&str> = html.match_indices(r#"<li class=""#).map(|(i, _)| html[i + 11..].split('"').next().unwrap()).collect();
+        assert_eq!(
+            classes,
+            [
+                "timeline-event timeline-event--upcoming",
+                "timeline-event timeline-event--current timeline-event--line-solid",
+                "timeline-event timeline-event--done timeline-event--line-solid",
+                "timeline-event timeline-event--done",
+            ],
+            "Launch to Beta is still to travel; Beta back to Freeze and Freeze back to Kickoff are done: {html}"
+        );
+    }
+
+    #[test]
     fn statuses_have_words_and_events_build_up() {
         assert_eq!([TimelineStatus::Done, TimelineStatus::Current, TimelineStatus::Upcoming].map(TimelineStatus::word), ["Done", "Current", "Upcoming"]);
         let event = TimelineEvent::new("3 March", "Kickoff").datetime("2026-03-03").description("All hands").status(TimelineStatus::Done);
@@ -187,7 +243,7 @@ mod tests {
             }
         }
         let html = render(app);
-        assert!(html.starts_with(r#"<ol class="timeline" role="list" id="launch" aria-label="Launch"><li class="timeline-event timeline-event--done"><span class="timeline-marker" aria-hidden="true"><svg"#), "{html}");
+        assert!(html.starts_with(r#"<ol class="timeline" role="list" id="launch" aria-label="Launch"><li class="timeline-event timeline-event--done timeline-event--line-solid"><span class="timeline-marker" aria-hidden="true"><svg"#), "{html}");
         assert!(html.contains(r#"<div class="timeline-body"><time class="timeline-time" datetime="2026-03-03">3 March</time><p class="timeline-title"><span class="sr-only">Done: </span>Kickoff</p><p class="timeline-description">All hands.</p></div></li>"#), "{html}");
         assert!(html.contains(r#"<li class="timeline-event timeline-event--current" aria-current="step"><span class="timeline-marker" aria-hidden="true"><svg"#), "{html}");
         assert!(html.contains(r#"<time class="timeline-time">Today</time><p class="timeline-title"><span class="sr-only">Current: </span>Beta</p></div>"#), "no datetime, no description: {html}");
@@ -224,8 +280,8 @@ mod tests {
         assert!(rule(".timeline-event--done .timeline-marker").contains("background: var(--color-accent)"), "done is filled");
         assert!(rule(".timeline-event--current .timeline-marker").contains("box-shadow"), "current has a halo");
         assert!(rule(".timeline-event--upcoming .timeline-marker").contains("border-style: dashed"), "upcoming is hollow and dashed");
-        assert!(rule(".timeline-event:not(:last-child)::before").contains("border-inline-start: 2px dashed"), "the line on from anything not done is dashed");
-        assert!(rule(".timeline-event--done:not(:last-child)::before").contains("border-inline-start-style: solid"));
+        assert!(rule(".timeline-event:not(:last-child)::before").contains("border-inline-start: 2px dashed"), "a line is dashed unless the stretch has been travelled");
+        assert!(rule(".timeline-event--line-solid:not(:last-child)::before").contains("border-inline-start-style: solid"), "solid where the older event of the two is done");
         assert!(rule(".timeline-title").contains("overflow-wrap: anywhere") && rule(".timeline-description").contains("overflow-wrap: anywhere"));
         assert!(!css::section("Timeline").contains("transition"), "nothing moves");
     }

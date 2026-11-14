@@ -171,7 +171,7 @@ pub use test_results::{test_proportions, test_summary, test_totals, TestCase, Te
 pub use testimonial::{quote_paragraphs, Testimonial, TestimonialVariant};
 pub use textarea::Textarea;
 pub use theme_toggle::{theme_toggle_label, ThemeToggle};
-pub use timeline::{timeline_order, Timeline, TimelineEvent, TimelineStatus};
+pub use timeline::{timeline_lines, timeline_order, Timeline, TimelineEvent, TimelineStatus};
 pub use toast::{use_toasts, Toast, ToastQueue, ToastRegion, Toasts};
 pub use toggle::{Toggle, ToggleGroup};
 pub use tool_call::{ToolCall, ToolCallState};

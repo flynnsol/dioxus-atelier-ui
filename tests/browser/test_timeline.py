@@ -20,6 +20,9 @@ except ImportError:  # pragma: no cover
 
 LIST = "#release-timeline"
 
+# The style of the line under each event shown, to the next one (the last has none).
+LINES_JS = f"() => [...document.querySelectorAll('{LIST} > li')].slice(0, -1).map(e => getComputedStyle(e, '::before').borderInlineStartStyle)"
+
 MARKERS_JS = f"""() => [...document.querySelectorAll('{LIST} .timeline-marker')].map(m => {{ const s = getComputedStyle(m);
   return {{ fill: s.backgroundColor, style: s.borderTopStyle, halo: s.boxShadow !== 'none', glyph: m.querySelectorAll('svg').length }} }})"""
 
@@ -58,8 +61,7 @@ class Timeline(harness.BrowserCase):
         self.assertEqual((current["style"], current["glyph"], current["halo"]), ("solid", 1, True), f"{name}: current has a dot and a halo")
         self.assertEqual((upcoming["style"], upcoming["glyph"]), ("dashed", 0), f"{name}: upcoming is hollow and dashed")
         self.assertNotEqual(done["fill"], current["fill"], name)
-        lines = pg.evaluate(f"[...document.querySelectorAll('{LIST} > li')].map(e => getComputedStyle(e, '::before').borderInlineStartStyle)")
-        self.assertEqual(lines[:4], ["solid", "solid", "dashed", "dashed"], name)
+        self.assertEqual(pg.evaluate(LINES_JS), ["solid", "solid", "dashed", "dashed"], name)
 
     @per_browser
     def test_the_switch_shows_the_newest_first_and_back(self, name, br):
@@ -69,6 +71,9 @@ class Timeline(harness.BrowserCase):
         switch.click()
         expect(pg.locator(LIST)).to_have_attribute("reversed", "true")
         expect(pg.locator(f"{LIST} .timeline-title").first).to_have_text("Upcoming: Launch")
+        # Newest first, the solid lines are still the stretches between done events (and from the current one back to
+        # the last done), now at the foot.
+        self.assertEqual(pg.evaluate(LINES_JS), ["dashed", "dashed", "solid", "solid"], name)
         self.assertEqual(self.titles(pg), oldest_first[::-1], name)
         expect(pg.locator(f"{LIST} > li[aria-current=step]")).to_have_count(1)
         switch.click()
