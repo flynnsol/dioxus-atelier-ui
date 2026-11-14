@@ -150,7 +150,7 @@ def main(path):
         css.append(sel + " {")
         css += [f"  --swatch-{n.lower().replace(' ', '-')}: {palettes[n][mode]['--color-accent']};" for n in names]
         css += ["}", ""]
-    out =Path(__file__).resolve().parents[1] / "crates/atelier-ui/assets/atelier-palettes.css"
+    out = Path(__file__).resolve().parents[1] / "crates/atelier-ui/assets/atelier-palettes.css"
     out.write_text("\n".join(css))
     print(f"wrote {out}")
 

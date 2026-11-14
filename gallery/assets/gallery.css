@@ -5,7 +5,6 @@
 /* ---------- Header and footer: the Nav and Footer elements carry their own styles ---------- */
 /* Palette picker in the header (the library PalettePicker; these rules are the header's only). Phone first: a swatch of the current accent and the chevron; the name is visually
    hidden (still read aloud) until there is room for it. */
-.palette-swatch { display: block; width: 16px; height: 16px; border-radius: var(--radius-pill); background: var(--color-accent); box-shadow: 0 0 0 1px var(--color-border); }
 header.nav .palette-picker .dropdown-button { width: auto; min-width: 44px; justify-content: center; gap: var(--space-1); padding-inline: var(--space-1); }
 header.nav .palette-picker .dropdown-label { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 /* Phone header (DAU-164): one row, the brand then Search (a magnifier), the palette swatch, the theme toggle and the

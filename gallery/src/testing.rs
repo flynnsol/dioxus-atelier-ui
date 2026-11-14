@@ -294,7 +294,11 @@ mod tests {
             let at = css.find(sel).unwrap_or_else(|| panic!("{sel} missing"));
             css[at..at + css[at..].find('}').unwrap()].to_string()
         };
-        assert!(rule(".palette-swatch {").contains("background: var(--color-accent)"), "the swatch shows the current accent");
+        // The swatch itself is the library PalettePicker's (atelier-ui.css), drawn in the current accent.
+        let lib = atelier_ui::styles::COMPONENTS_SRC;
+        let at = lib.find("\n.palette-swatch {").expect("the library's swatch rule");
+        assert!(lib[at..at + lib[at..].find('}').unwrap()].contains("background: var(--color-accent)"), "the swatch shows the current accent");
+        assert!(!css.contains(".palette-swatch {"), "no second copy of the swatch rule in the gallery");
         // Phone first: the label is visually hidden (still read aloud) until there is room for it.
         let hidden = rule(".palette-picker .dropdown-label {");
         assert!(hidden.contains("position: absolute") && hidden.contains("clip"), "{hidden}");
