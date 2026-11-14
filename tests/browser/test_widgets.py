@@ -57,7 +57,7 @@ def go(pg, path, ms=300):
 
 # At least this many component pages per prefix: the registry's counts when these tests were written. A walk over
 # fewer means the sidebar lost entries (or did not render), not that every page passed. Raise these when entries are added.
-MIN_PAGES = {"/": 78, "/foundations/": 3, "/motion/": 3, "/hover/": 11, "/widgets/": 6, "/elements/": 55}
+MIN_PAGES = {"/": 142, "/foundations/": 3, "/motion/": 3, "/hover/": 11, "/widgets/": 6, "/elements/": 119}
 
 
 def entries(pg, prefixes=("/",)):
