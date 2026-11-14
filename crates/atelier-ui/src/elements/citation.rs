@@ -42,11 +42,26 @@ pub(crate) fn is_external(href: &str) -> bool {
     lower.starts_with("http://") || lower.starts_with("https://") || lower.starts_with("//")
 }
 
+/// Where a citation link opens: the given `target` if it is not blank, else a new tab for an external link.
+pub(crate) fn opens_in(href: &str, target: Option<&str>) -> Option<String> {
+    match target.map(str::trim).filter(|t| !t.is_empty()) {
+        Some(t) => Some(t.to_string()),
+        None => is_external(href).then(|| "_blank".to_string()),
+    }
+}
+
+/// A link that opens in another tab or window does not hand it the page (`rel="noopener noreferrer"`).
+pub(crate) fn link_rel(target: Option<&str>) -> Option<&'static str> {
+    target.filter(|t| !t.eq_ignore_ascii_case("_self")).map(|_| "noopener noreferrer")
+}
+
 /// A numbered citation inside running text, such as
 /// `InlineCitation { index: 1, title: "Dioxus guide", href: "https://dioxuslabs.com" }`.
 ///
 /// It draws a small raised number that is a link when `href` is safe (`http:`, `https:` or relative;
-/// external links open in a new tab with `rel="noopener noreferrer"`) and a button otherwise. Hovering or
+/// external links open in a new tab with `rel="noopener noreferrer"`; `target` sets where it opens instead)
+/// and a button otherwise. A click, a tap or Enter (or Space on the button) opens it and calls `onopen`,
+/// say to scroll a [`Sources`] list or note the visit; a link still follows its href. Hovering or
 /// focusing it opens a card with the title and the url, like a [`Tooltip`](super::Tooltip), and Escape
 /// dismisses the card wherever focus is. The trigger is named "Source N: title" and described by the card. The hit area is
 /// 44px even though the number is small; colours come from tokens, so it follows the light and dark
@@ -56,6 +71,8 @@ pub fn InlineCitation(
     index: usize,
     #[props(into)] title: String,
     #[props(default, into)] href: Option<String>,
+    #[props(default, into)] target: Option<String>,
+    onopen: Option<EventHandler<()>>,
     #[props(default)] id: String,
 ) -> Element {
     let base = if id.is_empty() { format!("citation-{}", dioxus::core::current_scope_id().0) } else { id };
@@ -68,6 +85,12 @@ pub fn InlineCitation(
     use_escape_dismiss(&base, open, dismissed);
     let label = format!("Source {index}: {title}");
     let clear = keep_clear_script(&base, ".citation-trigger", &card_id);
+    let opens = href.as_deref().and_then(|url| opens_in(url, target.as_deref()));
+    let open_source = move || {
+        if let Some(onopen) = onopen {
+            onopen.call(());
+        }
+    };
     use_effect(use_reactive!(|open| {
         if open {
             document::eval(&clear);
@@ -94,21 +117,25 @@ pub fn InlineCitation(
                 }
             },
             if let Some(url) = href.clone() {
-                if is_external(&url) {
-                    a {
-                        class: "citation-trigger",
-                        href: "{url}",
-                        target: "_blank",
-                        rel: "noopener noreferrer",
-                        aria_label: "{label}",
-                        aria_describedby: "{card_id}",
-                        "{index}"
-                    }
-                } else {
-                    a { class: "citation-trigger", href: "{url}", aria_label: "{label}", aria_describedby: "{card_id}", "{index}" }
+                a {
+                    class: "citation-trigger",
+                    href: "{url}",
+                    target: opens.clone(),
+                    rel: link_rel(opens.as_deref()),
+                    aria_label: "{label}",
+                    aria_describedby: "{card_id}",
+                    onclick: move |_| open_source(),
+                    "{index}"
                 }
             } else {
-                button { class: "citation-trigger", r#type: "button", aria_label: "{label}", aria_describedby: "{card_id}", "{index}" }
+                button {
+                    class: "citation-trigger",
+                    r#type: "button",
+                    aria_label: "{label}",
+                    aria_describedby: "{card_id}",
+                    onclick: move |_| open_source(),
+                    "{index}"
+                }
             }
             span { class: "citation-card", role: "tooltip", id: "{card_id}",
                 span { class: "citation-title", "{title}" }
@@ -219,6 +246,32 @@ mod tests {
         let html = render(app);
         assert!(html.contains(r#"<a class="citation-trigger" href="/notes" aria-label="Source 4: Notes" aria-describedby="citation-"#), "{html}");
         assert!(html.contains(r#"class="citation" id="citation-"#) && !html.contains("_blank"), "{html}");
+    }
+
+    #[test]
+    fn an_external_link_opens_a_new_tab_unless_a_target_is_given() {
+        assert_eq!(opens_in("https://a.b", None).as_deref(), Some("_blank"));
+        assert_eq!(opens_in("/notes", None), None);
+        assert_eq!(opens_in("/notes", Some("_blank")).as_deref(), Some("_blank"));
+        assert_eq!(opens_in("https://a.b", Some("_self")).as_deref(), Some("_self"));
+        assert_eq!(opens_in("https://a.b", Some("  ")).as_deref(), Some("_blank"), "a blank target is no target");
+        assert_eq!(link_rel(Some("_blank")), Some("noopener noreferrer"));
+        assert_eq!(link_rel(Some("sources")), Some("noopener noreferrer"));
+        assert_eq!(link_rel(Some("_self")), None);
+        assert_eq!(link_rel(None), None);
+    }
+
+    #[test]
+    fn a_given_target_is_written_with_rel_unless_it_is_the_same_tab() {
+        fn app() -> Element {
+            rsx! {
+                InlineCitation { index: 5, title: "Notes", href: "/notes", target: "_blank", id: "c5", onopen: |_| {} }
+                InlineCitation { index: 6, title: "Guide", href: "https://a.b", target: "_self", id: "c6" }
+            }
+        }
+        let html = render(app);
+        assert!(html.contains(r#"<a class="citation-trigger" href="/notes" target="_blank" rel="noopener noreferrer" aria-label="Source 5: Notes" aria-describedby="c5-card">5</a>"#), "{html}");
+        assert!(html.contains(r#"<a class="citation-trigger" href="https://a.b" target="_self" aria-label="Source 6: Guide" aria-describedby="c6-card">6</a>"#), "{html}");
     }
 
     #[test]
