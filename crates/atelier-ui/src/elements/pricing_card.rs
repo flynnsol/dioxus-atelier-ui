@@ -3,6 +3,7 @@
 use dioxus::prelude::*;
 
 use super::badge::{Badge, BadgeFill, BadgeTone};
+use super::heading::heading;
 
 /// One line of a [`PricingCard`]'s feature list, such as `PricingFeature::included("Unlimited projects")`.
 #[derive(Clone, Debug, PartialEq)]
@@ -21,22 +22,6 @@ impl PricingFeature {
     /// A feature the plan does not have, listed so plans compare line by line.
     pub fn excluded(text: impl Into<String>) -> Self {
         Self { text: text.into(), included: false }
-    }
-}
-
-/// The heading level a component's titles use: `level` kept to `2..=6`, since a page has one `h1` of its own.
-pub fn heading_level(level: u8) -> u8 {
-    level.clamp(2, 6)
-}
-
-/// A heading of `level` (see [`heading_level`]) with `class`, an optional `id` and `children`.
-pub(crate) fn heading(level: u8, class: &'static str, id: Option<String>, children: Element) -> Element {
-    match heading_level(level) {
-        2 => rsx! { h2 { class, id, {children} } },
-        3 => rsx! { h3 { class, id, {children} } },
-        4 => rsx! { h4 { class, id, {children} } },
-        5 => rsx! { h5 { class, id, {children} } },
-        _ => rsx! { h6 { class, id, {children} } },
     }
 }
 
@@ -135,12 +120,7 @@ mod tests {
     use crate::styles::css;
 
     #[test]
-    fn heading_levels_stay_between_2_and_6() {
-        assert_eq!(heading_level(0), 2);
-        assert_eq!(heading_level(1), 2, "the page has its own h1");
-        assert_eq!(heading_level(3), 3);
-        assert_eq!(heading_level(6), 6);
-        assert_eq!(heading_level(9), 6);
+    fn features_say_whether_they_are_included() {
         assert!(PricingFeature::included("a").included && !PricingFeature::excluded("b").included);
     }
 

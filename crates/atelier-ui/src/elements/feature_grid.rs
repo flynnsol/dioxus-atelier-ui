@@ -3,7 +3,7 @@
 use dioxus::prelude::*;
 
 use super::input::non_empty;
-use super::pricing_card::heading;
+use super::heading::heading;
 
 /// One feature in a [`FeatureGrid`], such as `Feature::new(rsx! { MyIcon {} }, "Fast", "Builds in seconds.")`.
 #[derive(Clone, PartialEq)]
