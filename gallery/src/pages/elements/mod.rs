@@ -43,6 +43,7 @@ pub mod dropdown_menu_separator;
 pub mod dropdown_menu_sub;
 pub mod email_capture;
 pub mod empty_state;
+pub mod feature_grid;
 pub mod field;
 pub mod flow_chart;
 pub mod footer;
@@ -213,6 +214,7 @@ pub const PAGES: &[Page] = &[
     page!("stat-tile", stat_tile),
     page!("pricing-card", pricing_card),
     page!("testimonial", testimonial),
+    page!("feature-grid", feature_grid),
     page!("card", card),
     page!("section", section),
     page!("nav", nav),

@@ -4585,3 +4585,55 @@ a.item-main[href], button.item-main:not(:disabled) { cursor: pointer; }
   .testimonial--large .testimonial-mark { width: var(--space-12); height: var(--space-8); }
 }
 /* end Testimonial */
+
+/* FeatureGrid: a list of features as an auto-fit grid. Each column is at least --feature-min wide (and never wider than
+   the grid, so a phone shows one column) and at least its share of the width for --feature-columns
+   columns, which caps the count at 2, 3 or 4. Each feature is an icon well, a title and its text; a linked feature is
+   one link whose border turns to the accent on hover. --text-feature is the title's own size, from the body size.
+   Tokens only; the hover border holds still for reduced motion. */
+.feature-grid {
+  --feature-columns: 3;
+  --feature-min: calc(var(--space-32) + var(--space-24));
+  --feature-gap: var(--space-6);
+  --text-feature: calc(var(--text-body) * 1.125);
+  display: grid;
+  gap: var(--feature-gap);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(var(--feature-min), (100% - (var(--feature-columns) - 1) * var(--feature-gap)) / var(--feature-columns))), 1fr));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.feature-grid--2 { --feature-columns: 2; }
+.feature-grid--3 { --feature-columns: 3; }
+.feature-grid--4 { --feature-columns: 4; }
+.feature { display: grid; min-width: 0; }
+.feature-main {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: var(--space-3);
+  height: 100%;
+  min-width: 0;
+  padding: var(--space-6);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  color: var(--color-text);
+  text-decoration: none;
+}
+a.feature-main { transition: border-color var(--dur-fast) var(--ease-out); }
+.feature-icon { display: grid; place-items: center; width: var(--space-12); height: var(--space-12); border-radius: var(--radius-md); background: var(--color-surface-alt); color: var(--color-accent-text); }
+.feature-icon svg { width: var(--space-6); height: var(--space-6); }
+.feature-title { margin: 0; font-size: var(--text-feature); line-height: 1.25; overflow-wrap: anywhere; }
+.feature-text { margin: 0; color: var(--color-text-muted); overflow-wrap: anywhere; }
+/* A linked feature says so: its title in the text-safe accent, underlined on hover. */
+a.feature-main .feature-title { color: var(--color-accent-text); }
+@media (hover: hover) and (pointer: fine) {
+  a.feature-main:hover { border-color: var(--color-accent); }
+  a.feature-main:hover .feature-title { text-decoration: underline; }
+}
+/* Instant, not the near-zero duration the tokens give everything else: important and more specific than their `*`. */
+@media (prefers-reduced-motion: reduce) {
+  a.feature-main { transition: none !important; }
+}
+/* end FeatureGrid */
