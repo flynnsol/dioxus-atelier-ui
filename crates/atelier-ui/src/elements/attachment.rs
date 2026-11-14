@@ -106,6 +106,21 @@ fn meta_text(kind: AttachmentKind, size: Option<u64>, status: &AttachmentStatus)
     }
 }
 
+/// The chip's classes: an image chip keeps `attachment--image` whatever its state, and a loading or failed one
+/// adds its own modifier.
+fn chip_class(kind: AttachmentKind, status: &AttachmentStatus) -> String {
+    let mut class = String::from("attachment");
+    if kind == AttachmentKind::Image {
+        class.push_str(" attachment--image");
+    }
+    match status {
+        AttachmentStatus::Loading(_) => class.push_str(" attachment--loading"),
+        AttachmentStatus::Error(_) => class.push_str(" attachment--error"),
+        AttachmentStatus::Ready => {}
+    }
+    class
+}
+
 /// Marks the chips inside [`Attachments`] as list items.
 #[derive(Clone, Copy)]
 struct InAttachments;
@@ -114,9 +129,11 @@ struct InAttachments;
 /// formatted `size`. Pass `onremove` for a remove button: a native `<button>`, so Enter and Space press
 /// it, named "Remove {name}" and at least 44px square. Inside [`Attachments`] it is a list item.
 ///
-/// `status` shows the file still loading (`aria-busy`, "Loading, 42%" and a [`Progress`] bar named
-/// "Loading {name}", indeterminate without a percent) or failed ("Failed: why" in the danger colour); a
-/// failed chip with `onretry` gets a 44px button named "Retry {name}" before the remove button.
+/// `status` shows the file still loading ("Loading, 42%" and a [`Progress`] bar, indeterminate without a
+/// percent; the bar is hidden from screen readers, since the words say it) or failed ("Failed: why" in the
+/// danger colour); a failed chip with `onretry` gets a 44px button named "Retry {name}" before the remove
+/// button. With `announce`, the chip carries a polite `role="status"` region that says "Failed: why" when the
+/// chip fails, so a change from loading to failed is read out; keep the same chip mounted across the change.
 ///
 /// [`Progress`]: crate::elements::Progress
 #[component]
@@ -126,16 +143,12 @@ pub fn Attachment(
     kind: Option<AttachmentKind>,
     #[props(into)] preview: Option<String>,
     #[props(default)] status: AttachmentStatus,
+    #[props(default)] announce: bool,
     onretry: Option<EventHandler<()>>,
     onremove: Option<EventHandler<()>>,
 ) -> Element {
     let kind = kind.unwrap_or_else(|| AttachmentKind::from_name(&name));
-    let class = match (&status, kind) {
-        (AttachmentStatus::Loading(_), _) => "attachment attachment--loading",
-        (AttachmentStatus::Error(_), _) => "attachment attachment--error",
-        (_, AttachmentKind::Image) => "attachment attachment--image",
-        _ => "attachment",
-    };
+    let class = chip_class(kind, &status);
     let role = try_use_context::<InAttachments>().map(|_| "listitem");
     let icon = icon_text(&name, kind);
     let meta = meta_text(kind, size, &status);
@@ -144,8 +157,10 @@ pub fn Attachment(
         AttachmentStatus::Error(_) => (None, true),
         AttachmentStatus::Ready => (None, false),
     };
+    // When the status region says it, the visible line is not read a second time.
+    let said = (announce && failed).then_some("true");
     rsx! {
-        div { class, role, aria_busy: loading.map(|_| "true"),
+        div { class, role,
             if let Some(src) = preview {
                 img { class: "attachment-preview", src, alt: "", loading: "lazy" }
             } else {
@@ -153,9 +168,14 @@ pub fn Attachment(
             }
             span { class: "attachment-text",
                 span { class: "attachment-name", title: "{name}", "{name}" }
-                span { class: "attachment-meta", "{meta}" }
+                span { class: "attachment-meta", aria_hidden: said, "{meta}" }
                 if let Some(value) = loading {
-                    crate::elements::Progress { value, label: "Loading {name}" }
+                    span { class: "attachment-progress", aria_hidden: "true",
+                        crate::elements::Progress { value, label: "Loading {name}" }
+                    }
+                }
+                if announce {
+                    span { class: "sr-only", role: "status", if failed { "{meta}" } }
                 }
             }
             if let (true, Some(onretry)) = (failed, onretry) {
@@ -303,7 +323,7 @@ mod tests {
     }
 
     #[test]
-    fn a_loading_chip_is_busy_with_a_named_progress_bar() {
+    fn a_loading_chip_says_so_once_in_words_with_its_bar_hidden_from_screen_readers() {
         fn app() -> Element {
             rsx! {
                 Attachment { name: "brief.pdf", status: AttachmentStatus::Loading(Some(40.0)) }
@@ -311,10 +331,40 @@ mod tests {
             }
         }
         let html = render(app);
-        assert!(html.starts_with(r#"<div class="attachment attachment--loading" aria-busy="true">"#), "{html}");
+        // Not aria-busy: outside a live region it only hides the chip's content from some screen readers.
+        assert!(html.starts_with(r#"<div class="attachment attachment--loading">"#) && !html.contains("aria-busy"), "{html}");
         assert!(html.contains(r#"<span class="attachment-meta">Loading, 40%</span>"#), "{html}");
-        assert!(html.contains(r#"role="progressbar" aria-label="Loading brief.pdf" aria-valuemin="0" aria-valuemax="100" aria-valuenow="40""#), "{html}");
-        assert!(html.contains(r#"<div class="progress progress--indeterminate" role="progressbar" aria-label="Loading notes.md""#), "{html}");
+        assert!(html.contains(r#"<span class="attachment-progress" aria-hidden="true"><div class="progress" role="progressbar" aria-label="Loading brief.pdf" aria-valuemin="0" aria-valuemax="100" aria-valuenow="40""#), "{html}");
+        assert!(html.contains(r#"<span class="attachment-progress" aria-hidden="true"><div class="progress progress--indeterminate""#), "{html}");
+        assert!(!html.contains(r#"role="status""#), "nothing is announced unless asked: {html}");
+    }
+
+    #[test]
+    fn an_image_chip_keeps_its_class_while_loading_or_failed() {
+        use AttachmentStatus::*;
+        let image = AttachmentKind::Image;
+        assert_eq!(chip_class(image, &Ready), "attachment attachment--image");
+        assert_eq!(chip_class(image, &Loading(None)), "attachment attachment--image attachment--loading");
+        assert_eq!(chip_class(image, &Error("x".into())), "attachment attachment--image attachment--error");
+        assert_eq!(chip_class(AttachmentKind::File, &Error("x".into())), "attachment attachment--error");
+        assert_eq!(chip_class(AttachmentKind::File, &Ready), "attachment");
+    }
+
+    #[test]
+    fn with_announce_a_status_region_says_the_failure_once() {
+        fn app() -> Element {
+            rsx! {
+                Attachment { name: "a.csv", status: AttachmentStatus::Loading(None), announce: true }
+                Attachment { name: "b.csv", status: AttachmentStatus::Error("over 25 MB".into()), announce: true }
+            }
+        }
+        let html = render(app);
+        // Loading, the region is there but empty, so the failure that fills it later is read out.
+        assert!(html.contains(r#"<span class="attachment-meta">Loading…</span>"#), "{html}");
+        assert!(html.contains(r#"<span class="sr-only" role="status"></span>"#), "{html}");
+        // Failed, the region says it and the visible line is not read a second time.
+        assert!(html.contains(r#"<span class="attachment-meta" aria-hidden="true">Failed: over 25 MB</span>"#), "{html}");
+        assert!(html.contains(r#"<span class="sr-only" role="status">Failed: over 25 MB</span>"#), "{html}");
     }
 
     #[test]

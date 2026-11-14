@@ -12,7 +12,8 @@ Attachment { name: "readme", kind: AttachmentKind::Document }   // or set it: a 
 Attachment { name: "brief.pdf", onremove: move |_| remove() }   // a 44px button named "Remove brief.pdf"
 Attachment { name: "slides.pptx", status: AttachmentStatus::Loading(Some(42.0)) }   // aria-busy, "Loading, 42%" and a bar
 Attachment { name: "recording.wav", status: AttachmentStatus::Loading(None) }   // a sweeping bar, still for reduced motion
-Attachment { name: "dataset.csv", status: AttachmentStatus::Error("over 25 MB".into()), onretry: move |_| retry() }   // "Failed: over 25 MB""#;
+Attachment { name: "dataset.csv", status: AttachmentStatus::Error("over 25 MB".into()), onretry: move |_| retry(),
+    announce: true }   // "Failed: over 25 MB", also read out by a role="status" region when a loading chip fails"#;
 
 pub fn demo() -> Element {
     rsx! { AttachmentDemo {} }
@@ -73,11 +74,12 @@ fn AttachmentDemo() -> Element {
             div { id: "attachment-states", style: "display: grid; gap: var(--space-2); justify-items: start; max-width: 100%;",
                 Attachment { name: "slides.pptx", status: AttachmentStatus::Loading(Some(42.0)) }
                 Attachment { name: "recording.wav", status: AttachmentStatus::Loading(None) }
+                // One chip throughout, so its status region is there before it fails and the failure is read out.
                 // Retry starts it loading again and its remove button cancels that; focus moves to the new button.
-                if retried() {
-                    Attachment { name: "dataset.csv", status: AttachmentStatus::Loading(None), onremove: move |_| swap(false) }
-                } else {
-                    Attachment { name: "dataset.csv", status: AttachmentStatus::Error("over 25 MB".into()), onretry: move |_| swap(true) }
+                Attachment { name: "dataset.csv", announce: true,
+                    status: if retried() { AttachmentStatus::Loading(None) } else { AttachmentStatus::Error("over 25 MB".into()) },
+                    onretry: move |_| swap(true),
+                    onremove: retried().then(|| EventHandler::new(move |_| swap(false))),
                 }
             }
         }
@@ -99,11 +101,12 @@ mod tests {
         assert!(demo.contains(r#"<span class="attachment-meta">Document</span>"#), "a chip with its kind set and no size: {demo}");
         assert!(demo.contains(r#"aria-hidden="true">DOC</span><span class="attachment-text"><span class="attachment-name" title="readme">"#), "{demo}");
         assert!(!demo.contains(r#"class="attachments""#) && !demo.contains("listitem"), "lone chips, not a list: {demo}");
-        assert!(demo.contains(r#"<div class="attachment attachment--loading" aria-busy="true">"#), "{demo}");
+        assert!(demo.contains(r#"<div class="attachment attachment--loading">"#), "{demo}");
         assert!(demo.contains(r#"<span class="attachment-meta">Loading, 42%</span>"#), "{demo}");
-        assert!(demo.contains(r#"<span class="attachment-meta">Failed: over 25 MB</span>"#), "{demo}");
+        assert!(demo.contains(r#"<span class="attachment-meta" aria-hidden="true">Failed: over 25 MB</span>"#), "{demo}");
+        assert!(demo.contains(r#"<span class="sr-only" role="status">Failed: over 25 MB</span>"#), "{demo}");
         assert!(demo.contains(r#"aria-label="Retry dataset.csv""#), "{demo}");
-        for text in ["Attachment {", "AttachmentKind::Document", "preview:", "onremove", "size:", "AttachmentStatus::Loading(None)", "AttachmentStatus::Error", "onretry"] {
+        for text in ["Attachment {", "AttachmentKind::Document", "preview:", "onremove", "size:", "AttachmentStatus::Loading(None)", "AttachmentStatus::Error", "onretry", "announce: true"] {
             assert!(super::SNIPPET.contains(text), "the example leaves out {text:?}");
         }
         assert!(crate::snippets::all().contains(&super::SNIPPET));

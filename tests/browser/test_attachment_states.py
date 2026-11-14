@@ -1,6 +1,7 @@
-"""Browser tests for Attachment's loading and failed states (DAU-184): a loading chip is busy with a named progress bar
-(indeterminate without a percent, still for reduced motion); a failed chip says why in the danger colour and its 44px
-retry button works by click, Enter and tap, with focus moving to the button that replaces it. In Chromium and Firefox.
+"""Browser tests for Attachment's loading and failed states (DAU-184): a loading chip says so in words, its progress bar
+(indeterminate without a percent, still for reduced motion) hidden from screen readers; a failed chip says why in the
+danger colour, and with announce a status region reads out a change from loading to failed; its 44px retry button works
+by click, Enter and tap, with focus moving to the button that replaces it. In Chromium and Firefox.
 Run from the repo root:
 
     .venv/bin/python tests/browser/test_attachment_states.py
@@ -19,6 +20,7 @@ except ImportError:  # pragma: no cover
 
 PAGE = "/elements/attachment"
 STATES = "#attachment-states"
+BAR = '[role=progressbar][aria-label="Loading {}"]'
 
 
 def setUpModule():
@@ -31,12 +33,15 @@ def tearDownModule():
 
 class AttachmentStates(harness.BrowserCase):
     @per_browser
-    def test_a_loading_chip_is_busy_with_a_named_bar_that_holds_still_for_reduced_motion(self, name, br):
+    def test_a_loading_chip_says_it_once_and_its_bar_holds_still_for_reduced_motion(self, name, br):
         pg = self.open(br, PAGE, reduced="reduce")
-        bar = pg.get_by_role("progressbar", name="Loading slides.pptx")
+        bar = pg.locator(BAR.format("slides.pptx"))
         expect(bar).to_have_attribute("aria-valuenow", "42")
-        expect(pg.locator(STATES + " .attachment--loading[aria-busy=true]")).to_have_count(2)
-        sweep = pg.get_by_role("progressbar", name="Loading recording.wav")
+        # The words say it; the bar would say it again, so screen readers skip it, and nothing is aria-busy.
+        expect(pg.locator(STATES).get_by_role("progressbar")).to_have_count(0)
+        expect(pg.locator(STATES + " .attachment-progress[aria-hidden=true] [role=progressbar]")).to_have_count(2)
+        expect(pg.locator(STATES + " [aria-busy]")).to_have_count(0)
+        sweep = pg.locator(BAR.format("recording.wav"))
         self.assertIsNone(sweep.get_attribute("aria-valuenow"))
         self.assertEqual(sweep.locator(".progress-bar").evaluate("b => getComputedStyle(b).animationName"), "none")
         inside = pg.evaluate(f"""[...document.querySelectorAll('{STATES} .attachment--loading')].map(c => {{
@@ -59,11 +64,15 @@ class AttachmentStates(harness.BrowserCase):
         retry = pg.get_by_role("button", name="Retry dataset.csv")
         retry.focus()
         pg.keyboard.press("Enter")
-        expect(pg.get_by_role("progressbar", name="Loading dataset.csv")).to_have_count(1)
+        expect(pg.locator(BAR.format("dataset.csv"))).to_have_count(1)
         remove = pg.get_by_role("button", name="Remove dataset.csv")
         expect(remove).to_be_focused()
+        status = pg.locator(STATES + " [role=status]")
+        expect(status).to_have_text("")   # loading: the region waits, empty
         pg.keyboard.press("Space")
         expect(retry).to_be_focused()
+        expect(status).to_have_text("Failed: over 25 MB")   # the same region, filled: read out
+        self.assertEqual(pg.evaluate("document.querySelectorAll('#attachment-states [role=status]').length"), 1)
         retry.click()
         expect(remove).to_be_focused()
         self.assertEqual(pg.errs, [])
@@ -77,7 +86,7 @@ class AttachmentStates(harness.BrowserCase):
             self.assertGreaterEqual(min(box["width"], box["height"]), 43.99, f"{name} {width}px: {box}")
             self.assert_demo_fits(pg, f"{name} {width}px")
             retry.tap()
-            expect(pg.get_by_role("progressbar", name="Loading dataset.csv")).to_have_count(1)
+            expect(pg.locator(BAR.format("dataset.csv"))).to_have_count(1)
             self.assert_demo_fits(pg, f"{name} {width}px loading")
 
 
