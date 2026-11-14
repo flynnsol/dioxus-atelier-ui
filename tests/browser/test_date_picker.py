@@ -57,6 +57,20 @@ class DatePicker(harness.BrowserCase):
         expect(pg.locator(TRIGGER)).to_be_focused()
 
     @per_browser
+    def test_the_calendar_icon_is_centred_in_its_button_and_the_button_is_as_tall_as_the_field(self, name, br):
+        pg = self.ready(br)
+        box = pg.evaluate("""() => {
+            const r = document.querySelector('#trip-departure').getBoundingClientRect();
+            const t = document.querySelector('#trip-departure-popover-trigger').getBoundingClientRect();
+            const i = document.querySelector('#trip-departure-popover-trigger svg').getBoundingClientRect();
+            return {dx: (i.x + i.width / 2) - (t.x + t.width / 2), dy: (i.y + i.height / 2) - (t.y + t.height / 2),
+                    field: r.height, button: t.height};
+        }""")
+        self.assertLess(abs(box["dx"]), 1, f"{name}: the icon is off centre sideways: {box}")
+        self.assertLess(abs(box["dy"]), 1, f"{name}: the icon is off centre vertically: {box}")
+        self.assertLess(abs(box["field"] - box["button"]), 1, f"{name}: {box}")
+
+    @per_browser
     def test_a_typed_date_is_taken_and_a_bad_one_is_announced_when_the_field_is_left(self, name, br):
         pg = self.ready(br)
         t = self.today(pg)
