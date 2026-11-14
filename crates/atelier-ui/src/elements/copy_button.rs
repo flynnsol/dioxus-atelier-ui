@@ -150,5 +150,8 @@ mod tests {
         assert!(css.contains("var(--color-accent-text)") && css.contains("var(--color-danger)"), "{css}");
         let reduced = css.split("@media (prefers-reduced-motion: reduce) {").nth(1).expect("a reduced-motion block");
         assert!(reduced.contains(".copy-button-icon") && reduced.contains("animation: none"), "{reduced}");
+        // Every size stays a 44px target: the base .btn sets it and the small size only changes padding and type.
+        assert!(crate::styles::css::rule(crate::styles::TOKENS_SRC, ".btn").contains("min-height: 44px"));
+        assert!(!crate::styles::css::rule(crate::styles::COMPONENTS_SRC, ".btn--sm").contains("min-height"));
     }
 }
