@@ -64,7 +64,7 @@ pub fn Drawer(
     let title_id = format!("drawer-title-{}", current_scope_id().0);
     let mut start = use_signal(|| None::<(f64, f64, f64)>);
     let mut drag = use_signal(|| 0.0f64);
-    let dialog = use_native_dialog(open);
+    let dialog = use_native_dialog(open, onclose);
     let size = move || -> f64 {
         #[cfg(all(target_arch = "wasm32", feature = "web"))]
         if let Some(d) = dialog.element() {
@@ -228,7 +228,7 @@ mod tests {
         for own in [concat!("show_", "modal()"), concat!("d.", "close()"), concat!("fn ", "trap_tab")] {
             assert!(!code.contains(own), "drawer.rs has its own {own}");
         }
-        assert!(code.contains("use_native_dialog(open)") && code.contains(".trap_tab("), "drawer.rs does not use the shared helpers");
+        assert!(code.contains("use_native_dialog(open, onclose)") && code.contains(".trap_tab("), "drawer.rs does not use the shared helpers");
     }
 
     #[test]

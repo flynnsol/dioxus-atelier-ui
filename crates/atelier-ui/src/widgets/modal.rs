@@ -41,6 +41,14 @@ pub(crate) fn wrap_focus(count: usize, current: Option<usize>, shift: bool) -> O
     }
 }
 
+/// Whether a native `close` the owner did not ask for must be reported: the dialog closed (a browser's own close
+/// request, a `form method="dialog"`, script) while `open` still says it is shown. Reporting it lets the owner set
+/// `open` back to false, so the next `true` opens it again.
+#[cfg_attr(not(all(target_arch = "wasm32", feature = "web")), allow(dead_code))]
+pub(crate) fn report_close(want_open: bool) -> bool {
+    want_open
+}
+
 /// Focusable controls inside a dialog, in document order.
 #[cfg(all(target_arch = "wasm32", feature = "web"))]
 fn focusables(dialog: &web_sys::HtmlDialogElement) -> Vec<web_sys::HtmlElement> {
@@ -64,8 +72,13 @@ fn focusables(dialog: &web_sys::HtmlDialogElement) -> Vec<web_sys::HtmlElement> 
 /// whether it moved focus (and so the key press should be cancelled). Shared with Drawer.
 #[cfg(all(target_arch = "wasm32", feature = "web"))]
 pub(crate) fn trap_tab(dialog: &web_sys::HtmlDialogElement, shift: bool) -> bool {
-    let items = focusables(dialog);
     let active = web_sys::window().and_then(|w| w.document()).and_then(|d| d.active_element());
+    // Focus in a dialog nested inside this one is that dialog's to wrap.
+    let own = active.as_ref().and_then(|a| a.closest("dialog").ok().flatten());
+    if own.as_ref().map(|d| d.as_ref() as &wasm_bindgen::JsValue) != Some(dialog.as_ref() as &wasm_bindgen::JsValue) {
+        return false;
+    }
+    let items = focusables(dialog);
     let current = active.and_then(|a| items.iter().position(|el| el.as_ref() as &wasm_bindgen::JsValue == a.as_ref() as &wasm_bindgen::JsValue));
     match wrap_focus(items.len(), current, shift) {
         Some(target) => {
@@ -83,17 +96,38 @@ pub(crate) fn trap_tab(dialog: &web_sys::HtmlDialogElement, shift: bool) -> bool
 pub(crate) struct NativeDialog {
     #[cfg(all(target_arch = "wasm32", feature = "web"))]
     element: Signal<Option<web_sys::HtmlDialogElement>>,
+    /// What `open` last said, read by the native `close` listener.
+    #[cfg(all(target_arch = "wasm32", feature = "web"))]
+    wanted: CopyValue<bool>,
+    /// The native `close` listener, kept alive as long as the dialog.
+    #[cfg(all(target_arch = "wasm32", feature = "web"))]
+    listener: CopyValue<Option<wasm_bindgen::closure::Closure<dyn FnMut()>>>,
+    #[cfg(all(target_arch = "wasm32", feature = "web"))]
+    on_closed: EventHandler<()>,
 }
 
 impl NativeDialog {
-    /// Call from the `<dialog>`'s `onmounted`.
+    /// Call from the `<dialog>`'s `onmounted`. It also listens for a native `close` the owner did not ask for
+    /// (see [`report_close`]) and sends it to the hook's `on_closed`.
     pub(crate) fn mounted(self, _e: &MountedEvent) {
         #[cfg(all(target_arch = "wasm32", feature = "web"))]
         {
             use dioxus::web::WebEventExt;
             use wasm_bindgen::JsCast;
             let mut element = self.element;
-            element.set(_e.as_web_event().dyn_into::<web_sys::HtmlDialogElement>().ok());
+            let dialog = _e.as_web_event().dyn_into::<web_sys::HtmlDialogElement>().ok();
+            if let Some(d) = &dialog {
+                let (wanted, on_closed) = (self.wanted, self.on_closed);
+                let close = wasm_bindgen::closure::Closure::<dyn FnMut()>::new(move || {
+                    if wanted.try_peek().map(|w| report_close(*w)).unwrap_or(false) {
+                        on_closed.call(());
+                    }
+                });
+                let _ = d.add_event_listener_with_callback("close", close.as_ref().unchecked_ref());
+                let mut listener = self.listener;
+                listener.set(Some(close));
+            }
+            element.set(dialog);
         }
     }
 
@@ -117,12 +151,33 @@ impl NativeDialog {
 }
 
 /// Keep a native `<dialog>` showing (with `showModal()`, so the top layer, the focus trap and returning focus to
-/// the opener come from the browser) exactly while `open` is true. The server renders it closed.
-pub(crate) fn use_native_dialog(open: bool) -> NativeDialog {
+/// the opener come from the browser) exactly while `open` is true. The server renders it closed. When the browser
+/// closes it on its own while `open` is still true, `on_closed` is called: the owner must set `open` to false
+/// there (as for Escape), or the dialog stays shut until `open` goes false and true again. A dialog still open when
+/// it unmounts is closed first, so focus goes back to the opener.
+pub(crate) fn use_native_dialog(open: bool, on_closed: EventHandler<()>) -> NativeDialog {
     #[cfg(all(target_arch = "wasm32", feature = "web"))]
     {
         let element = use_signal(|| None::<web_sys::HtmlDialogElement>);
+        let wanted = use_hook(|| CopyValue::new(open));
+        let listener = use_hook(|| CopyValue::new(None::<wasm_bindgen::closure::Closure<dyn FnMut()>>));
+        use_drop(move || {
+            use wasm_bindgen::JsCast;
+            let Ok(el) = element.try_peek() else { return };
+            let Some(d) = el.as_ref() else { return };
+            // The listener goes first: it would outlive its closure, and this close is not news to the owner.
+            if let Ok(l) = listener.try_peek() {
+                if let Some(close) = l.as_ref() {
+                    let _ = d.remove_event_listener_with_callback("close", close.as_ref().unchecked_ref());
+                }
+            }
+            if d.open() {
+                d.close();
+            }
+        });
         use_effect(use_reactive!(|open| {
+            let mut wanted = wanted;
+            wanted.set(open);
             if let Some(d) = element() {
                 match dialog_action(open, d.open()) {
                     DialogAction::Show => {
@@ -133,11 +188,11 @@ pub(crate) fn use_native_dialog(open: bool) -> NativeDialog {
                 }
             }
         }));
-        NativeDialog { element }
+        NativeDialog { element, wanted, listener, on_closed }
     }
     #[cfg(not(all(target_arch = "wasm32", feature = "web")))]
     {
-        let _ = open;
+        let _ = (open, on_closed);
         NativeDialog {}
     }
 }
@@ -152,7 +207,8 @@ pub(crate) fn use_native_dialog(open: bool) -> NativeDialog {
 pub fn Modal(mut open: Signal<bool>, title: String, children: Element) -> Element {
     let scope = current_scope_id().0;
     let title_id = format!("modal-title-{scope}");
-    let dialog = use_native_dialog(open());
+    let closed = use_callback(move |_| open.set(false));
+    let dialog = use_native_dialog(open(), closed);
 
     rsx! {
         dialog {
@@ -252,6 +308,12 @@ mod tests {
         let css = crate::styles::COMPONENTS_SRC;
         let rule = css.split("html:has(dialog.modal[open]) {").nth(1).expect("scroll lock rule").split('}').next().unwrap();
         assert!(rule.contains("overflow: hidden") && rule.contains("scrollbar-gutter: stable"), "{rule}");
+    }
+
+    #[test]
+    fn a_close_the_owner_did_not_ask_for_is_reported_only_while_it_wants_the_dialog_open() {
+        assert!(report_close(true), "open still says shown: tell the owner");
+        assert!(!report_close(false), "the owner closed it: nothing to report");
     }
 
     #[test]

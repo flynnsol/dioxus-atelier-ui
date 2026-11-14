@@ -54,6 +54,15 @@ class Drawer(harness.BrowserCase):
         self.assertEqual(pg.errs, [])
 
     @per_browser
+    def test_a_close_it_did_not_ask_for_is_reported_so_it_opens_again(self, name, br):
+        pg, opener = self.opened(br)
+        pg.evaluate("() => document.querySelector('dialog.drawer').close()")   # as a browser close request would
+        pg.wait_for_function("() => !document.querySelector('dialog.drawer').open")
+        opener.click()   # the owner heard about it, so open goes false then true again
+        pg.wait_for_function("() => document.querySelector('dialog.drawer').open")
+        self.assertEqual(pg.errs, [])
+
+    @per_browser
     def test_escape_closes_it_and_focus_returns_to_the_opener(self, name, br):
         pg, opener = self.opened(br)
         pg.keyboard.press("Escape")

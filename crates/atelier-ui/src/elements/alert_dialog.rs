@@ -46,7 +46,8 @@ pub fn AlertDialog(
     #[props(default)] children: Element,
 ) -> Element {
     let base = if id.is_empty() { format!("alert-dialog-{}", current_scope_id().0) } else { id };
-    let dialog = use_native_dialog(open);
+    // A close the browser made on its own (while `open` is still true) is the safe answer.
+    let dialog = use_native_dialog(open, oncancel);
     let respond = move |press: Press| if answer(press) { onaction.call(()) } else { oncancel.call(()) };
     let action_class = if destructive { "btn alert-dialog-action alert-dialog-action--danger" } else { "btn btn--primary alert-dialog-action" };
     rsx! {
