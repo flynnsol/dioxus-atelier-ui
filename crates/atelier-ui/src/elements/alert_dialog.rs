@@ -30,7 +30,8 @@ pub(crate) fn answer(press: Press) -> bool {
 /// It is a `role="alertdialog"` named by its title and described by `description`. Focus starts on the safe
 /// action, the cancel button (`cancel_label`, "Cancel" by default); Escape cancels too, and a press on the
 /// backdrop does nothing. `destructive` draws the action in the danger colour. `open` is the single source of
-/// truth: `oncancel` and `onaction` are called, and the owner closes it. Tab wraps inside it and focus goes
+/// truth: `oncancel` and `onaction` are only called, so both must set `open` to false. `oncancel` is also called
+/// when the browser closes the dialog on its own while `open` is still true. Tab wraps inside it and focus goes
 /// back to the opener when it closes. Colours come from tokens; for reduced motion it appears without the fade.
 #[component]
 pub fn AlertDialog(
@@ -87,18 +88,14 @@ pub fn AlertDialog(
 mod tests {
     use super::*;
     use crate::elements::render;
-    use crate::styles::COMPONENTS_SRC;
+    use crate::styles::css_guard::{assert_tokens_only, reduced_motion, rule};
 
     fn section() -> &'static str {
-        let start = COMPONENTS_SRC.find("/* AlertDialog").expect("AlertDialog section");
-        let end = start + COMPONENTS_SRC[start..].find("/* end AlertDialog */").expect("end of AlertDialog");
-        &COMPONENTS_SRC[start..end]
+        crate::styles::css_guard::section("AlertDialog")
     }
 
     fn declarations(selector: &str) -> &'static str {
-        let css = section();
-        let at = css.find(&format!("\n{selector} {{")).unwrap_or_else(|| panic!("{selector} rule missing"));
-        &css[at..at + css[at..].find('}').unwrap()]
+        rule(section(), selector)
     }
 
     #[test]
@@ -156,31 +153,28 @@ mod tests {
     }
 
     /// The lengths the dialog may write itself, each with its reason; everything else comes from a token.
-    const OWN_LENGTHS: [&str; 4] = [
+    const OWN_LENGTHS: [&str; 8] = [
         "1px",   // the border
         "44px",  // touch targets (named in the comment: .btn sets them)
         "28rem", // the widest dialog: a short question and two buttons
+        "100%",  // the narrowest: the screen less its margins
+        "85dvh", // the tallest, so a long description scrolls inside it
         "48rem", // the breakpoint where the buttons sit in a row (a media query cannot read a custom property)
+        "55%",   // the backdrop's tint of the text colour, as Modal's
+        "85%",   // the danger fill's share in its hover mix
     ];
 
     #[test]
     fn it_is_drawn_from_tokens_with_44px_buttons_and_a_danger_action() {
         let css = section();
-        assert!(!css.contains('#') && !css.contains("rgb(") && !css.contains("hsl("), "raw colour in {css}");
-        for word in css.split(|c: char| !(c.is_ascii_alphanumeric() || c == '.')) {
-            let is_length = word.starts_with(|c: char| c.is_ascii_digit() || c == '.') && ["px", "em"].iter().any(|u| word.ends_with(u));
-            assert!(!is_length || OWN_LENGTHS.contains(&word), "raw length {word} in the AlertDialog CSS");
-        }
-        for (property, token) in [("border-radius:", "var(--radius-"), ("font-size:", "var(--text-")] {
-            for (at, _) in css.match_indices(property) {
-                assert!(css[at..css[at..].find(';').unwrap() + at].contains(token), "{}", &css[at..at + 40]);
-            }
-        }
+        assert_tokens_only("AlertDialog", &OWN_LENGTHS);
         let dialog = declarations(".alert-dialog");
         assert!(dialog.contains("var(--color-bg)") && dialog.contains("var(--color-text)") && dialog.contains("1px solid var(--color-border)"), "{dialog}");
         // --color-danger is 4.5:1 on --color-bg in both themes (styles.rs), so the page colour on a danger fill is too.
         let danger = declarations(".alert-dialog-action--danger");
         assert!(danger.contains("background: var(--color-danger)") && danger.contains("color: var(--color-bg)"), "{danger}");
+        // On hover the fill moves towards the text colour, away from the page colour on it, so the contrast only grows.
+        assert!(css.contains(".alert-dialog-action--danger:hover { background: color-mix(in srgb, var(--color-danger) 85%, var(--color-text));"), "{css}");
         // .btn (tokens.css) gives every button its 44px; on a phone each button spans the dialog.
         assert!(declarations(".alert-dialog-actions").contains("display: grid"), "phone first, stacked");
         assert!(css.contains("@media (min-width: 48rem) {\n  .alert-dialog-actions { display: flex; justify-content: flex-end; }"), "{css}");
@@ -189,8 +183,7 @@ mod tests {
 
     #[test]
     fn it_appears_without_the_fade_and_scale_for_reduced_motion() {
-        let reduced = section().split("@media (prefers-reduced-motion: reduce) {").nth(1).expect("a reduced-motion block");
-        let reduced = &reduced[..reduced.find("\n}").unwrap()];
+        let reduced = reduced_motion("AlertDialog");
         assert!(reduced.contains(".alert-dialog, .alert-dialog::backdrop { transition: none; transform: none; }"), "{reduced}");
     }
 }

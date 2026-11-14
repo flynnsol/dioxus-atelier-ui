@@ -34,10 +34,13 @@ def tearDownModule():
 class AlertDialog(harness.BrowserCase):
     REDUCED = "reduce"
 
-    def opened(self, br, width=1280, height=900):
-        pg = self.open(br, PAGE, width, height)
-        pg.wait_for_function("sel => !!document.querySelector(sel)", arg=DIALOG)
-        pg.click(OPENER)
+    def opened(self, br, width=1280, height=900, touch=False):
+        pg = self.open(br, PAGE, width, height, touch=touch)
+        pg.wait_for_selector(OPENER + "[data-dioxus-id]")   # its click listener is attached
+        if touch:
+            pg.tap(OPENER)
+        else:
+            pg.click(OPENER)
         pg.wait_for_function(IS_OPEN, arg=DIALOG)
         return pg
 
@@ -64,14 +67,29 @@ class AlertDialog(harness.BrowserCase):
     @per_browser
     def test_the_backdrop_does_nothing_and_escape_cancels_and_returns_focus(self, name, br):
         pg = self.opened(br)
-        pg.mouse.click(5, 5)   # the backdrop
-        pg.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
+        # A point beside the dialog box: the backdrop, whose clicks land on the dialog element itself.
+        point = pg.evaluate("""sel => { const d = document.querySelector(sel), r = d.getBoundingClientRect(), p = [r.left / 2, (r.top + r.bottom) / 2];
+          window.backdropClicks = 0; document.addEventListener('click', e => { if (e.target === d) window.backdropClicks++ }, true);
+          return document.elementFromPoint(...p) === d ? p : null }""", DIALOG)
+        self.assertTrue(point, "no backdrop beside the dialog")
+        pg.mouse.click(*point)
+        pg.wait_for_function("() => window.backdropClicks === 1")   # the click did reach the backdrop
         self.assertTrue(pg.evaluate(IS_OPEN, DIALOG), "a press outside must not dismiss it")
         self.assertEqual(pg.locator(OUTCOME).text_content(), "No answer yet.")
         pg.keyboard.press("Escape")
         self.closed(pg)
         expect(pg.locator(OUTCOME)).to_have_text("Kept the project.")
         expect(pg.locator(OPENER)).to_be_focused()
+        self.assertEqual(pg.errs, [])
+
+    @per_browser
+    def test_a_close_the_browser_makes_on_its_own_is_the_safe_answer(self, name, br):
+        pg = self.opened(br)
+        pg.evaluate("sel => document.querySelector(sel).close()", DIALOG)
+        self.closed(pg)
+        expect(pg.locator(OUTCOME)).to_have_text("Kept the project.")   # oncancel ran, so open went back to false
+        pg.click(OPENER)
+        pg.wait_for_function(IS_OPEN, arg=DIALOG)
         self.assertEqual(pg.errs, [])
 
     @per_browser
@@ -93,7 +111,7 @@ class AlertDialog(harness.BrowserCase):
     def test_on_a_phone_it_fits_the_screen_with_44px_stacked_buttons(self, name, br):
         for width, height in ((390, 780), (320, 568)):
             with self.subTest(width=width):
-                pg = self.opened(br, width, height)
+                pg = self.opened(br, width, height, touch=True)
                 box = pg.locator(DIALOG).bounding_box()
                 self.assertTrue(box["x"] >= 0 and box["x"] + box["width"] <= width, f"{width}: {box}")
                 self.assertTrue(box["y"] >= 0 and box["y"] + box["height"] <= height, f"{width}: {box}")
@@ -105,6 +123,7 @@ class AlertDialog(harness.BrowserCase):
                 self.assertLessEqual(pg.evaluate("document.documentElement.scrollWidth"), width)
                 self.assertEqual(pg.evaluate("sel => getComputedStyle(document.querySelector(sel)).transitionProperty", DIALOG), "none",
                                  "no fade or scale under reduced motion")
+                self.assertEqual(pg.errs, [])
 
 
 if __name__ == "__main__":

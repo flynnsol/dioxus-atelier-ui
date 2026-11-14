@@ -94,6 +94,26 @@ pub(crate) mod css {
     }
 }
 
+/// The shared helpers by component name for the overlay components (AlertDialog, HoverCard, Combobox): [`css`]'s
+/// section and rule finders, the base [`assert_tokens_only`], and a reduced-motion lookup. Their reduced-motion rules
+/// keep the popover's and citation's form (`transition: visibility 0s linear`), so they are checked by their own
+/// tests rather than by [`css::assert_tokens_only`]'s `transition: none !important`.
+#[cfg(test)]
+pub(crate) mod css_guard {
+    pub(crate) use super::css::{rule, section};
+
+    /// [`super::assert_tokens_only`] on the component's block.
+    pub(crate) fn assert_tokens_only(name: &str, own: &[&str]) {
+        super::assert_tokens_only(section(name), own)
+    }
+
+    /// The component's reduced-motion block.
+    pub(crate) fn reduced_motion(name: &str) -> &'static str {
+        let block = section(name).split("@media (prefers-reduced-motion: reduce) {").nth(1).unwrap_or_else(|| panic!("no reduced-motion block for {name}"));
+        &block[..block.find("\n}").unwrap()]
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

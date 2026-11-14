@@ -130,9 +130,11 @@ class BrowserCase(unittest.TestCase):
         self.assertLessEqual(fit["scroll"], fit["width"], where)
         self.assertGreaterEqual(fit["shortest"], 43.99, where)
 
-    def open(self, browser, path, width=1280, height=900, reduced=None):
-        """A new page at `path` in its own context (closed after the test), with page errors in `pg.errs`."""
-        ctx = browser.new_context(viewport={"width": width, "height": height}, reduced_motion=reduced or self.REDUCED)
+    def open(self, browser, path, width=1280, height=900, reduced=None, touch=False):
+        """A new page at `path` in its own context (closed after the test), with page errors in `pg.errs`. `touch`
+        makes it a phone: a touch screen, and a mobile viewport in Chromium (Firefox's driver has no is_mobile)."""
+        kw = {"has_touch": True, **({"is_mobile": True} if browser.browser_type.name == "chromium" else {})} if touch else {}
+        ctx = browser.new_context(viewport={"width": width, "height": height}, reduced_motion=reduced or self.REDUCED, **kw)
         self.addCleanup(ctx.close)
         pg = ctx.new_page()
         pg.errs = []
