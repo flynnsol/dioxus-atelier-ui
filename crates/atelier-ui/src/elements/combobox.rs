@@ -130,6 +130,18 @@ pub(crate) fn toggle_value(values: &[String], value: &str) -> Vec<String> {
     }
 }
 
+/// `values` with each value once, the first of each kept in order: a value is a chip's key and a toggle's target, so
+/// a repeat is dropped rather than drawn twice.
+pub(crate) fn unique_values(values: &[String]) -> Vec<String> {
+    let mut seen = Vec::with_capacity(values.len());
+    for v in values {
+        if !seen.contains(v) {
+            seen.push(v.clone());
+        }
+    }
+    seen
+}
+
 /// Whether `key` removes the last chip: Backspace in an empty input, with a chip to remove.
 pub(crate) fn removes_last(key: &str, query: &str, count: usize) -> bool {
     key == "Backspace" && query.is_empty() && count > 0
@@ -165,6 +177,8 @@ pub(crate) fn change_note(label: &str, added: bool) -> String {
 /// the text). Each value shows above the input as a [`super::Badge`] chip in a wrapping row, with a remove button
 /// named "{remove_label} {label}" that hands focus back to the input; Backspace in an empty input removes the last.
 /// Each change is announced politely ("Lisbon added", "Lisbon removed"), and `name` sends one hidden input a value.
+/// Values are unique: a repeat in `values` is drawn once, and the next `onchange` drops it. The chips' list is named
+/// "Selected" followed by the combobox's label.
 #[component]
 pub fn Combobox(
     options: Vec<SelectOption>,
@@ -193,6 +207,7 @@ pub fn Combobox(
     remove_label: String,
 ) -> Element {
     let base = if id.is_empty() { format!("combobox-{}", current_scope_id().0) } else { id };
+    let values = unique_values(&values);
     let list_id = format!("{base}-list");
     let option_id = {
         let base = base.clone();
@@ -483,6 +498,13 @@ pub fn Combobox(
         return field;
     }
     let chips: Vec<(String, String)> = values.iter().map(|v| (v.clone(), text_for(&options, v, true))).collect();
+    // The chips' list is named "Selected" and the combobox's name, from its visible label when there is one.
+    let selected_id = format!("{base}-selected");
+    let (chips_by, chips_label) = match (non_empty(&label_id), non_empty(&aria_label)) {
+        (Some(by), _) => (Some(format!("{selected_id} {by}")), None),
+        (None, Some(name)) => (None, Some(format!("Selected {name}"))),
+        (None, None) => (None, Some("Selected".to_string())),
+    };
     rsx! {
         div { class: "combobox-multi",
             if !name.is_empty() {
@@ -491,7 +513,10 @@ pub fn Combobox(
                 }
             }
             if !chips.is_empty() {
-                ul { class: "combobox-chips", role: "list",
+                if chips_by.is_some() {
+                    span { id: "{selected_id}", hidden: "true", "Selected" }
+                }
+                ul { class: "combobox-chips", role: "list", aria_labelledby: chips_by, aria_label: chips_label,
                     for (v, label) in chips {
                         li { key: "{v}",
                             super::Badge {
@@ -696,6 +721,17 @@ mod tests {
         assert!(!removes_last("Delete", "", 2));
         assert_eq!(change_note("Lisbon", true), "Lisbon added");
         assert_eq!(change_note("Lisbon", false), "Lisbon removed");
+        assert_eq!(unique_values(&v(&["a", "b", "a", "b", "c"])), v(&["a", "b", "c"]), "the first of each, in order");
+    }
+
+    #[test]
+    fn a_value_given_twice_is_one_chip() {
+        fn app() -> Element {
+            rsx! { Combobox { id: "d", name: "d", options: cities(), multiple: true, values: vec!["porto".into(), "porto".into()] } }
+        }
+        let html = render(app);
+        assert_eq!(html.matches(r#"aria-label="Remove Porto""#).count(), 1, "{html}");
+        assert_eq!(html.matches(r#"type="hidden""#).count(), 1, "{html}");
     }
 
     #[test]
@@ -716,6 +752,14 @@ mod tests {
         assert_eq!(html.matches(r#"aria-selected="false""#).count(), 2, "{html}");
         assert!(tag(&html, "<input class").contains(r#"value="""#), "the input holds only the typed text: {html}");
         assert!(html.contains(r#"<span class="sr-only combobox-changes" aria-live="polite"></span>"#), "{html}");
+        let chips_tag = tag(&html, r#"<ul class="combobox-chips""#);
+        assert!(chips_tag.contains(r#"aria-labelledby="cities-selected cities-label""#), "a named list: {chips_tag}");
+        assert!(html.contains(r#"<span id="cities-selected" hidden="true">Selected</span>"#), "{html}");
+        fn named() -> Element {
+            rsx! { Combobox { aria_label: "Cities", options: cities(), multiple: true, values: vec!["porto".into()] } }
+        }
+        let html = render(named);
+        assert!(tag(&html, r#"<ul class="combobox-chips""#).contains(r#"aria-label="Selected Cities""#), "{html}");
         fn none() -> Element {
             rsx! { Combobox { options: cities(), multiple: true } }
         }

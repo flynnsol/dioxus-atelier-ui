@@ -217,6 +217,7 @@ class Combobox(harness.BrowserCase):
     def test_multiple_enter_toggles_a_chip_keeps_the_list_open_and_backspace_removes_the_last(self, name, br):
         pg = self.ready(br)
         expect(self.chips(pg)).to_have_text(["Accessibility"])
+        expect(pg.get_by_role("list", name="Selected Topics")).to_have_count(1)   # a named list, not a bare one
         expect(pg.locator(TOPICS + "-list")).to_have_attribute("aria-multiselectable", "true")
         pg.click(TOPICS)
         pg.keyboard.type("des")
