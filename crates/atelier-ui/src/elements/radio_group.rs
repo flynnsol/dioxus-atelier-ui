@@ -1,4 +1,5 @@
 use dioxus::prelude::*;
+use std::collections::HashMap;
 use std::rc::Rc;
 
 use super::input::non_empty;
@@ -37,6 +38,20 @@ pub(crate) fn next_index(current: usize, count: usize, key: RadioKey) -> usize {
     }
 }
 
+/// The value to check after `key` from the radio holding `current`, in the options' present order, and its
+/// focus target. Targets are kept by value, not mount-time index, so they follow their radios when the
+/// options are reordered. `None` when `current` is no longer an option.
+pub(crate) fn next_target<'a, T>(
+    values: &'a [String],
+    targets: &'a HashMap<String, T>,
+    current: &str,
+    key: RadioKey,
+) -> Option<(&'a str, Option<&'a T>)> {
+    let at = values.iter().position(|v| v == current)?;
+    let next = values[next_index(at, values.len(), key)].as_str();
+    Some((next, targets.get(next)))
+}
+
 /// The one radio in the tab order: the checked one, or the first when none is checked.
 pub(crate) fn tab_stop(checked: Option<usize>) -> usize {
     checked.unwrap_or(0)
@@ -57,10 +72,10 @@ pub fn RadioGroup(
     #[props(default)] id: String,
     #[props(default)] onchange: EventHandler<String>,
 ) -> Element {
-    let count = options.len();
     let checked = options.iter().position(|o| o.value == value);
     let stop = tab_stop(checked);
-    let mut mounted: Signal<Vec<Option<Rc<MountedData>>>> = use_signal(|| vec![None; count]);
+    // Keyed by option value: a radio keeps its node when the options change order, but `onmounted` runs once.
+    let mut mounted: Signal<HashMap<String, Rc<MountedData>>> = use_signal(HashMap::new);
     let values: Vec<String> = options.iter().map(|o| o.value.clone()).collect();
     rsx! {
         div { class: "radio-group", role: "radiogroup", aria_label: "{label}", id: non_empty(&id),
@@ -73,12 +88,11 @@ pub fn RadioGroup(
                     aria_checked: "{checked == Some(i)}",
                     tabindex: if i == stop { "0" } else { "-1" },
                     disabled: if disabled { Some("true") } else { None },
-                    onmounted: move |e: MountedEvent| {
-                        let mut m = mounted.write();
-                        if m.len() <= i {
-                            m.resize(i + 1, None);
+                    onmounted: {
+                        let v = option.value.clone();
+                        move |e: MountedEvent| {
+                            mounted.write().insert(v.clone(), e.data());
                         }
-                        m[i] = Some(e.data());
                     },
                     onclick: {
                         let v = option.value.clone();
@@ -86,6 +100,7 @@ pub fn RadioGroup(
                     },
                     onkeydown: {
                         let values = values.clone();
+                        let own = option.value.clone();
                         move |e: KeyboardEvent| {
                             let name = e.key().to_string();
                             if name == "Enter" {
@@ -93,12 +108,15 @@ pub fn RadioGroup(
                                 e.prevent_default();
                             } else if let Some(key) = radio_key(&name) {
                                 e.prevent_default();
-                                let next = next_index(i, count, key);
-                                onchange.call(values[next].clone());
-                                if let Some(target) = mounted.read().get(next).cloned().flatten() {
-                                    spawn(async move {
-                                        let _ = target.set_focus(true).await;
-                                    });
+                                let found = next_target(&values, &mounted.read(), &own, key)
+                                    .map(|(v, t)| (v.to_string(), t.cloned()));
+                                if let Some((next, target)) = found {
+                                    onchange.call(next);
+                                    if let Some(target) = target {
+                                        spawn(async move {
+                                            let _ = target.set_focus(true).await;
+                                        });
+                                    }
                                 }
                             }
                         }
@@ -175,6 +193,23 @@ mod tests {
         assert_eq!(next_index(1, 3, RadioKey::First), 0);
         assert_eq!(next_index(1, 3, RadioKey::Last), 2);
         assert_eq!(next_index(0, 0, RadioKey::Next), 0, "empty group");
+    }
+
+    #[test]
+    fn focus_targets_follow_their_values_when_the_options_are_reordered() {
+        // Mounted in the order s, m, l; then the options come back as l, s, m.
+        let mut targets = HashMap::new();
+        for v in ["s", "m", "l"] {
+            targets.insert(v.to_string(), format!("node-{v}"));
+        }
+        let values: Vec<String> = ["l", "s", "m"].map(String::from).to_vec();
+        let next = |current: &str, key| next_target(&values, &targets, current, key).map(|(v, t)| (v.to_string(), t.cloned()));
+        assert_eq!(next("l", RadioKey::Next), Some(("s".into(), Some("node-s".into()))), "by value, not mount order");
+        assert_eq!(next("s", RadioKey::Next), Some(("m".into(), Some("node-m".into()))));
+        assert_eq!(next("m", RadioKey::Next), Some(("l".into(), Some("node-l".into()))), "wraps");
+        assert_eq!(next("l", RadioKey::Previous), Some(("m".into(), Some("node-m".into()))));
+        assert_eq!(next("s", RadioKey::Last), Some(("m".into(), Some("node-m".into()))));
+        assert_eq!(next("gone", RadioKey::Next), None, "a value no longer in the options");
     }
 
     #[test]

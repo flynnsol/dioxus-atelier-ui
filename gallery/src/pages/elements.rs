@@ -344,15 +344,20 @@ fn CheckboxDemo() -> Element {
 #[component]
 fn RadioGroupDemo() -> Element {
     let mut size = use_signal(|| "m".to_string());
+    let mut turns = use_signal(|| 0usize);
+    let mut options = vec![SelectOption::new("s", "Small"), SelectOption::new("m", "Medium"), SelectOption::new("l", "Large")];
+    options.rotate_left(turns() % 3);
     rsx! {
-        div {
-            p { class: "muted", "Tab reaches the checked radio; the arrow keys move and check, and Home/End jump." }
+        div { style: "display: grid; gap: var(--space-4); justify-items: start;",
+            p { class: "muted", "Tab reaches the checked radio; the arrow keys move and check, and Home/End jump. The arrows follow the options when they change order." }
             RadioGroup {
                 label: "Size",
-                options: vec![SelectOption::new("s", "Small"), SelectOption::new("m", "Medium"), SelectOption::new("l", "Large")],
+                id: "size",
+                options,
                 value: size(),
                 onchange: move |v| size.set(v),
             }
+            Button { id: "rotate-sizes", onclick: move |_| turns += 1, "Move the first size to the end" }
         }
     }
 }

@@ -106,12 +106,17 @@ Checkbox { label: "Email me updates", checked: updates(), onchange: move |on| up
 Checkbox { label: "Select all", indeterminate: true }   // aria-checked="mixed""#;
 
 pub const RADIO_GROUP: &str = r#"let mut size = use_signal(|| "m".to_string());
+let mut turns = use_signal(|| 0usize);
+let mut options = vec![SelectOption::new("s", "Small"), SelectOption::new("m", "Medium"), SelectOption::new("l", "Large")];
+options.rotate_left(turns() % 3);   // reordering is fine: radios are keyed by value
 RadioGroup {
     label: "Size",   // names the group
-    options: vec![SelectOption::new("s", "Small"), SelectOption::new("m", "Medium"), SelectOption::new("l", "Large")],
+    id: "size",
+    options,
     value: size(),
     onchange: move |v| size.set(v),   // the arrow keys move and check, Home/End jump
-}"#;
+}
+Button { onclick: move |_| turns += 1, "Move the first size to the end" }"#;
 
 pub const PROGRESS: &str = r#"Progress { value: 40.0, label: "Uploading" }   // aria-valuenow="40" of 100
 Progress { value: 3.0, max: 4.0, label: "Step 3 of 4" }
