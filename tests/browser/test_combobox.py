@@ -2,6 +2,8 @@
 takes the highlighted match, the arrows, Home and End move with focus kept in the input, Escape closes then clears,
 nothing matching shows the empty state, a click picks, Tab moves on without ever focusing the list, leaving settles
 the text, free text is kept, a disabled one is skipped, and on a phone the list drops below the input on screen.
+With `multiple` (DAU-179), picks toggle chips with the list kept open, Backspace removes the last, a chip's button
+removes it and hands focus back, changes are announced, and the chips wrap on a phone with 44px remove targets.
 In Chromium and Firefox. Run from the repo root:
 
     .venv/bin/python tests/browser/test_combobox.py
@@ -19,7 +21,7 @@ except ImportError:  # pragma: no cover
     expect = None
 
 PAGE = "/elements/combobox"
-CITY, TAG = "#combo-city", "#combo-tag"
+CITY, TAG, TOPICS = "#combo-city", "#combo-tag", "#combo-topics"
 VALUES = "#combo-values"
 ACTIVE_TEXT = "sel => { const i = document.querySelector(sel), id = i.getAttribute('aria-activedescendant'); return id ? document.getElementById(id).textContent : null }"
 VISIBLE_OPTIONS = "sel => [...document.querySelectorAll(sel + '-list [role=option]')].filter(o => o.offsetParent && getComputedStyle(o.parentElement).visibility === 'visible').map(o => o.textContent)"
@@ -204,6 +206,82 @@ class Combobox(harness.BrowserCase):
         pg.keyboard.press("Enter")
         expect(pg.locator(VALUES)).to_contain_text("Tag: “docs”")
         self.assertEqual(pg.errs, [])
+
+    def chips(self, pg):
+        return pg.locator(TOPICS).locator("xpath=ancestor::div[@class='combobox-multi']").locator(".combobox-chips li")
+
+    def note(self, pg):
+        return pg.locator(TOPICS).locator("xpath=ancestor::div[@class='combobox-multi']").locator(".combobox-changes")
+
+    @per_browser
+    def test_multiple_enter_toggles_a_chip_keeps_the_list_open_and_backspace_removes_the_last(self, name, br):
+        pg = self.ready(br)
+        expect(self.chips(pg)).to_have_text(["Accessibility"])
+        expect(pg.locator(TOPICS + "-list")).to_have_attribute("aria-multiselectable", "true")
+        pg.click(TOPICS)
+        pg.keyboard.type("des")
+        self.active(pg, TOPICS, "Design")
+        pg.keyboard.press("Enter")
+        expect(self.chips(pg)).to_have_text(["Accessibility", "Design"])
+        self.expanded(pg, TOPICS, True)                        # the list stays open for the next pick
+        expect(pg.locator(TOPICS)).to_have_value("")           # and the typed text is gone
+        expect(pg.locator(TOPICS + "-list [role=option]", has_text="Design")).to_have_attribute("aria-selected", "true")
+        expect(self.note(pg)).to_have_text("Design added")
+        expect(pg.locator(VALUES)).to_contain_text("Topics: accessibility, design")
+        self.active(pg, TOPICS, "Design")
+        pg.keyboard.press("Enter")                             # Enter on a chosen option takes it out
+        expect(self.chips(pg)).to_have_text(["Accessibility"])
+        expect(self.note(pg)).to_have_text("Design removed")
+        pg.keyboard.press("ArrowDown")
+        pg.keyboard.press("Enter")
+        expect(self.chips(pg)).to_have_count(2)
+        pg.keyboard.press("Backspace")                         # in the empty input, the last chip goes
+        expect(self.chips(pg)).to_have_text(["Accessibility"])
+        pg.keyboard.press("Backspace")
+        expect(self.chips(pg)).to_have_count(0)
+        expect(self.note(pg)).to_have_text("Accessibility removed")
+        expect(pg.locator(TOPICS)).to_be_focused()
+        expect(pg.locator(CITY)).to_have_value("")             # the single-value boxes are untouched
+        self.assertEqual(pg.errs, [])
+
+    @per_browser
+    def test_multiple_a_click_adds_and_a_chip_button_removes_and_hands_focus_back(self, name, br):
+        pg = self.ready(br)
+        pg.click(TOPICS)
+        pg.locator(TOPICS + "-list [role=option]", has_text="Motion").click()
+        expect(self.chips(pg)).to_have_text(["Accessibility", "Motion"])
+        self.expanded(pg, TOPICS, True)
+        expect(pg.locator(TOPICS)).to_be_focused()
+        remove = pg.get_by_role("button", name="Remove Accessibility")
+        remove.focus()
+        pg.keyboard.press("Enter")                             # keyboard operable
+        expect(self.chips(pg)).to_have_text(["Motion"])
+        expect(self.note(pg)).to_have_text("Accessibility removed")
+        expect(pg.locator(TOPICS)).to_be_focused()             # focus does not fall to the page
+        pg.get_by_role("button", name="Remove Motion").click()
+        expect(self.chips(pg)).to_have_count(0)
+        expect(pg.locator(VALUES)).to_contain_text("Topics: ")
+        self.assertEqual(pg.errs, [])
+
+    @per_browser
+    def test_multiple_chips_wrap_on_a_phone_with_44px_remove_targets(self, name, br):
+        for width in (390, 320):
+            with self.subTest(width=width):
+                pg = self.ready(br, width, 780, touch=True)
+                pg.locator(TOPICS).scroll_into_view_if_needed()
+                pg.tap(TOPICS)
+                for label in ("Bug", "Design", "Docs", "Motion", "Performance"):
+                    pg.locator(TOPICS + "-list [role=option]", has_text=label).tap()
+                expect(self.chips(pg)).to_have_count(6)
+                boxes = [c.bounding_box() for c in self.chips(pg).all()]
+                self.assertGreater(len({round(b["y"]) for b in boxes}), 1, "the chips wrap onto more rows")
+                for b in boxes:
+                    self.assertLessEqual(b["x"] + b["width"], width)
+                hit = pg.evaluate("() => [...document.querySelectorAll('#combo-topics-label ~ .combobox-multi .pill-remove')].map(b => { const r = b.getBoundingClientRect(), a = getComputedStyle(b, '::after'); return [r.width - 2 * parseFloat(a.left), r.height - 2 * parseFloat(a.top)] })")
+                for w, h in hit:
+                    self.assertGreaterEqual(min(w, h), 44)
+                self.assertLessEqual(pg.evaluate("document.documentElement.scrollWidth"), width)
+                self.assertEqual(pg.errs, [])
 
     @per_browser
     def test_on_a_phone_the_list_drops_below_the_input_on_screen_with_44px_options(self, name, br):

@@ -3737,6 +3737,18 @@ html:has(dialog.alert-dialog[open]) { overflow: hidden; scrollbar-gutter: stable
 }
 .combobox .dropdown-list[data-placement="top"] { top: auto; bottom: calc(100% + var(--space-1)); }
 .combobox-empty { padding: var(--space-3); color: var(--color-text-muted); cursor: default; }
+/* With `multiple`, the chosen values sit above the input as Badge chips in a row that wraps on a phone. The gaps
+   keep each remove button's 44 pixel hit area clear of the next chip's. */
+.combobox-multi { display: grid; gap: var(--space-3); }
+.combobox-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-6) var(--space-4);
+  margin: 0;
+  padding: var(--space-2) 0;
+  list-style: none;
+}
+.combobox-chips > li { display: flex; min-width: 0; max-width: 100%; }
 /* end Combobox */
 
 /* NavigationMenu. Phone first: the items stack and a panel opens in place, as a disclosure. From 48rem they sit in a

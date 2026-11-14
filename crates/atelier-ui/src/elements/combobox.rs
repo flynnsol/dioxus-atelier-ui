@@ -6,6 +6,7 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use super::input::non_empty;
+use super::popover::js_str;
 use super::select::{place_list, reveal, SelectOption};
 use dioxus::core::{current_scope_id, Task};
 use dioxus::prelude::*;
@@ -120,6 +121,25 @@ pub(crate) fn text_for(options: &[SelectOption], value: &str, free_text: bool) -
     }
 }
 
+/// The values after picking `value` with `multiple`: added at the end, or taken out when already chosen.
+pub(crate) fn toggle_value(values: &[String], value: &str) -> Vec<String> {
+    if values.iter().any(|v| v == value) {
+        values.iter().filter(|v| *v != value).cloned().collect()
+    } else {
+        values.iter().cloned().chain([value.to_string()]).collect()
+    }
+}
+
+/// Whether `key` removes the last chip: Backspace in an empty input, with a chip to remove.
+pub(crate) fn removes_last(key: &str, query: &str, count: usize) -> bool {
+    key == "Backspace" && query.is_empty() && count > 0
+}
+
+/// The polite note when a chip comes or goes.
+pub(crate) fn change_note(label: &str, added: bool) -> String {
+    format!("{label} {}", if added { "added" } else { "removed" })
+}
+
 /// A text input with a list of options that narrows as you type, such as
 /// `Combobox { id: "city", options, value: city(), oninput: move |v| city.set(v) }`.
 ///
@@ -138,6 +158,13 @@ pub(crate) fn text_for(options: &[SelectOption], value: &str, free_text: bool) -
 /// both. Meant for up to a few hundred options: at most 100 matches are drawn at once. It drops below the input
 /// (above it when there is no room below), on a phone too, where a sheet at the bottom would sit under the on-screen
 /// keyboard. The list is never a Tab stop. Colours come from tokens; for reduced motion it opens without the fade.
+///
+/// With `multiple`, `values` are the chosen values and `onchange` receives the new list (`value` and `oninput` are
+/// unused). The list is `aria-multiselectable`: Enter or a click adds or removes the highlighted option, empties the
+/// typed text and keeps the list open; Enter on typed text adds the option it names in full (or, with `free_text`,
+/// the text). Each value shows above the input as a [`super::Badge`] chip in a wrapping row, with a remove button
+/// named "{remove_label} {label}" that hands focus back to the input; Backspace in an empty input removes the last.
+/// Each change is announced politely ("Lisbon added", "Lisbon removed"), and `name` sends one hidden input a value.
 #[component]
 pub fn Combobox(
     options: Vec<SelectOption>,
@@ -156,6 +183,14 @@ pub fn Combobox(
     #[props(default)] aria_label: String,
     #[props(default = "No matches".to_string(), into)] empty_label: String,
     #[props(default)] oninput: EventHandler<String>,
+    /// Chooses any number of options, shown as chips; see `values` and `onchange`.
+    #[props(default)]
+    multiple: bool,
+    #[props(default)] values: Vec<String>,
+    #[props(default)] onchange: EventHandler<Vec<String>>,
+    /// The start of each chip's remove button name, before the option's label.
+    #[props(default = "Remove".to_string(), into)]
+    remove_label: String,
 ) -> Element {
     let base = if id.is_empty() { format!("combobox-{}", current_scope_id().0) } else { id };
     let list_id = format!("{base}-list");
@@ -163,7 +198,8 @@ pub fn Combobox(
         let base = base.clone();
         move |i: usize| format!("{base}-option-{i}")
     };
-    let shown = text_for(&options, &value, free_text);
+    // With `multiple` the input holds only what is being typed; the values are chips.
+    let shown = if multiple { String::new() } else { text_for(&options, &value, free_text) };
     let mut query = use_signal(|| shown.clone());
     let mut open = use_signal(|| false);
     let mut active = use_signal(|| None::<usize>);
@@ -182,7 +218,9 @@ pub fn Combobox(
     };
     let count = matches.len();
     let drawn: Vec<usize> = matches.iter().copied().take(MAX_SHOWN).collect();
-    let selected = options.iter().position(|o| o.value == value);
+    let selected = if multiple { None } else { options.iter().position(|o| o.value == value) };
+    let chosen: Vec<bool> = options.iter().enumerate().map(|(i, o)| if multiple { values.contains(&o.value) } else { selected == Some(i) }).collect();
+    let mut note = use_signal(String::new);
     let is_open = open() && !disabled;
 
     // The status waits for typing to pause; it is empty while closed or composing.
@@ -218,21 +256,53 @@ pub fn Combobox(
         filtering.set(false);
     };
     let take = {
-        let options = options.clone();
+        let (options, values) = (options.clone(), values.clone());
         move |i: usize| {
-            if let Some(o) = options.get(i) {
-                query.set(o.label.clone());
-                oninput.call(o.value.clone());
+            match options.get(i) {
+                Some(o) if multiple => {
+                    let added = !values.contains(&o.value);
+                    onchange.call(toggle_value(&values, &o.value));
+                    note.set(change_note(&o.label, added));
+                    // The list stays open on every option, with the one just picked still highlighted.
+                    query.set(String::new());
+                    filtering.set(false);
+                    active.set((i < MAX_SHOWN).then_some(i));
+                    return;
+                }
+                Some(o) => {
+                    query.set(o.label.clone());
+                    oninput.call(o.value.clone());
+                }
+                None => {}
             }
             reset();
         }
     };
     let settle_text = {
         let (labels, value_text) = (labels.clone(), shown.clone());
+        let (options, values) = (options.clone(), values.clone());
         let mut take = take.clone();
         move || {
             let l: Vec<&str> = labels.iter().map(String::as_str).collect();
             let text = query.peek().clone();
+            if multiple {
+                // Enter on typed text adds what it names; an unknown name in a strict list stays to be corrected.
+                match settle(&l, &text, free_text) {
+                    Settle::Pick(i) if !values.contains(&options[i].value) => take(i),
+                    Settle::Text if !values.iter().any(|v| v == text.trim()) => {
+                        onchange.call(toggle_value(&values, text.trim()));
+                        note.set(change_note(text.trim(), true));
+                        query.set(String::new());
+                        filtering.set(false);
+                    }
+                    Settle::Pick(_) | Settle::Text => {
+                        query.set(String::new());
+                        filtering.set(false);
+                    }
+                    Settle::Clear | Settle::Revert => {}
+                }
+                return;
+            }
             match settle(&l, &text, free_text) {
                 Settle::Pick(i) => take(i),
                 Settle::Text if text.trim() != value_text => oninput.call(text.trim().to_string()),
@@ -249,6 +319,15 @@ pub fn Combobox(
         }
     };
     let mut blur_settle = settle_text.clone();
+    let remove = {
+        let (options, values) = (options.clone(), values.clone());
+        move |v: &str| {
+            onchange.call(toggle_value(&values, v));
+            note.set(change_note(&text_for(&options, v, true), false));
+        }
+    };
+    let mut key_remove = remove.clone();
+    let (last, value_count) = (values.last().cloned(), values.len());
     let key_matches = matches.clone();
     let mut key_take = take.clone();
     let mut key_settle = settle_text.clone();
@@ -261,9 +340,9 @@ pub fn Combobox(
         (None, label) => (None, label),
     };
 
-    rsx! {
+    let field = rsx! {
         div { class: wrapper,
-            if !name.is_empty() {
+            if !name.is_empty() && !multiple {
                 input { r#type: "hidden", name: "{name}", value: "{value}" }
             }
             input {
@@ -307,7 +386,15 @@ pub fn Combobox(
                         place_list(&click_base, &click_list, &click_option_id(selected.unwrap_or(0)));
                     }
                 },
-                onblur: move |_| blur_settle(),
+                onblur: move |_| {
+                    if multiple {
+                        // Leaving drops unfinished typing; only Enter or a click adds a value.
+                        query.set(String::new());
+                        reset();
+                    } else {
+                        blur_settle();
+                    }
+                },
                 onkeydown: move |e: KeyboardEvent| {
                     let m = e.modifiers();
                     // Keys that confirm or move an IME composition belong to it.
@@ -315,6 +402,11 @@ pub fn Combobox(
                         return;
                     }
                     let key = e.key().to_string();
+                    if let Some(v) = last.as_deref().filter(|_| multiple && removes_last(&key, &query.peek(), value_count)) {
+                        e.prevent_default();
+                        key_remove(v);
+                        return;
+                    }
                     let Some(action) = combo_key(&key, open(), navigated(), active().is_some(), !query.peek().is_empty()) else { return };
                     e.prevent_default();
                     let shown_count = key_matches.len().min(MAX_SHOWN);
@@ -333,7 +425,9 @@ pub fn Combobox(
                         ComboKey::Clear => {
                             e.stop_propagation();
                             query.set(String::new());
-                            oninput.call(String::new());
+                            if !multiple {
+                                oninput.call(String::new());
+                            }
                         }
                         _ => {
                             let i = combo_step(active(), shown_count, action);
@@ -357,6 +451,7 @@ pub fn Combobox(
                 role: "listbox",
                 aria_labelledby: list_labelledby,
                 aria_label: list_label,
+                aria_multiselectable: if multiple { Some("true") } else { None },
                 tabindex: "-1",
                 // Pressing an option must not take focus from the input, or it would settle first.
                 onmousedown: move |e| e.prevent_default(),
@@ -366,7 +461,7 @@ pub fn Combobox(
                         id: option_id(i),
                         class: if is_open && active() == Some(n) { "dropdown-option is-active" } else { "dropdown-option" },
                         role: "option",
-                        aria_selected: "{selected == Some(i)}",
+                        aria_selected: "{chosen[i]}",
                         onmouseenter: move |_| active.set(Some(n)),
                         onclick: {
                             let mut take = take.clone();
@@ -382,6 +477,42 @@ pub fn Combobox(
                 }
             }
             span { class: "sr-only", role: "status", aria_live: "polite", "{announced}" }
+        }
+    };
+    if !multiple {
+        return field;
+    }
+    let chips: Vec<(String, String)> = values.iter().map(|v| (v.clone(), text_for(&options, v, true))).collect();
+    rsx! {
+        div { class: "combobox-multi",
+            if !name.is_empty() {
+                for v in values.iter() {
+                    input { r#type: "hidden", name: "{name}", value: "{v}" }
+                }
+            }
+            if !chips.is_empty() {
+                ul { class: "combobox-chips", role: "list",
+                    for (v, label) in chips {
+                        li { key: "{v}",
+                            super::Badge {
+                                removable: true,
+                                remove_label: format!("{remove_label} {label}"),
+                                onremove: {
+                                    let (mut remove, base) = (remove.clone(), base.clone());
+                                    move |_| {
+                                        remove(&v);
+                                        // The button goes with its chip: focus goes back to the input.
+                                        document::eval(&format!("document.getElementById('{}')?.focus()", js_str(&base)));
+                                    }
+                                },
+                                "{label}"
+                            }
+                        }
+                    }
+                }
+            }
+            {field}
+            span { class: "sr-only combobox-changes", aria_live: "polite", "{note}" }
         }
     }
 }
@@ -555,6 +686,49 @@ mod tests {
     }
 
     #[test]
+    fn multiple_picks_toggle_backspace_in_an_empty_input_takes_the_last_and_changes_are_put_in_words() {
+        let v = |s: &[&str]| s.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert_eq!(toggle_value(&v(&["lisbon"]), "porto"), v(&["lisbon", "porto"]), "added at the end");
+        assert_eq!(toggle_value(&v(&["lisbon", "porto"]), "lisbon"), v(&["porto"]), "a chosen one is taken out");
+        assert!(removes_last("Backspace", "", 2));
+        assert!(!removes_last("Backspace", "li", 2), "Backspace edits typed text first");
+        assert!(!removes_last("Backspace", "", 0), "nothing to remove");
+        assert!(!removes_last("Delete", "", 2));
+        assert_eq!(change_note("Lisbon", true), "Lisbon added");
+        assert_eq!(change_note("Lisbon", false), "Lisbon removed");
+    }
+
+    #[test]
+    fn multiple_shows_each_value_as_a_removable_chip_over_a_multiselectable_list() {
+        fn app() -> Element {
+            rsx! { Combobox { id: "cities", label_id: "cities-label", name: "cities", options: cities(), multiple: true, values: vec!["porto".into(), "lisbon".into()] } }
+        }
+        let html = render(app);
+        assert!(html.starts_with(r#"<div class="combobox-multi">"#), "{html}");
+        assert!(html.contains(r#"<input type="hidden" name="cities" value="porto"/><input type="hidden" name="cities" value="lisbon"/>"#), "one hidden input a value: {html}");
+        let chips = &html[html.find(r#"<ul class="combobox-chips""#).expect("chips")..];
+        let chips = &chips[..chips.find("</ul>").unwrap()];
+        assert!(chips.find("Porto").unwrap() < chips.find("Lisbon").unwrap(), "in the order chosen: {chips}");
+        assert!(chips.contains(r#"aria-label="Remove Porto""#) && chips.contains(r#"aria-label="Remove Lisbon""#), "{chips}");
+        let list = tag(&html, "<ul class=\"dropdown-list");
+        assert!(list.contains(r#"aria-multiselectable="true""#), "{list}");
+        assert_eq!(html.matches(r#"aria-selected="true""#).count(), 2, "{html}");
+        assert_eq!(html.matches(r#"aria-selected="false""#).count(), 2, "{html}");
+        assert!(tag(&html, "<input class").contains(r#"value="""#), "the input holds only the typed text: {html}");
+        assert!(html.contains(r#"<span class="sr-only combobox-changes" aria-live="polite"></span>"#), "{html}");
+        fn none() -> Element {
+            rsx! { Combobox { options: cities(), multiple: true } }
+        }
+        let html = render(none);
+        assert!(!html.contains("combobox-chips") && !html.contains(r#"type="hidden""#), "{html}");
+        fn single() -> Element {
+            rsx! { Combobox { options: cities() } }
+        }
+        let html = render(single);
+        assert!(!html.contains("aria-multiselectable") && !html.contains("combobox-multi") && !html.contains("combobox-changes"), "{html}");
+    }
+
+    #[test]
     fn a_long_list_draws_at_most_a_hundred_options() {
         fn app() -> Element {
             let many: Vec<SelectOption> = (0..150).map(|i| SelectOption::new(format!("v{i}"), format!("Option {i}"))).collect();
@@ -570,12 +744,14 @@ mod tests {
             &[
                 "18rem", // the list's height, the same as the Select's from 48rem
                 "40dvh", // or less on a short screen, so it fits below a mid-screen input
-                "100%",  // the list's distance from the input: the input's own height
+                "100%",  // the list's distance from the input: the input's own height; a chip's widest
                 "50%",   // the chevron sits halfway down the input
                 "25%",   // the open chevron's turn, as the Select's
             ],
         );
         let css = css_guard::section("Combobox");
+        let chips = css_guard::rule(css, ".combobox-chips");
+        assert!(chips.contains("flex-wrap: wrap") && chips.contains("list-style: none"), "chips wrap on a phone: {chips}");
         let list = css_guard::rule(css, ".combobox .dropdown-list");
         assert!(list.contains("position: absolute") && list.contains("top: calc(100% + var(--space-1))") && list.contains("bottom: auto"), "{list}");
         assert!(css.contains(r#".combobox .dropdown-list[data-placement="top"]"#), "it opens upward when there is no room");

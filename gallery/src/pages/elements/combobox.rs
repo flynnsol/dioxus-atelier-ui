@@ -28,7 +28,17 @@ Combobox {
     value: tag(),
     oninput: move |v: String| tag.set(v),
 }
-Combobox { id: "combo-team", aria_label: "Team", options: teams, value: "design", disabled: true }   // no visible label, so name it; skipped by Tab"#;
+Combobox { id: "combo-team", aria_label: "Team", options: teams, value: "design", disabled: true }   // no visible label, so name it; skipped by Tab
+let mut topics = use_signal(|| vec!["accessibility".to_string()]);
+label { id: "combo-topics-label", r#for: "combo-topics", "Topics" }
+Combobox {
+    id: "combo-topics",
+    label_id: "combo-topics-label",
+    options: tags,
+    multiple: true,                      // picks are chips; Enter or a click adds or removes, the list stays open
+    values: topics(),
+    onchange: move |v: Vec<String>| topics.set(v),   // Backspace in the empty input removes the last chip
+}"#;
 
 pub fn demo() -> Element {
     rsx! { ComboboxDemo {} }
@@ -43,6 +53,7 @@ fn options(labels: &[&str]) -> Vec<SelectOption> {
 fn ComboboxDemo() -> Element {
     let mut city = use_signal(String::new);
     let mut tag = use_signal(String::new);
+    let mut topics = use_signal(|| vec!["accessibility".to_string()]);
     let cities = options(&["Amsterdam", "Berlin", "Bogotá", "Lagos", "Lima", "Lisbon", "London", "Osaka", "Oslo", "Seoul"]);
     let tags = options(&["Accessibility", "Bug", "Design", "Docs", "Motion", "Performance"]);
     let teams = options(&["Design", "Engineering"]);
@@ -65,7 +76,7 @@ fn ComboboxDemo() -> Element {
                 Combobox {
                     id: "combo-tag",
                     label_id: "combo-tag-label",
-                    options: tags,
+                    options: tags.clone(),
                     free_text: true,
                     empty_label: "No such tag yet",
                     placeholder: "Pick or type a tag",
@@ -78,7 +89,20 @@ fn ComboboxDemo() -> Element {
                 span { class: "field-label", aria_hidden: "true", "Team (disabled)" }
                 Combobox { id: "combo-team", aria_label: "Team", options: teams, value: "design", disabled: true }
             }
-            p { class: "muted", id: "combo-values", role: "status", "City: {shown(city())} · Tag: {shown(tag())}" }
+            div { style: "display: grid; gap: var(--space-2);",
+                label { class: "field-label", id: "combo-topics-label", r#for: "combo-topics", "Topics" }
+                Combobox {
+                    id: "combo-topics",
+                    label_id: "combo-topics-label",
+                    options: tags,
+                    multiple: true,
+                    placeholder: "Add topics",
+                    values: topics(),
+                    onchange: move |v: Vec<String>| topics.set(v),
+                }
+                p { class: "field-hint", "Pick as many as you like; Backspace in the empty box removes the last." }
+            }
+            p { class: "muted", id: "combo-values", role: "status", "City: {shown(city())} · Tag: {shown(tag())} · Topics: {topics().join(\", \")}" }
         }
     }
 }
@@ -90,17 +114,19 @@ mod tests {
     #[test]
     fn its_page_demonstrates_a_field_a_free_text_box_and_a_disabled_one_that_match_their_example() {
         let demo = demo_html("combobox");
-        assert_eq!(demo.matches(r#"class="dropdown combobox""#).count(), 3, "{demo}");
+        assert_eq!(demo.matches(r#"class="dropdown combobox""#).count(), 4, "{demo}");
+        assert!(demo.contains(r#"<div class="combobox-multi">"#) && demo.contains(r#"aria-multiselectable="true""#), "{demo}");
+        assert!(demo.contains(r#"aria-label="Remove Accessibility""#), "a chip to start with: {demo}");
         assert!(demo.contains(r#"<label class="field-label" for="combo-city" id="combo-city-label">"#) && demo.contains(r#"id="combo-city""#), "{demo}");
         assert!(demo.contains(r#"<label class="field-label" id="combo-tag-label" for="combo-tag">Tag</label>"#), "{demo}");
         assert!(demo.contains(r#"aria-labelledby="combo-tag-label""#) && demo.contains(r#"aria-labelledby="combo-city-label""#), "{demo}");
         assert!(!demo.contains("combobox-empty"), "every option shows while closed: {demo}");
         assert!(demo.contains(r#"id="combo-team""#) && demo.contains("disabled"), "{demo}");
         assert!(!demo.contains(r#"id="city""#), "the Select page's marker stays on its page");
-        for text in ["Combobox {", "FieldControl::Combobox", "free_text: true", "empty_label", "label_id", "aria_label", "disabled: true", "oninput"] {
+        for text in ["Combobox {", "FieldControl::Combobox", "free_text: true", "empty_label", "label_id", "aria_label", "disabled: true", "oninput", "multiple: true", "values:", "onchange"] {
             assert!(super::SNIPPET.contains(text), "the example leaves out {text:?}");
         }
-        for id in ["combo-city", "combo-tag", "combo-tag-label", "combo-team"] {
+        for id in ["combo-city", "combo-tag", "combo-tag-label", "combo-team", "combo-topics", "combo-topics-label"] {
             assert!(super::SNIPPET.contains(&format!("\"{id}\"")) && demo.contains(&format!("\"{id}\"")), "the example and the demo use {id}");
         }
         assert!(crate::snippets::all().contains(&super::SNIPPET));
