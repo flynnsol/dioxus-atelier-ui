@@ -24,6 +24,8 @@ PAGE = "/elements/data-table"
 TABLE = "#deployments"
 COUNT = "#deployments-count"
 ALL = "#deployments-all"
+SORTED = "#deployments-sorted"
+CHECKED = f"() => [...document.querySelectorAll('{TABLE} tbody tr[data-selected=true] th')].map(t => t.textContent)"
 FIRST_COLUMN = f"() => [...document.querySelectorAll('{TABLE} tbody th')].map(t => t.textContent)"
 
 
@@ -38,7 +40,8 @@ def tearDownModule():
 class DataTable(harness.BrowserCase):
     def ready(self, br, **kw):
         pg = self.open(br, PAGE, **kw)
-        pg.locator(TABLE).wait_for()
+        # data-ready is set by the table's first effect: the app has hydrated and its handlers are live.
+        pg.locator(".data-table-wrap[data-ready]").wait_for(state="attached")
         return pg
 
     def services(self, pg):
@@ -55,12 +58,14 @@ class DataTable(harness.BrowserCase):
         requests.focus()
         pg.keyboard.press("Enter")
         expect(self.th(pg, 2)).to_have_attribute("aria-sort", "ascending")
+        expect(pg.locator(SORTED)).to_have_text("Sorted by Requests, ascending.")   # the demo controls the sort
         self.assertEqual(self.services(pg), ["mailer", "billing", "search", "auth", "api-gateway", "cdn-edge"], f"{name}: by number, not as text")
         pg.keyboard.press("Space")
         expect(self.th(pg, 2)).to_have_attribute("aria-sort", "descending")
         self.assertEqual(self.services(pg)[0], "cdn-edge", name)
         requests.click()
         expect(self.th(pg, 2)).to_have_attribute("aria-sort", "none")
+        expect(pg.locator(SORTED)).to_have_text("In the order given.")
         self.assertEqual(self.services(pg), given, f"{name}: back to the given order")
         pg.locator("#deployments-sort-3").click()
         expect(self.th(pg, 3)).to_have_attribute("aria-sort", "ascending")
@@ -79,7 +84,8 @@ class DataTable(harness.BrowserCase):
         api.focus()
         pg.keyboard.press("Space")
         expect(api).to_have_attribute("aria-checked", "true")
-        expect(pg.locator(f"{TABLE} tbody tr").first).to_have_attribute("aria-selected", "true")
+        expect(pg.locator(f"{TABLE} tbody tr").first).to_have_attribute("data-selected", "true")
+        self.assertEqual(pg.locator(f"{TABLE} [aria-selected]").count(), 0, f"{name}: not allowed on a plain table's rows")
         expect(count).to_have_text("2 of 5 rows selected")
         pg.locator("#deployments-row-mail").click(modifiers=["Shift"])   # api to mailer: auth, billing, cdn too
         expect(count).to_have_text("All 5 rows selected")
@@ -90,6 +96,39 @@ class DataTable(harness.BrowserCase):
         expect(count).to_have_text("No rows selected")
         all_box.click()
         expect(count).to_have_text("All 5 rows selected")
+        self.assertEqual(pg.errs, [], name)
+
+    @per_browser
+    def test_a_selection_survives_a_sort_and_a_shift_range_follows_the_new_order(self, name, br):
+        pg = self.ready(br)
+        count = pg.locator(COUNT)
+        pg.locator("#deployments-row-auth").click()   # with cdn-edge: two
+        expect(count).to_have_text("2 of 5 rows selected")
+        self.assertEqual(sorted(pg.evaluate(CHECKED)), ["auth", "cdn-edge"], name)
+        pg.locator("#deployments-sort-2").click()   # by requests: mailer, billing, search, auth, api-gateway, cdn-edge
+        expect(self.th(pg, 2)).to_have_attribute("aria-sort", "ascending")
+        expect(count).to_have_text("2 of 5 rows selected")
+        self.assertEqual(pg.evaluate(CHECKED), ["auth", "cdn-edge"], f"{name}: the same rows, in the new order")
+        expect(pg.locator("#deployments-row-auth")).to_have_attribute("aria-checked", "true")
+        all_box = pg.locator(ALL)
+        all_box.click()   # some selected: select all
+        all_box.click()   # all: clear
+        expect(count).to_have_text("No rows selected")
+        pg.locator("#deployments-row-mail").click()
+        pg.locator("#deployments-row-auth").click(modifiers=["Shift"])   # mailer to auth in this order: billing too, not the paused search
+        expect(count).to_have_text("3 of 5 rows selected")
+        self.assertEqual(pg.evaluate(CHECKED), ["mailer", "billing", "auth"], name)
+        expect(pg.locator("#deployments-row-search")).to_have_attribute("aria-checked", "false")
+        self.assertEqual(pg.errs, [], name)
+
+    @per_browser
+    def test_every_sort_button_and_checkbox_is_a_44px_target_on_a_phone(self, name, br):
+        pg = self.ready(br, width=390, height=800)
+        controls = pg.evaluate(f"""() => [...document.querySelectorAll('{TABLE} .data-table-sort, {TABLE} .data-table-check')]
+          .map(b => {{ const r = b.getBoundingClientRect(); return [b.id, r.width, r.height] }})""")
+        self.assertEqual(len(controls), 4 + 7, name)
+        for ident, w, h in controls:
+            self.assertGreaterEqual(min(w, h), 43.99, f"{name} {ident}: {w}x{h}")
         self.assertEqual(pg.errs, [], name)
 
     @per_browser

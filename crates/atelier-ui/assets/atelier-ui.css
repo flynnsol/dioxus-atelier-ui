@@ -1317,8 +1317,12 @@ html:has(dialog.modal[open]) { overflow: hidden; scrollbar-gutter: stable; }
   cursor: inherit;
   transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
 }
+/* The same box drawn inside a larger control, which carries the state as data-checked (the DataTable's 44px boxes). */
+.checkbox-box[data-checked="true"], .checkbox-box[data-checked="mixed"],
 .checkbox-box[aria-checked="true"], .checkbox-box[aria-checked="mixed"] { background: var(--color-accent); border-color: var(--color-accent); }
+.checkbox-box[data-checked="true"] .checkbox-mark,
 .checkbox-box[aria-checked="true"] .checkbox-mark { width: 6px; height: 11px; border: solid currentColor; border-width: 0 2px 2px 0; transform: translateY(-10%) rotate(45deg); }
+.checkbox-box[data-checked="mixed"] .checkbox-mark,
 .checkbox-box[aria-checked="mixed"] .checkbox-mark { width: 10px; border-top: 2px solid currentColor; }
 @media (hover: hover) and (pointer: fine) {
   .checkbox:hover .checkbox-box[aria-checked="false"]:not(:disabled) { border-color: var(--color-accent-text); }
@@ -3868,8 +3872,10 @@ a.item-main[href], button.item-main:not(:disabled) { cursor: pointer; }
 
 /* DataTable: the Table's markup and styles (.table-scroll, .table, .table-row) with sort buttons in the headers, a
    column of 44px checkboxes and a polite count under the region. Cells keep the Table's padding round the 44px
-   controls, so neighbouring rows' boxes stay apart. The box is drawn like the Checkbox's, and on a selected (accent)
-   row it turns to the accent's contrast colour so it still shows. The empty state's text wraps in its wide cell. */
+   controls, so neighbouring rows' boxes stay apart. The box, tick and dash are the Checkbox's .checkbox-box (its state
+   as data-checked). A selected row is data-selected (aria-selected is not allowed on a plain table's row): it takes
+   the accent like the Table's selected row, and its box turns to the accent's contrast colour so it still shows. The
+   empty state's text wraps in its wide cell. */
 .data-table-wrap { display: grid; gap: var(--space-2); min-width: 0; }
 .data-table .data-table-check-cell { width: 0; padding-inline: var(--space-2); }
 .data-table-check {
@@ -3881,27 +3887,12 @@ a.item-main[href], button.item-main:not(:disabled) { cursor: pointer; }
   border: 0;
   border-radius: var(--radius-sm);
   background: none;
-  color: var(--color-accent-contrast);
   cursor: pointer;
 }
 .data-table-check:disabled { cursor: not-allowed; opacity: 0.6; }
 .data-table-check:focus-visible { outline: 2px solid var(--color-accent-text); outline-offset: -2px; }
-.data-table-box {
-  display: grid;
-  place-items: center;
-  width: calc(var(--space-4) + var(--space-1));
-  height: calc(var(--space-4) + var(--space-1));
-  border: 2px solid var(--color-text-muted);
-  border-radius: var(--radius-sm);
-  background: var(--color-surface);
-  transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
-}
-.data-table-check[aria-checked="true"] .data-table-box,
-.data-table-check[aria-checked="mixed"] .data-table-box { background: var(--color-accent); border-color: var(--color-accent); }
-/* The tick and the dash, drawn as in .checkbox-mark. */
-.data-table-check[aria-checked="true"] .data-table-box::after { content: ""; width: 6px; height: 11px; border: solid currentColor; border-width: 0 2px 2px 0; transform: translateY(-10%) rotate(45deg); }
-.data-table-check[aria-checked="mixed"] .data-table-box::after { content: ""; width: 10px; border-top: 2px solid currentColor; }
-.table-row[aria-selected="true"] .data-table-box { background: var(--color-accent-contrast); border-color: var(--color-accent-contrast); color: var(--color-accent); }
+.data-table .table-row[data-selected="true"] { background: var(--color-accent); color: var(--color-accent-contrast); }
+.data-table .table-row[data-selected="true"] .checkbox-box { background: var(--color-accent-contrast); border-color: var(--color-accent-contrast); color: var(--color-accent); }
 .data-table-sort {
   display: inline-flex;
   align-items: center;
@@ -3931,6 +3922,7 @@ a.item-main[href], button.item-main:not(:disabled) { cursor: pointer; }
 .data-table .data-table-empty td { height: auto; white-space: normal; }
 .data-table-count { margin: 0; color: var(--color-text-muted); font-size: var(--text-small); }
 @media (prefers-reduced-motion: reduce) {
-  .data-table-box, .data-table-sort { transition: none !important; }
+  .data-table-sort, .data-table .checkbox-box { transition: none !important; }
 }
+
 /* end DataTable */

@@ -2,6 +2,8 @@
 //! [`Table`](super::Table) keeps its own API; this is a separate component with its own column type.
 
 use std::cmp::Ordering;
+use std::collections::HashSet;
+use std::rc::Rc;
 
 use dioxus::prelude::*;
 
@@ -96,16 +98,83 @@ pub fn next_sort(current: DataSort, column: usize) -> DataSort {
     DataSort { column, direction }
 }
 
-/// A number read from a cell: everything but digits, the decimal point and a leading minus is dropped
-/// (`$1,200.50` is 1200.5, `-12%` is -12). `None` when no number is left.
+/// A number read from a cell, or `None` when the cell is not a number (then it sorts last).
+///
+/// Accepted, with spaces around the parts allowed: an optional sign (`-`, `+` or the minus sign `−`) before or after
+/// an optional currency symbol (`$`, `€`, `£`, `¥`, `₹`), or the whole number in parentheses for a negative amount
+/// (`(3)` is -3); digits, grouped in threes by commas or not (`12,840`, `12840`); an optional fraction after a dot
+/// (`.5`, `1200.50`); an optional exponent (`1e3`); then optionally `%`, `‰` or a unit of up to four letters (`ms`,
+/// `GB`). Anything else is not a number: text around or between numbers (`v2`, `v2 beta`, `10 of 20`, `1-2`) and a
+/// decimal comma (`1,5`), since a comma only groups thousands here; write European amounts with a dot.
 pub fn parse_number(cell: &str) -> Option<f64> {
-    let trimmed = cell.trim();
-    let negative = trimmed.starts_with('-') || trimmed.starts_with('\u{2212}');
-    let digits: String = trimmed.chars().filter(|c| c.is_ascii_digit() || *c == '.').collect();
-    if !digits.chars().any(|c| c.is_ascii_digit()) {
+    let mut s = cell.trim();
+    let mut negative = false;
+    if let Some(inner) = s.strip_prefix('(').and_then(|r| r.strip_suffix(')')) {
+        negative = true;
+        s = inner.trim();
+    }
+    let sign = |s: &mut &str, negative: &mut bool| -> bool {
+        if let Some(r) = s.strip_prefix('-').or_else(|| s.strip_prefix('\u{2212}')) {
+            *negative = !*negative;
+            *s = r.trim_start();
+            true
+        } else if let Some(r) = s.strip_prefix('+') {
+            *s = r.trim_start();
+            true
+        } else {
+            false
+        }
+    };
+    let signed = sign(&mut s, &mut negative);
+    if let Some(r) = ['$', '€', '£', '¥', '₹'].iter().find_map(|c| s.strip_prefix(*c)) {
+        s = r.trim_start();
+        if !signed {
+            sign(&mut s, &mut negative);
+        }
+    }
+    // The digits, grouped in threes by commas or not.
+    let b = s.as_bytes();
+    let mut at = 0;
+    let mut text = String::new();
+    let run = |from: usize| b[from..].iter().take_while(|c| c.is_ascii_digit()).count();
+    let first = run(0);
+    text.push_str(&s[..first]);
+    at += first;
+    while first > 0 && first <= 3 && b.get(at) == Some(&b',') {
+        if run(at + 1) != 3 {
+            return None;
+        }
+        text.push_str(&s[at + 1..at + 4]);
+        at += 4;
+    }
+    if b.get(at) == Some(&b',') {
         return None;
     }
-    let v: f64 = digits.parse().ok()?;
+    if b.get(at) == Some(&b'.') {
+        let frac = run(at + 1);
+        if frac == 0 {
+            return None;
+        }
+        text.push_str(&s[at..at + 1 + frac]);
+        at += 1 + frac;
+    }
+    if !text.chars().any(|c| c.is_ascii_digit()) {
+        return None;
+    }
+    if matches!(b.get(at), Some(b'e' | b'E')) {
+        let sign_len = usize::from(matches!(b.get(at + 1), Some(b'+' | b'-')));
+        let digits = run(at + 1 + sign_len);
+        if digits > 0 {
+            text.push_str(&s[at..at + 1 + sign_len + digits]);
+            at += 1 + sign_len + digits;
+        }
+    }
+    let rest = s[at..].trim_start();
+    let unit = rest.is_empty() || rest == "%" || rest == "‰" || (rest.chars().count() <= 4 && rest.chars().all(|c| c.is_alphabetic()));
+    if !unit {
+        return None;
+    }
+    let v: f64 = text.parse().ok()?;
     Some(if negative { -v } else { v })
 }
 
@@ -117,53 +186,61 @@ fn iso_date(cell: &str) -> Option<&str> {
     ok.then_some(c)
 }
 
-/// How two cells compare as `kind`, or `None` when either cannot be read as one (a blank, or text in a number
-/// column), which [`sort_rows`] puts last.
-fn compare_values(a: &str, b: &str, kind: SortKind) -> Option<Ordering> {
-    match kind {
-        SortKind::Text => {
-            let (a, b) = (a.trim(), b.trim());
-            if a.is_empty() || b.is_empty() {
-                return None;
-            }
-            Some(a.to_lowercase().cmp(&b.to_lowercase()).then_with(|| a.cmp(b)))
+/// What a cell sorts by, worked out once per cell per sort.
+#[derive(Clone, Debug, PartialEq)]
+pub enum SortKey {
+    /// Lowercased text, then the text itself to break ties.
+    Text(String, String),
+    /// A number.
+    Number(f64),
+    /// An ISO date (and anything after it).
+    Date(String),
+}
+
+impl SortKey {
+    fn cmp(&self, other: &Self) -> Ordering {
+        match (self, other) {
+            (SortKey::Text(a, x), SortKey::Text(b, y)) => a.cmp(b).then_with(|| x.cmp(y)),
+            (SortKey::Number(a), SortKey::Number(b)) => a.total_cmp(b),
+            (SortKey::Date(a), SortKey::Date(b)) => a.cmp(b),
+            _ => Ordering::Equal,
         }
-        SortKind::Number => Some(parse_number(a)?.total_cmp(&parse_number(b)?)),
-        SortKind::Date => Some(iso_date(a)?.cmp(iso_date(b)?)),
     }
 }
 
-/// Whether a cell can be read as `kind`.
-fn readable(cell: &str, kind: SortKind) -> bool {
+/// What `cell` sorts by as `kind`, or `None` when it cannot be read as one (a blank; text in a number or date column).
+///
+/// Text compares lowercased, character by character by code point, the same in every locale: so `é` sorts after
+/// `z`. Equal text in different case sorts capitals first (`Alpha` before `alpha`).
+pub fn sort_key(cell: &str, kind: SortKind) -> Option<SortKey> {
     match kind {
-        SortKind::Text => !cell.trim().is_empty(),
-        SortKind::Number => parse_number(cell).is_some(),
-        SortKind::Date => iso_date(cell).is_some(),
+        SortKind::Text => {
+            let t = cell.trim();
+            (!t.is_empty()).then(|| SortKey::Text(t.to_lowercase(), t.to_string()))
+        }
+        SortKind::Number => parse_number(cell).map(SortKey::Number),
+        SortKind::Date => iso_date(cell).map(|d| SortKey::Date(d.to_string())),
     }
 }
 
 /// The order to show `rows` in, as indices: sorted on `column` as `kind` in `direction`, or as given for
-/// `SortDirection::None`. The sort is stable (equal cells keep their order), and cells that cannot be read as `kind`
-/// (blanks, or text in a number or date column) go last in either direction, in their given order.
+/// `SortDirection::None`. Each cell's [`sort_key`] is worked out once. The sort is stable (equal cells keep their
+/// order), and cells that cannot be read as `kind` go last in either direction, in their given order.
 pub fn sort_rows(rows: &[TableRow], column: usize, kind: SortKind, direction: SortDirection) -> Vec<usize> {
-    let mut order: Vec<usize> = (0..rows.len()).collect();
     if direction == SortDirection::None {
-        return order;
+        return (0..rows.len()).collect();
     }
-    let cell = |i: usize| rows[i].cells.get(column).map(String::as_str).unwrap_or("");
-    order.sort_by(|a, b| {
-        let (ca, cb) = (cell(*a), cell(*b));
-        match (readable(ca, kind), readable(cb, kind)) {
-            (true, true) => {
-                let o = compare_values(ca, cb, kind).unwrap_or(Ordering::Equal);
-                if direction == SortDirection::Descending { o.reverse() } else { o }
-            }
-            (true, false) => Ordering::Less,
-            (false, true) => Ordering::Greater,
-            (false, false) => Ordering::Equal,
+    let mut keyed: Vec<(Option<SortKey>, usize)> = rows.iter().enumerate().map(|(i, r)| (r.cells.get(column).and_then(|c| sort_key(c, kind)), i)).collect();
+    keyed.sort_by(|(a, _), (b, _)| match (a, b) {
+        (Some(a), Some(b)) => {
+            let o = a.cmp(b);
+            if direction == SortDirection::Descending { o.reverse() } else { o }
         }
+        (Some(_), None) => Ordering::Less,
+        (None, Some(_)) => Ordering::Greater,
+        (None, None) => Ordering::Equal,
     });
-    order
+    keyed.into_iter().map(|(_, i)| i).collect()
 }
 
 /// The select-all box's state for `selected` of `total` selectable rows.
@@ -189,19 +266,23 @@ pub fn select_all_state(selected: usize, total: usize) -> SelectAll {
 /// The selection after the select-all box is pressed: every selectable key when some or none are selected, none of
 /// them when all are. Keys that are not selectable (disabled rows) are kept as they were.
 pub fn toggle_all(selected: &[String], selectable: &[String]) -> Vec<String> {
-    let all = selectable.iter().all(|k| selected.contains(k));
-    let kept = selected.iter().filter(|k| !selectable.contains(k)).cloned();
+    let chosen: HashSet<&str> = selected.iter().map(String::as_str).collect();
+    let pickable: HashSet<&str> = selectable.iter().map(String::as_str).collect();
+    let all = selectable.iter().all(|k| chosen.contains(k.as_str()));
+    let kept = selected.iter().filter(|k| !pickable.contains(k.as_str())).cloned();
     if all { kept.collect() } else { kept.chain(selectable.iter().cloned()).collect() }
 }
 
 /// The selection after the row `key` is set to `on`, and with `range_from` (a shift-click after another click) every
 /// selectable row shown between them as well, in the shown `order`.
 pub fn select_rows(selected: &[String], order: &[String], selectable: &[String], key: &str, on: bool, range_from: Option<&str>) -> Vec<String> {
+    let pickable: HashSet<&str> = selectable.iter().map(String::as_str).collect();
     let span: Vec<&String> = match range_from.and_then(|f| order.iter().position(|k| k == f)).zip(order.iter().position(|k| k == key)) {
-        Some((a, b)) => order[a.min(b)..=a.max(b)].iter().filter(|k| selectable.contains(k)).collect(),
+        Some((a, b)) => order[a.min(b)..=a.max(b)].iter().filter(|k| pickable.contains(k.as_str())).collect(),
         None => order.iter().filter(|k| *k == key).collect(),
     };
-    let mut out: Vec<String> = selected.iter().filter(|k| !span.contains(k)).cloned().collect();
+    let in_span: HashSet<&str> = span.iter().map(|k| k.as_str()).collect();
+    let mut out: Vec<String> = selected.iter().filter(|k| !in_span.contains(k.as_str())).cloned().collect();
     if on {
         out.extend(span.into_iter().cloned());
     }
@@ -217,26 +298,44 @@ pub fn selection_count(selected: usize, total: usize) -> String {
     }
 }
 
+/// A row key made safe for an element id: ASCII letters, digits, `-` and `_` are kept, anything else becomes `_`.
+/// Two keys that differ only there share an id, so keep keys to those characters if their ids matter.
+pub fn id_part(key: &str) -> String {
+    key.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' }).collect()
+}
+
 fn align_class(columns: &[DataColumn], i: usize) -> Option<&'static str> {
     (columns.get(i).map(|c| c.align) == Some(TableAlign::End)).then_some("table-cell--end")
+}
+
+/// The selection state every row's checkbox reads, shared rather than copied per row.
+struct Picks {
+    shown: Vec<String>,
+    selectable: Vec<String>,
+    chosen: Vec<String>,
 }
 
 /// A data table: the [`Table`](super::Table)'s semantic markup, scroll region and sticky header, plus sortable
 /// columns, row selection and an empty state.
 ///
 /// A sortable column's header is a button (44px) that cycles ascending, descending and unsorted, with `aria-sort` on
-/// its `<th>`; the sort is stable and typed by [`SortKind`] (see [`sort_rows`]). Pass `sort` to control it (with
-/// `onsort`, which receives each new [`DataSort`]), or leave it out and the table keeps its own.
+/// its `<th>`; the sort is stable and typed by [`SortKind`] (see [`sort_rows`]), and the sorted order is a memo of the
+/// rows and the sort. Pass `sort` to control it, with `onsort`, which receives each new [`DataSort`]; or leave both
+/// out and the table keeps its own.
 ///
 /// With `selectable`, each row starts with a 44px checkbox named after its first cell, and the header has a
-/// select-all box that is mixed when some rows are selected. Selected rows have `aria-selected="true"`; disabled rows
-/// (`TableRowState::Disabled`) cannot be selected. Shift-click selects or clears every row between the last box
-/// clicked and this one. A polite live region under the table says how many rows are selected. Pass `selected` (row
-/// keys) to control the selection, with `onselectionchange`; otherwise the rows marked `TableRowState::Selected`
-/// start selected and the table keeps its own.
+/// select-all box that is mixed when some rows are selected. A selected row is marked `data-selected="true"` and
+/// takes the accent (the checkbox's `aria-checked` carries the state for assistive technology: `aria-selected` is not
+/// allowed on a row of a plain table). Disabled rows (`TableRowState::Disabled`) cannot be selected and always show
+/// unticked. Shift-click selects or clears every row shown between the last box clicked and this one. A polite live
+/// region under the table says how many rows are selected. Pass `selected` (row keys) to control the selection, with
+/// `onselectionchange`; otherwise the rows marked `TableRowState::Selected` start selected, the table keeps its own,
+/// and keys that leave `rows` leave the selection.
 ///
-/// With no rows, the body is one row holding an [`EmptyState`] with `empty_title` and `empty_text`. On a phone the
-/// region scrolls sideways (it is named by the caption and a tab stop) with the header still sticky.
+/// Row keys must be unique (checked in debug builds), as must be each row's cell count against the columns; a box's
+/// id is `{id}-row-{key}` with the key made safe by [`id_part`]. With no rows, the body is one row holding an
+/// [`EmptyState`] with `empty_title` and `empty_text`. The scroll region is always a tab stop (as the Table's is),
+/// so a keyboard can scroll it on a phone, where it scrolls sideways with the header still sticky.
 #[component]
 pub fn DataTable(
     #[props(into)] caption: String,
@@ -252,47 +351,67 @@ pub fn DataTable(
     #[props(default = true)] sticky_header: bool,
     #[props(default)] id: String,
 ) -> Element {
+    debug_assert!(sort.is_none() || onsort.is_some(), "a controlled DataTable sort needs onsort, or its headers do nothing");
+    debug_assert!(rows.iter().map(|r| &r.key).collect::<HashSet<_>>().len() == rows.len(), "DataTable row keys must be unique");
+    debug_assert!(rows.iter().all(|r| r.cells.len() == columns.len()), "every DataTable row needs one cell per column");
     let base = non_empty(&id).unwrap_or_else(|| format!("data-table-{}", dioxus::core::current_scope_id().0));
     let initial: Vec<String> = rows.iter().filter(|r| r.state == TableRowState::Selected).map(|r| r.key.clone()).collect();
     let mut own_sort = use_signal(DataSort::default);
-    let own_selected = use_signal(move || initial);
+    let mut own_selected = use_signal(move || initial);
     let mut anchor = use_signal(|| None::<String>);
+    let mut ready = use_signal(|| false);
+    use_effect(move || ready.set(true));
+    let controlled = selected.is_some();
+    // Rows that go take their keys out of the table's own selection, and the Shift-click anchor resets.
+    use_effect(use_reactive((&rows,), move |(rows,)| {
+        let keys: HashSet<&str> = rows.iter().map(|r| r.key.as_str()).collect();
+        if !controlled && own_selected.peek().iter().any(|k| !keys.contains(k.as_str())) {
+            let kept: Vec<String> = own_selected.peek().iter().filter(|k| keys.contains(k.as_str())).cloned().collect();
+            own_selected.set(kept);
+        }
+        if anchor.peek().as_ref().is_some_and(|a| !keys.contains(a.as_str())) {
+            anchor.set(None);
+        }
+    }));
     let current_sort = match sort {
         Some(s) => s,
         None => own_sort(),
     };
+    let order = use_memo(use_reactive((&rows, &columns, &current_sort), |(rows, columns, s)| {
+        let order = match columns.get(s.column).and_then(|c| c.sort) {
+            Some(kind) => sort_rows(&rows, s.column, kind, s.direction),
+            None => (0..rows.len()).collect(),
+        };
+        Rc::new(order)
+    }))();
     let chosen: Vec<String> = match &selected {
         Some(keys) => keys.clone(),
         None => own_selected(),
     };
-
-    let kind = columns.get(current_sort.column).and_then(|c| c.sort);
-    let order = match kind {
-        Some(kind) => sort_rows(&rows, current_sort.column, kind, current_sort.direction),
-        None => (0..rows.len()).collect(),
-    };
-    let shown_keys: Vec<String> = order.iter().map(|i| rows[*i].key.clone()).collect();
+    let chosen_set: HashSet<&str> = chosen.iter().map(String::as_str).collect();
     let selectable_keys: Vec<String> = rows.iter().filter(|r| r.state != TableRowState::Disabled).map(|r| r.key.clone()).collect();
-    let count = chosen.iter().filter(|k| selectable_keys.contains(k)).count();
+    let count = selectable_keys.iter().filter(|k| chosen_set.contains(k.as_str())).count();
     let all_state = select_all_state(count, selectable_keys.len());
+    let picks = Rc::new(Picks { shown: order.iter().map(|i| rows[*i].key.clone()).collect(), selectable: selectable_keys, chosen: chosen.clone() });
 
     let caption_id = format!("{base}-caption");
     let class = if sticky_header { "table table--sticky data-table" } else { "table data-table" };
     let span = columns.len() + usize::from(selectable);
-    let controlled = selected.is_some();
     // Copy, so every checkbox can hold it: it copies the signal handle rather than borrowing it mutably.
     let commit = move |next: Vec<String>| {
-        let mut own = own_selected;
         if !controlled {
+            let mut own = own_selected;
             own.set(next.clone());
         }
         if let Some(h) = onselectionchange {
             h.call(next);
         }
     };
-    let (all_chosen, all_keys) = (chosen.clone(), selectable_keys.clone());
+    let all_picks = picks.clone();
+    let none_selectable = picks.selectable.is_empty();
+    let all_checked = match all_state { SelectAll::None => "false", SelectAll::Some => "mixed", SelectAll::All => "true" };
     rsx! {
-        div { class: "data-table-wrap",
+        div { class: "data-table-wrap", "data-ready": ready().then_some("true"),
             div { class: "table-scroll", role: "region", aria_labelledby: "{caption_id}", tabindex: "0",
                 table { class, id: non_empty(&id),
                     caption { id: "{caption_id}", "{caption}" }
@@ -306,10 +425,12 @@ pub fn DataTable(
                                         role: "checkbox",
                                         id: "{base}-all",
                                         aria_label: "Select all rows",
-                                        aria_checked: match all_state { SelectAll::None => "false", SelectAll::Some => "mixed", SelectAll::All => "true" },
-                                        disabled: selectable_keys.is_empty().then_some("true"),
-                                        onclick: move |_| commit(toggle_all(&all_chosen, &all_keys)),
-                                        span { class: "data-table-box", aria_hidden: "true" }
+                                        aria_checked: all_checked,
+                                        disabled: none_selectable.then_some("true"),
+                                        onclick: move |_| commit(toggle_all(&all_picks.chosen, &all_picks.selectable)),
+                                        span { class: "checkbox-box", "data-checked": all_checked, aria_hidden: "true",
+                                            span { class: "checkbox-mark" }
+                                        }
                                     }
                                 }
                             }
@@ -368,14 +489,15 @@ pub fn DataTable(
                             {
                                 let row = &rows[r];
                                 let disabled = row.state == TableRowState::Disabled;
-                                let on = chosen.contains(&row.key);
+                                let on = !disabled && chosen_set.contains(row.key.as_str());
                                 let name = row.cells.first().cloned().unwrap_or_else(|| row.key.clone());
-                                let (key, shown, keys, picked) = (row.key.clone(), shown_keys.clone(), selectable_keys.clone(), chosen.clone());
+                                let (key, picks) = (row.key.clone(), picks.clone());
+                                let checked = if on { "true" } else { "false" };
                                 rsx! {
                                     tr {
                                         key: "{row.key}",
                                         class: "table-row",
-                                        aria_selected: (selectable && !disabled).then_some(if on { "true" } else { "false" }),
+                                        "data-selected": (selectable && on).then_some("true"),
                                         aria_disabled: disabled.then_some("true"),
                                         if selectable {
                                             td { class: "data-table-check-cell",
@@ -383,16 +505,18 @@ pub fn DataTable(
                                                     class: "data-table-check",
                                                     r#type: "button",
                                                     role: "checkbox",
-                                                    id: "{base}-row-{row.key}",
+                                                    id: "{base}-row-{id_part(&row.key)}",
                                                     aria_label: "Select {name}",
-                                                    aria_checked: if on { "true" } else { "false" },
+                                                    aria_checked: checked,
                                                     disabled: disabled.then_some("true"),
                                                     onclick: move |e: MouseEvent| {
                                                         let from = if e.modifiers().shift() { anchor() } else { None };
-                                                        commit(select_rows(&picked, &shown, &keys, &key, !on, from.as_deref()));
+                                                        commit(select_rows(&picks.chosen, &picks.shown, &picks.selectable, &key, !on, from.as_deref()));
                                                         anchor.set(Some(key.clone()));
                                                     },
-                                                    span { class: "data-table-box", aria_hidden: "true" }
+                                                    span { class: "checkbox-box", "data-checked": checked, aria_hidden: "true",
+                                                        span { class: "checkbox-mark" }
+                                                    }
                                                 }
                                             }
                                         }
@@ -411,7 +535,7 @@ pub fn DataTable(
                 }
             }
             if selectable {
-                p { class: "data-table-count", id: "{base}-count", role: "status", aria_live: "polite", {selection_count(count, selectable_keys.len())} }
+                p { class: "data-table-count", id: "{base}-count", role: "status", aria_live: "polite", {selection_count(count, picks.selectable.len())} }
             }
         }
     }
@@ -457,6 +581,48 @@ mod tests {
         assert_eq!(parse_number("n/a"), None);
         assert_eq!(parse_number(""), None);
         assert_eq!(parse_number("."), None);
+    }
+
+    #[test]
+    fn a_number_is_one_numeric_token_with_an_optional_sign_currency_grouping_fraction_exponent_and_unit() {
+        for (cell, v) in [
+            ("1e3", 1000.0),
+            ("2.5E-1", 0.25),
+            ("$-5", -5.0),
+            ("-$5", -5.0),
+            ("(3)", -3.0),
+            ("($1,200)", -1200.0),
+            ("+7", 7.0),
+            ("€ 12", 12.0),
+            ("12,840", 12840.0),
+            ("1,234,567.89", 1234567.89),
+            (".5", 0.5),
+            ("12 ms", 12.0),
+            ("3.4 GB", 3.4),
+            ("45‰", 45.0),
+        ] {
+            assert_eq!(parse_number(cell), Some(v), "{cell}");
+        }
+        for cell in ["1,5", "v2", "v2 beta", "10 of 20", "1-2", "12,34", "1,2345", "5.", "abc", "$", "-", "12 apples", "1.2.3", "(3"] {
+            assert_eq!(parse_number(cell), None, "{cell}");
+        }
+    }
+
+    #[test]
+    fn sort_keys_are_worked_out_once_per_cell() {
+        assert_eq!(sort_key(" Éclair ", SortKind::Text), Some(SortKey::Text("éclair".into(), "Éclair".into())));
+        assert_eq!(sort_key("   ", SortKind::Text), None);
+        assert_eq!(sort_key("$3", SortKind::Number), Some(SortKey::Number(3.0)));
+        assert_eq!(sort_key("2026-01-02 09:00", SortKind::Date), Some(SortKey::Date("2026-01-02 09:00".into())));
+        assert_eq!(sort_key("Jan 2", SortKind::Date), None);
+        let accents = vec![TableRow::new("e", ["éclair"]), TableRow::new("z", ["zebra"]), TableRow::new("a", ["apple"])];
+        assert_eq!(sort_rows(&accents, 0, SortKind::Text, SortDirection::Ascending), vec![2, 1, 0], "by code point, é after z (documented)");
+    }
+
+    #[test]
+    fn a_key_is_made_safe_for_an_id() {
+        assert_eq!(id_part("api-gateway_2"), "api-gateway_2");
+        assert_eq!(id_part("a b/c\"d"), "a_b_c_d");
     }
 
     #[test]
@@ -522,7 +688,7 @@ mod tests {
     fn sortable_headers_are_buttons_with_aria_sort_on_their_th() {
         fn app() -> Element {
             let rows = vec![TableRow::new("a", ["Bo", "3", "x"]), TableRow::new("b", ["Al", "10", "y"])];
-            rsx! { DataTable { caption: "People", id: "p", columns: columns(), rows, sort: DataSort { column: 1, direction: SortDirection::Descending } } }
+            rsx! { DataTable { caption: "People", id: "p", columns: columns(), rows, sort: DataSort { column: 1, direction: SortDirection::Descending }, onsort: move |_| {} } }
         }
         let html = render(app);
         assert!(html.contains(r#"<div class="table-scroll" role="region" aria-labelledby="p-caption" tabindex="0"><table class="table table--sticky data-table" id="p">"#), "{html}");
@@ -545,8 +711,9 @@ mod tests {
         }
         let html = render(app);
         assert!(html.contains(r#"id="p-all" aria-label="Select all rows" aria-checked="mixed""#), "{html}");
-        assert!(html.contains(r#"<tr class="table-row" aria-selected="true"><td class="data-table-check-cell"><button class="data-table-check" type="button" role="checkbox" id="p-row-a" aria-label="Select Bo" aria-checked="true">"#), "{html}");
-        assert!(html.contains(r#"<tr class="table-row" aria-selected="false">"#), "{html}");
+        assert!(html.contains(r#"<tr class="table-row" data-selected="true"><td class="data-table-check-cell"><button class="data-table-check" type="button" role="checkbox" id="p-row-a" aria-label="Select Bo" aria-checked="true"><span class="checkbox-box" data-checked="true" aria-hidden="true">"#), "{html}");
+        assert!(html.contains(r#"<tr class="table-row"><td"#), "{html}");
+        assert!(!html.contains("aria-selected"), "not allowed on a row of a plain table: {html}");
         assert!(html.contains(r#"<tr class="table-row" aria-disabled="true">"#) && html.contains(r#"aria-label="Select Cy" aria-checked="false" disabled="true""#), "{html}");
         assert!(html.contains(r#"<p class="data-table-count" id="p-count" role="status" aria-live="polite">1 of 2 rows selected</p>"#), "{html}");
     }
@@ -559,6 +726,18 @@ mod tests {
         }
         let html = render(app);
         assert!(html.contains(r#"id="p-row-b" aria-label="Select Al" aria-checked="true""#) && html.contains(r#"id="p-row-a" aria-label="Select Bo" aria-checked="false""#), "{html}");
+    }
+
+    #[test]
+    fn a_disabled_row_shows_unticked_even_when_its_key_is_selected() {
+        fn app() -> Element {
+            let rows = vec![TableRow::new("a b", ["Bo"]).state(TableRowState::Disabled), TableRow::new("c", ["Al"])];
+            rsx! { DataTable { caption: "People", id: "p", columns: vec![DataColumn::text("Name")], rows, selectable: true, selected: vec!["a b".to_string(), "c".to_string()] } }
+        }
+        let html = render(app);
+        assert!(html.contains(r#"<tr class="table-row" aria-disabled="true"><td class="data-table-check-cell"><button class="data-table-check" type="button" role="checkbox" id="p-row-a_b" aria-label="Select Bo" aria-checked="false" disabled="true">"#), "{html}");
+        assert!(html.contains(r#"aria-label="Select all rows" aria-checked="true""#), "the one selectable row is selected: {html}");
+        assert!(html.contains("1 of 1 row selected"), "{html}");
     }
 
     #[test]
@@ -575,15 +754,18 @@ mod tests {
 
     #[test]
     fn data_tables_are_styled_from_tokens_with_44px_controls_and_hold_still_for_reduced_motion() {
-        // 44px: the touch targets; 2px: the box's border and the focus ring; 6px, 11px, 10px and -10%: the tick and
-        // the dash, drawn as the Checkbox draws them.
-        css::assert_tokens_only("DataTable", &["44px", "2px", "6px", "11px", "10px", "10%"]);
+        // 44px: the touch targets; 2px: the focus ring.
+        css::assert_tokens_only("DataTable", &["44px", "2px"]);
         let section = css::section("DataTable");
         let check = css::rule(section, ".data-table-check");
         assert!(check.contains("min-width: 44px") && check.contains("min-height: 44px"), "{check}");
         assert!(css::rule(section, ".data-table-sort").contains("min-height: 44px"));
-        assert!(section.contains(r#".data-table-check[aria-checked="mixed"] .data-table-box"#), "a mixed look");
-        assert!(section.contains(r#".table-row[aria-selected="true"] .data-table-box"#), "the box stands out on a selected row");
+        let boxes = crate::styles::COMPONENTS_SRC;
+        assert!(boxes.contains(r#".checkbox-box[data-checked="mixed"] .checkbox-mark"#), "the box, tick and dash are the Checkbox's");
+        assert!(boxes.contains(r#".checkbox-box[data-checked="true"], .checkbox-box[data-checked="mixed"]"#));
+        assert!(css::rule(section, r#".data-table .table-row[data-selected="true"]"#).contains("var(--color-accent)"), "a selected row takes the accent");
+        assert!(section.contains(r#".data-table .table-row[data-selected="true"] .checkbox-box"#), "the box stands out on a selected row");
+        assert!(!section.contains("[aria-selected"), "no rule keys on aria-selected");
         assert!(section.contains(r#".data-table-sort[data-direction="ascending"] .data-table-sort-icon"#));
     }
 }

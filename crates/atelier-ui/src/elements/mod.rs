@@ -92,7 +92,7 @@ pub use code_block::CodeBlock;
 pub use combobox::Combobox;
 pub use command_palette::{command_composing, command_key, command_results, command_score, command_status, CommandGroup, CommandItem, CommandKey, CommandPalette, CommandShortcut, COMMAND_PALETTE_MAX};
 pub use confirmation::{Confirmation, ConfirmationDecision};
-pub use data_table::{next_sort, parse_number, select_all_state, select_rows, selection_count, sort_rows, toggle_all, DataColumn, DataSort, DataTable, SelectAll, SortDirection, SortKind};
+pub use data_table::{id_part, next_sort, parse_number, select_all_state, select_rows, selection_count, sort_key, sort_rows, toggle_all, DataColumn, DataSort, DataTable, SelectAll, SortDirection, SortKey, SortKind};
 pub use date_picker::{check_typed_date, DatePicker, DateProblem};
 pub use drawer::{drag_distance, should_close, Drawer, DrawerSide, Sheet};
 pub use empty_state::EmptyState;
