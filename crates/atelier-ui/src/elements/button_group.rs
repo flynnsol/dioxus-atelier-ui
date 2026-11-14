@@ -34,9 +34,31 @@ pub fn ButtonGroup(
     #[props(default)] attached: bool,
     children: Element,
 ) -> Element {
+    // An attached row may wrap; its id lets the script round the ends of every line, not only the first and last.
+    let wraps = attached && orientation == ButtonGroupOrientation::Horizontal;
+    let id = wraps.then(|| format!("button-group-{}", dioxus::core::current_scope_id().0));
+    let script = id.as_deref().map(line_ends_script);
+    use_effect(move || {
+        if let Some(script) = &script {
+            document::eval(script);
+        }
+    });
     rsx! {
-        div { class: button_group_class(orientation, attached), role: "group", aria_label: "{label}", {children} }
+        div { class: button_group_class(orientation, attached), role: "group", aria_label: "{label}", id, {children} }
     }
+}
+
+/// Marks the first and last button of each line of the group `id` with `data-line-start` and `data-line-end`, again
+/// whenever it resizes or its buttons change. A button starts a line when its centre is lower than the one before.
+fn line_ends_script(id: &str) -> String {
+    format!(
+        "(() => {{ const g = document.getElementById('{id}'); if (!g || g.dataset.lines) return; g.dataset.lines = 'on';
+  const mid = b => b.offsetTop + b.offsetHeight / 2;
+  const mark = () => {{ const bs = [...g.children]; bs.forEach((b, i) => {{
+    b.toggleAttribute('data-line-start', i === 0 || Math.abs(mid(bs[i - 1]) - mid(b)) > 4);
+    b.toggleAttribute('data-line-end', i === bs.length - 1 || Math.abs(mid(bs[i + 1]) - mid(b)) > 4) }}) }};
+  new ResizeObserver(mark).observe(g); new MutationObserver(mark).observe(g, {{ childList: true }}); mark() }})()"
+    )
 }
 
 #[cfg(test)]
@@ -91,5 +113,26 @@ mod tests {
             assert!(!body.contains('#') && !body.contains("min-height") && !body.contains("height:"), "{rule}: {body}");
         }
         assert!(declarations(".button-group--attached > .btn:focus-visible").contains("z-index"), "focus ring on top");
+    }
+
+    #[test]
+    fn a_wrapped_attached_row_rounds_the_ends_of_every_line() {
+        // CSS cannot see where a row wraps, so a script marks the first and last button of each line, and the CSS
+        // rounds those as it rounds the first and last child (DAU-185).
+        fn app() -> Element {
+            rsx! {
+                ButtonGroup { label: "Sizes", attached: true, Button { "S" } }
+                ButtonGroup { label: "Plain", Button { "A" } }
+            }
+        }
+        let html = render(app);
+        assert_eq!(html.matches(r#"id="button-group-"#).count(), 1, "only an attached row needs it: {html}");
+        let script = line_ends_script("g1");
+        assert!(script.contains("getElementById('g1')") && script.contains("ResizeObserver") && script.contains("MutationObserver"), "{script}");
+        assert!(script.contains("data-line-start") && script.contains("data-line-end"), "{script}");
+        let start = declarations(".button-group--horizontal.button-group--attached > .btn[data-line-start]");
+        assert!(start.contains("border-start-start-radius: var(--radius-pill)") && start.contains("border-end-start-radius: var(--radius-pill)"), "{start}");
+        let end = declarations(".button-group--horizontal.button-group--attached > .btn[data-line-end]");
+        assert!(end.contains("border-start-end-radius: var(--radius-pill)") && end.contains("border-end-end-radius: var(--radius-pill)"), "{end}");
     }
 }

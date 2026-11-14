@@ -196,5 +196,8 @@ mod tests {
         let overlap = declarations(".avatar-group > .avatar + .avatar");
         assert!(overlap.contains("margin-inline-start: calc("), "{overlap}");
         assert!(declarations(".avatar-group > .avatar").contains("var(--color-bg)"));
+        // The next circle covers 30% of each but the last, plus its 2px ring: the initials centre in the rest (DAU-185).
+        let initials = declarations(".avatar-group > .avatar:not(:last-child) > .avatar-initials");
+        assert!(initials.contains("margin-inline-end: calc(var(--avatar-size) * 0.3 + 2px)"), "{initials}");
     }
 }

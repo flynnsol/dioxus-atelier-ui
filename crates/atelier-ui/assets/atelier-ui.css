@@ -1570,6 +1570,8 @@ html:has(dialog.modal[open]) { overflow: hidden; scrollbar-gutter: stable; }
 .avatar-group > .avatar + .avatar {
   margin-inline-start: calc(var(--avatar-size) * -0.3);
 }
+/* The next circle and its 2px ring cover the end of each one but the last, so its initials centre in what shows. */
+.avatar-group > .avatar:not(:last-child) > .avatar-initials { margin-inline-end: calc(var(--avatar-size) * 0.3 + 2px); }
 .avatar-overflow { color: var(--color-text-muted); font-family: var(--font-body); }
 
 /* Slider: a native <input type="range"> inside its <label>. The input is the 44px target; the track
@@ -1666,6 +1668,9 @@ html:has(dialog.modal[open]) { overflow: hidden; scrollbar-gutter: stable; }
 .button-group--vertical.button-group--attached > .btn + .btn { margin-block-start: -1px; }
 .button-group--horizontal.button-group--attached > .btn:first-child { border-start-start-radius: var(--radius-pill); border-end-start-radius: var(--radius-pill); }
 .button-group--horizontal.button-group--attached > .btn:last-child { border-start-end-radius: var(--radius-pill); border-end-end-radius: var(--radius-pill); }
+/* Wrapped, each line's ends round too: ButtonGroup's script marks them (CSS cannot see where a line breaks). */
+.button-group--horizontal.button-group--attached > .btn[data-line-start] { border-start-start-radius: var(--radius-pill); border-end-start-radius: var(--radius-pill); }
+.button-group--horizontal.button-group--attached > .btn[data-line-end] { border-start-end-radius: var(--radius-pill); border-end-end-radius: var(--radius-pill); }
 .button-group--vertical.button-group--attached > .btn:first-child { border-start-start-radius: var(--radius-card); border-start-end-radius: var(--radius-card); }
 .button-group--vertical.button-group--attached > .btn:last-child { border-end-start-radius: var(--radius-card); border-end-end-radius: var(--radius-card); }
 @media (hover: hover) and (pointer: fine) {
