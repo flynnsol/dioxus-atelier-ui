@@ -1341,7 +1341,7 @@ html:has(dialog.modal[open]) { overflow: hidden; scrollbar-gutter: stable; }
 /* Checkbox: a <button role="checkbox"> inside its <label>. The whole label is the 44px target; the box
    fills with the accent when checked (a tick) or mixed (a dash). Colours come from tokens, so it follows
    the light and dark themes. */
-.checkbox { display: inline-flex; align-items: center; gap: var(--space-3); min-height: 44px; cursor: pointer; }
+.checkbox { display: inline-flex; align-items: center; gap: var(--space-3); min-width: 44px; min-height: 44px; cursor: pointer; }
 .checkbox:has(.checkbox-box:disabled) { opacity: 0.6; cursor: not-allowed; }
 .checkbox-box {
   position: relative;
@@ -1358,9 +1358,16 @@ html:has(dialog.modal[open]) { overflow: hidden; scrollbar-gutter: stable; }
   cursor: inherit;
   transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
 }
-/* The box stays small but is itself a 44px target, as Badge's remove button: a 44px square round it (inset from
-   the padding box, so less its 2px border). The label's 44px height holds it, so stacked rows' squares do not meet. */
-.checkbox > .checkbox-box::after { content: ""; position: absolute; inset: calc((1.25rem - 44px) / 2 - 2px); }
+/* The box stays small but is itself a 44px target, as Badge's remove button: a 44px square (insets are from the
+   padding box, so they allow for the 2px border) level with the box, from its start edge, which is the label's,
+   over the gap towards the text. The label is at least 44px wide and tall, so the square never leaves it: it cannot
+   sit over a neighbour, and stacked rows' squares do not meet. */
+.checkbox > .checkbox-box::after {
+  content: "";
+  position: absolute;
+  inset-block: calc((1.25rem - 44px) / 2 - 2px);
+  inset-inline: -2px calc(1.25rem - 46px);
+}
 /* The same box drawn inside a larger control, which carries the state as data-checked (the DataTable's 44px boxes). */
 .checkbox-box[data-checked="true"], .checkbox-box[data-checked="mixed"],
 .checkbox-box[aria-checked="true"], .checkbox-box[aria-checked="mixed"] { background: var(--color-accent); border-color: var(--color-accent); }

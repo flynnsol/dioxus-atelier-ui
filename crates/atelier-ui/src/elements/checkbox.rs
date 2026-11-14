@@ -128,13 +128,17 @@ mod tests {
     }
 
     #[test]
-    fn the_small_box_itself_takes_a_44px_square_round_it() {
-        // As Badge's remove button: the box stays small, a 44px ::after round it is the button's own hit area. Only
-        // in a Checkbox: the DataTable draws the same box inside its own 44px button.
+    fn the_small_box_itself_takes_a_44px_square_inside_its_label() {
+        // As Badge's remove button: the box stays small, a 44px ::after is the button's own hit area. Only in a
+        // Checkbox: the DataTable draws the same box inside its own 44px button. The square starts at the box's
+        // start edge (the label's) and reaches over the gap towards the text, never out past the label's start, and
+        // the label is at least 44px wide, so it never reaches a neighbour outside the label either.
         assert!(declarations(".checkbox-box").contains("position: relative"));
+        assert!(declarations(".checkbox").contains("min-width: 44px"));
         let hit = declarations(".checkbox > .checkbox-box::after");
         assert!(hit.contains(r#"content: """#) && hit.contains("position: absolute"), "{hit}");
-        assert!(hit.contains("inset: calc((1.25rem - 44px) / 2 - 2px)"), "44px from the border box: {hit}");
+        assert!(hit.contains("inset-block: calc((1.25rem - 44px) / 2 - 2px)"), "44px tall round the box: {hit}");
+        assert!(hit.contains("inset-inline: -2px calc(1.25rem - 46px)"), "44px wide from the box's start edge: {hit}");
     }
 
     #[test]
