@@ -213,7 +213,7 @@ pub fn tree_expanded(open: &[String], ids: &[String], add: bool) -> Vec<String> 
 }
 
 /// Whether the element `id` is laid out right to left, so the arrows mirror. Off the browser, never.
-fn is_rtl(id: &str) -> bool {
+pub(crate) fn is_rtl(id: &str) -> bool {
     #[cfg(target_arch = "wasm32")]
     {
         let window = web_sys::window();

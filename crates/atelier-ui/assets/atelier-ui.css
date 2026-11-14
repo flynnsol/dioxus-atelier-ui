@@ -4558,11 +4558,41 @@ a.item-main[href], button.item-main:not(:disabled) { cursor: pointer; }
 .rating-star[data-fill="empty"] .rating-star-fill { display: none; }
 .rating-star[data-fill="half"] .rating-star-fill { clip-path: inset(0 50% 0 0); }
 [dir="rtl"] .rating-star[data-fill="half"] .rating-star-fill { clip-path: inset(0 0 0 50%); }
+/* Half stars: a star's cell is two token steps wide and holds two radios side by side, each half of it (wide enough
+   for the WCAG minimum target, as tall as the others), placed by logical insets so the start half is on the right
+   right to left. The star is drawn once beneath them and lets presses through. */
+.rating.rating--half { margin-inline: calc(var(--space-6) / -2); }
+.rating--half .rating-cell { position: relative; min-width: calc(var(--space-6) * 2); cursor: default; }
+.rating--half .rating-star { pointer-events: none; }
+.rating-half { position: absolute; inset-block: 0; width: 50%; border-radius: var(--radius-sm); cursor: pointer; }
+.rating-half[data-half="start"] { inset-inline-start: 0; }
+.rating-half[data-half="end"] { inset-inline-end: 0; }
+.rating-half:focus-visible { outline: 2px solid var(--color-accent-text); outline-offset: -2px; }
+/* The optional Clear button: a 44px target after the stars, wrapping under them on a narrow screen. */
+.rating-with-clear { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); max-width: 100%; }
+.rating-clear {
+  display: inline-grid;
+  place-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  background: none;
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--text-small);
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+.rating-clear:focus-visible { outline: 2px solid var(--color-accent-text); outline-offset: 2px; }
+.rating-clear:disabled { color: var(--color-text-muted); cursor: not-allowed; }
 @media (hover: hover) and (pointer: fine) {
   .rating:not(.rating--readonly) .rating-cell:hover { background: var(--color-surface-alt); }
+  .rating-clear:not(:disabled):hover { background: var(--color-surface-alt); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .rating .rating-cell { transition: none !important; }
+  .rating .rating-cell, .rating-clear { transition: none !important; }
 }
 /* end Rating */
 

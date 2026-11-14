@@ -1,7 +1,8 @@
 """Browser tests for Rating (DAU-125): the input is a radio group with one tab stop whose stars are picked by click,
 Enter and Space and stepped by the arrows, Home and End with focus following; the display is one image named
-"Rated 4.5 out of 5" with a half-filled star; each star is a 44px target and the demo fits a phone. In Chromium and
-Firefox. Run from the repo root:
+"Rated 4.5 out of 5" with a half-filled star; each star is a 44px target and the demo fits a phone. DAU-187: right to
+left the Left and Right arrows swap, half stars are two named radios a star stepping by 0.5, and Clear sets no
+rating. In Chromium and Firefox. Run from the repo root:
 
     .venv/bin/python tests/browser/test_rating.py
 
@@ -103,6 +104,70 @@ class Rating(harness.BrowserCase):
         expect(display.locator('.rating-star[data-fill="half"]')).to_have_count(1)
         clip = pg.evaluate("getComputedStyle(document.querySelector('#rating-demo-display [data-fill=half] .rating-star-fill')).clipPath")
         self.assertIn("50%", clip)
+
+    @per_browser
+    def test_right_to_left_arrow_left_adds_a_star(self, name, br):
+        pg = self.open(br, PAGE)
+        pg.wait_for_selector("#rating-demo-3[data-dioxus-id]")
+        pg.evaluate("document.querySelector('#rating-demo').parentElement.dir = 'rtl'")
+        pg.locator("#rating-demo-3").focus()
+        pg.keyboard.press("ArrowLeft")
+        self.checked(pg, 4)
+        expect(pg.locator("#rating-demo-4")).to_be_focused()
+        pg.keyboard.press("ArrowRight")
+        pg.keyboard.press("ArrowRight")
+        self.checked(pg, 2)
+        pg.keyboard.press("ArrowUp")                            # up and down do not mirror
+        self.checked(pg, 3)
+        self.assertEqual(pg.errs, [])
+
+    @per_browser
+    def test_half_stars_step_by_a_half_and_each_half_is_a_named_radio(self, name, br):
+        pg = self.open(br, PAGE)
+        half, said = pg.locator("#rating-half"), pg.locator("#rating-half-value")
+        pg.wait_for_selector("#rating-half-7[data-dioxus-id]")
+        expect(half.locator("[role=radio]")).to_have_count(10)
+        expect(pg.locator("#rating-half-7")).to_have_attribute("aria-checked", "true")
+        expect(pg.locator("#rating-half-7")).to_have_accessible_name("3.5 stars")
+        pg.locator("#rating-half-7").focus()
+        pg.keyboard.press("ArrowRight")
+        expect(said).to_have_text("You gave it 4 of 5 stars.")
+        expect(pg.locator("#rating-half-8")).to_be_focused()
+        expect(half.locator('.rating-star[data-fill="full"]')).to_have_count(4)
+        pg.keyboard.press("ArrowLeft")
+        pg.keyboard.press("ArrowLeft")
+        expect(said).to_have_text("You gave it 3 of 5 stars.")
+        # A press on the start side of the second star, through its drawing, picks one and a half.
+        box = half.locator(".rating-cell").nth(1).bounding_box()
+        pg.mouse.click(box["x"] + box["width"] * 0.3, box["y"] + box["height"] / 2)
+        expect(said).to_have_text("You gave it 1.5 of 5 stars.")
+        expect(half.locator('.rating-star[data-fill="half"]')).to_have_count(1)
+        for r in half.locator("[role=radio]").all():
+            b = r.bounding_box()
+            self.assertGreaterEqual(b["width"], 23.99)
+            self.assertGreaterEqual(b["height"], 43.99)
+        pg.evaluate("document.querySelector('#rating-half').parentElement.dir = 'rtl'")
+        start, end = pg.locator("#rating-half-1").bounding_box(), pg.locator("#rating-half-2").bounding_box()
+        self.assertGreater(start["x"], end["x"], "right to left, the start half is on the right")
+        self.assertEqual(pg.errs, [])
+
+    @per_browser
+    def test_clear_sets_no_rating_and_hands_focus_to_the_first_star(self, name, br):
+        pg = self.open(br, PAGE)
+        clear = pg.get_by_role("button", name="Clear rating")
+        pg.wait_for_selector("#rating-half-7[data-dioxus-id]")
+        expect(clear).to_be_enabled()
+        self.assertGreaterEqual(min(clear.bounding_box()["width"], clear.bounding_box()["height"]), 43.99)
+        clear.focus()
+        pg.keyboard.press("Enter")
+        expect(pg.locator("#rating-half-value")).to_have_text("Not rated yet.")
+        expect(pg.locator("#rating-half [aria-checked=true]")).to_have_count(0)
+        expect(clear).to_be_disabled()
+        expect(pg.locator("#rating-half-1")).to_be_focused()
+        expect(pg.locator('#rating-half [tabindex="0"]')).to_have_attribute("id", "rating-half-1")
+        pg.keyboard.press("End")
+        expect(pg.locator("#rating-half-value")).to_have_text("You gave it 5 of 5 stars.")
+        self.assertEqual(pg.errs, [])
 
     @per_browser
     def test_each_star_is_a_44px_target_and_the_demo_fits_a_phone(self, name, br):
