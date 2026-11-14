@@ -3224,6 +3224,126 @@ html:has(dialog.alert-dialog[open]) { overflow: hidden; scrollbar-gutter: stable
 }
 /* end HoverCard */
 
+/* DropdownMenu: the Popover's 44px .popover-trigger with a chevron, opening a role="menu" panel of 44px items. The
+   panel and the items are shared with ContextMenu. Phone first, like the popover panel: the open menu is a sheet at
+   the bottom of the screen (the top when the trigger is in the lower half: data-sheet, set by keep_clear_script in
+   popover.rs), above the toast region, and a submenu opens in place under its item. From 48rem the menu drops under
+   (or over) its trigger, flipped and shifted by Rust (--dropdown-menu-shift) to stay on screen, and a submenu opens
+   beside its item (.dropdown-menu-sub--start when there is no room on the end side). Closed it is display: none, so
+   it takes no room and its items are out of the tab order; allow-discrete keeps it shown while it fades out. Focus
+   is the highlight: the focused item takes the alternate surface (and a ring from the keyboard); a disabled item is
+   muted, not faded. A tick marks a checked checkbox item and a dot the chosen radio item. Tokens only; the lengths
+   of its own are listed with their reasons in dropdown_menu.rs. Reduced motion drops the fade, slide and turns. */
+.dropdown-menu { position: relative; display: inline-flex; }
+.dropdown-menu-chevron, .dropdown-menu-sub-chevron { width: var(--space-4); height: var(--space-4); flex: none; transition: transform var(--dur-fast) var(--ease-out); }
+.dropdown-menu[data-state="open"] > .dropdown-menu-trigger .dropdown-menu-chevron { transform: rotate(180deg); }
+.dropdown-menu-panel {
+  position: fixed;
+  inset: auto var(--space-4) calc(var(--space-4) + env(safe-area-inset-bottom));
+  z-index: 40;
+  max-height: 60dvh;
+  overflow-y: auto;
+  padding: var(--space-1);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  text-align: start;
+  box-shadow: 0 var(--space-3) var(--space-8) color-mix(in srgb, var(--color-text) 16%, transparent);
+  display: none;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(var(--space-1));
+  transition: opacity var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out), visibility var(--dur-fast), display var(--dur-fast);
+  transition-behavior: allow-discrete;
+}
+.dropdown-menu-panel[data-sheet="top"] { inset: calc(var(--space-4) + env(safe-area-inset-top)) var(--space-4) auto; }
+.dropdown-menu[data-state="open"] > .dropdown-menu-panel,
+.dropdown-menu-sub[data-state="open"] > .dropdown-menu-panel { display: block; opacity: 1; visibility: visible; pointer-events: auto; transform: none; }
+@starting-style {
+  .dropdown-menu[data-state="open"] > .dropdown-menu-panel,
+  .dropdown-menu-sub[data-state="open"] > .dropdown-menu-panel { opacity: 0; transform: translateY(var(--space-1)); }
+}
+.dropdown-menu-subpanel {
+  position: static;
+  inset: auto;
+  max-height: none;
+  overflow: visible;
+  margin-inline-start: var(--space-4);
+  padding: 0;
+  border: 0;
+  border-inline-start: 1px solid var(--color-border);
+  border-radius: var(--radius-none);
+  box-shadow: none;
+}
+.dropdown-menu-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 44px;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-sm);
+  color: var(--color-text);
+  cursor: pointer;
+  user-select: none;
+  outline: none;
+}
+.dropdown-menu-item:focus { background: var(--color-surface-alt); }
+.dropdown-menu-item:focus-visible { outline: 2px solid var(--color-accent-text); outline-offset: -2px; }
+.dropdown-menu-item[aria-disabled="true"] { color: var(--color-text-muted); cursor: not-allowed; }
+.dropdown-menu-item-label { flex: 1; min-width: 0; }
+.dropdown-menu-check { display: inline-grid; place-items: center; flex: none; width: var(--space-4); height: var(--space-4); }
+.dropdown-menu-item[aria-checked="true"] > .dropdown-menu-check::before { content: ""; }
+[role="menuitemcheckbox"] > .dropdown-menu-check::before {
+  width: calc(var(--space-1) + var(--space-1) / 2);
+  height: var(--space-3);
+  margin-block-end: var(--space-1);
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+[role="menuitemradio"] > .dropdown-menu-check::before { width: var(--space-2); height: var(--space-2); border-radius: var(--radius-pill); background: currentColor; }
+.dropdown-menu-label { padding: var(--space-2) var(--space-3) var(--space-1); color: var(--color-text-muted); font-size: var(--text-small); font-weight: 600; }
+.dropdown-menu-separator { height: 1px; margin: var(--space-1) 0; background: var(--color-border); }
+.dropdown-menu-sub-chevron { margin-inline-start: auto; }
+.dropdown-menu-sub[data-state="open"] > .dropdown-menu-sub-trigger .dropdown-menu-sub-chevron { transform: rotate(180deg); }
+@media (min-width: 48rem) {
+  .dropdown-menu-panel, .dropdown-menu-panel[data-sheet] {
+    position: absolute;
+    inset: auto;
+    z-index: 30;
+    min-width: max(100%, 12rem);
+    width: max-content;
+    max-width: min(20rem, 100vw - var(--space-8));
+    max-height: none;
+    overflow: visible;
+  }
+  .dropdown-menu--bottom > .dropdown-menu-panel { top: calc(100% + var(--space-2)); inset-inline-start: var(--dropdown-menu-shift, 0); }
+  .dropdown-menu--top > .dropdown-menu-panel { bottom: calc(100% + var(--space-2)); inset-inline-start: var(--dropdown-menu-shift, 0); }
+  .dropdown-menu-sub { position: relative; }
+  .dropdown-menu-subpanel {
+    top: calc(-1 * var(--space-1) - 1px);
+    inset-inline-start: calc(100% + var(--space-1));
+    min-width: 12rem;
+    margin: 0;
+    padding: var(--space-1);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    box-shadow: 0 var(--space-3) var(--space-8) color-mix(in srgb, var(--color-text) 16%, transparent);
+  }
+  .dropdown-menu-sub--start > .dropdown-menu-subpanel { inset-inline-start: auto; inset-inline-end: calc(100% + var(--space-1)); }
+  .dropdown-menu-sub-chevron,
+  .dropdown-menu-sub[data-state="open"] > .dropdown-menu-sub-trigger .dropdown-menu-sub-chevron { transform: rotate(-90deg); }
+  [dir="rtl"] .dropdown-menu-sub-chevron,
+  [dir="rtl"] .dropdown-menu-sub[data-state="open"] > .dropdown-menu-sub-trigger .dropdown-menu-sub-chevron { transform: rotate(90deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dropdown-menu-panel { transition: visibility 0s linear; transform: none; }
+  .dropdown-menu-chevron, .dropdown-menu-sub-chevron { transition: none; }
+}
+/* end DropdownMenu */
+
 /* Combobox: an .input over the Select's .dropdown-list. Unlike the Select's, the list drops below the input on a
    phone too (above it when place_list in select.rs finds no room), as a bottom sheet would sit under the on-screen
    keyboard. Its height is the Select's 18rem, or 40dvh on a short screen. The chevron is decorative and its reduced

@@ -29,6 +29,13 @@ pub mod confirmation;
 pub mod data_table;
 pub mod date_picker;
 pub mod drawer;
+pub mod dropdown_menu;
+pub mod dropdown_menu_checkbox_item;
+pub mod dropdown_menu_group;
+pub mod dropdown_menu_item;
+pub mod dropdown_menu_radio_item;
+pub mod dropdown_menu_separator;
+pub mod dropdown_menu_sub;
 pub mod email_capture;
 pub mod empty_state;
 pub mod field;
@@ -143,6 +150,13 @@ pub const PAGES: &[Page] = &[
     page!("streaming", streaming),
     page!("popover", popover),
     page!("hover-card", hover_card),
+    page!("dropdown-menu", dropdown_menu),
+    page!("dropdown-menu-item", dropdown_menu_item),
+    page!("dropdown-menu-checkbox-item", dropdown_menu_checkbox_item),
+    page!("dropdown-menu-radio-item", dropdown_menu_radio_item),
+    page!("dropdown-menu-separator", dropdown_menu_separator),
+    page!("dropdown-menu-group", dropdown_menu_group),
+    page!("dropdown-menu-sub", dropdown_menu_sub),
     page!("tool-call", tool_call),
     page!("chain-of-thought", chain_of_thought),
     page!("chain-of-thought-step", chain_of_thought_step),

@@ -82,8 +82,8 @@ pub(crate) fn type_ahead(labels: &[&str], from: usize, buffer: &str) -> Option<u
 }
 
 /// Milliseconds from a steady clock, for the type-ahead timeout. Only keyboard events need it, and
-/// those only happen in the browser.
-fn now_ms() -> f64 {
+/// those only happen in the browser. Shared with DropdownMenu.
+pub(crate) fn now_ms() -> f64 {
     #[cfg(target_arch = "wasm32")]
     {
         web_sys::window().and_then(|w| w.performance()).map(|p| p.now()).unwrap_or(0.0)
