@@ -35,9 +35,9 @@ you run them. `test_layout_sidebar.py` launches its own Chromium and Firefox and
 - Tab focus: on macOS, Safari only moves Tab focus to buttons and links when a system setting is on. Playwright's
   WebKit always includes them, so the keyboard tests behave as they do in the other engines.
 
-## Status
+## Status: Playwright WebKit
 
-**WebKit has not run on the development machine yet** (Arch Linux, November 2026). Playwright 1.64.1 installs
+**Playwright's WebKit has not run on the development machine yet** (Arch Linux, November 2026). Playwright 1.64.1 installs
 WebKit 27.2 (build 2370) into `~/.cache/ms-playwright/webkit-2370`. That build targets Ubuntu 24.04, and
 `webkit.launch()` stops with "Host system is missing dependencies to run browsers". It is missing these system
 libraries:
@@ -51,7 +51,7 @@ Playwright's suggested fix is `sudo playwright install-deps` or apt, and neither
 WebKit there is to put Ubuntu 24.04's copies of those three libraries in a user directory and add it to
 `LD_LIBRARY_PATH`. Running on Ubuntu 24.04, in a container, or on macOS also works.
 
-So no suite has a WebKit result yet. The suites to run first are the interactive ones: test_menubar,
+So no Playwright suite has a WebKit result yet; the system webkit2gtk runs a curated set instead (below). The suites to run first are the interactive ones: test_menubar,
 test_dropdown_menu, test_context_menu, test_navigation_menu, test_header_menu, test_command_palette,
 test_combobox, test_select_tab, test_tabs, test_accordion, test_rating, test_field, test_dropzone,
 test_tree_view, test_resizable, test_sidebar, test_navigation, test_popover, test_hover_card, test_alert_dialog,
@@ -59,11 +59,72 @@ test_drawer, test_calendar, test_date_picker, test_data_table, test_marquee, tes
 test_chat, and test_widgets (Layout, Modal, Carousel, PalettePicker, Phone, Elements; run Phone on its own).
 Record each one here as it passes, with any difference that needs a WebKit-specific expectation.
 
+## The system webkit2gtk (WebKitWebDriver)
+
+A Linux desktop app renders in the webkit2gtk the user has installed, and that engine ships its own W3C WebDriver,
+`/usr/bin/WebKitWebDriver`, which drives `MiniBrowser`, a small WebKitGTK browser. No Ubuntu libraries are needed,
+so this runs on Arch. `tests/desktop/run_webkit.py` runs a curated set of interactive checks (`tests/desktop/checks.py`,
+each ported from a browser suite) through it:
+
+    python3 tests/desktop/run_webkit.py                 # every check; exits 1 if any fails
+    python3 tests/desktop/run_webkit.py modal tabs      # only the checks whose names contain these words
+    python3 tests/desktop/test_webdriver.py             # the client's own tests (no browser needed)
+
+It needs no Python packages: `tests/desktop/webdriver.py` is a small WebDriver client on the standard library. The
+gallery is built and served as the browser harness serves it (a release web build; `GALLERY_URL` and
+`ATELIER_UI_TARGET_DIR` work the same). If WebKitWebDriver, MiniBrowser or a display (`DISPLAY` or `WAYLAND_DISPLAY`)
+is missing, it says which and exits 2; it never passes silently. MiniBrowser opens real windows on the display, one
+per check. `ATELIER_WEBKITWEBDRIVER` and `ATELIER_MINIBROWSER` pick other binaries, and a failing check saves a
+screenshot to `ATELIER_WEBKIT_SHOTS` (default: a new temp directory, printed with the failure). The driver's process
+group is killed when the run ends, so no browser is left behind.
+
+How it differs from the Playwright harness:
+
+- Page errors: WebKitWebDriver has no log endpoint and cannot run a script before the page's own. The runner serves
+  the gallery through a small proxy that puts a script first in every HTML page; it records page errors, rejected
+  promises and `console.error` in `window.__errs`, and every check asserts it is empty. That is stricter than
+  Playwright's `pageerror`, which misses `console.error`.
+- Phone widths: MiniBrowser's window cannot be narrower than its toolbar (447px here), so the 390px check loads the
+  page in a 390px iframe (`/__frame` on the proxy), which is a viewport of its own with its own media queries. It is
+  not a touch screen and has no mobile viewport. At 1280 the window's viewport is 1280px wide.
+- Keys and clicks are real: W3C key actions reach the page as trusted events with the right modifiers, and element
+  clicks are pointer clicks at the element's centre.
+- Clipboard: the gallery is served from 127.0.0.1, a secure context, so `navigator.clipboard.writeText` exists and
+  resolves after a click. The copy check uses the real clipboard and falls back to the stub (and records that) only
+  if the engine refuses.
+
+### Status: system webkit2gtk
+
+Engine: webkit2gtk-4.1 2.52.5 (Arch package 2.52.5-2) through WebKitWebDriver, MiniBrowser `--automation`; user
+agent `Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/60.5 Safari/605.1.15`.
+`WebKitWebDriver --version` prints only its usage, so the version is the session's `browserVersion`. Run on Arch
+Linux, November 2026, three full runs in a row, all passing.
+
+| Check | Ported from | Result | Notes |
+| --- | --- | --- | --- |
+| modal | test_widgets.Modal | pass | `<dialog>` opens, Tab and Shift+Tab stay inside, Escape, backdrop, Close and Not now close it, focus returns to the opener |
+| dropdown_menu | test_dropdown_menu | pass | Enter and ArrowUp open, arrows rove past the disabled item and wrap, Enter chooses, Escape returns focus |
+| select | test_widgets.Elements (dropdown by keyboard) | pass | |
+| combobox | test_combobox | pass | typing filters, Enter takes, Escape closes then clears |
+| tabs | test_widgets.Tabs | pass | |
+| rating | test_rating | pass | includes the half-star steps |
+| accordion | test_widgets.Accordion | pass | |
+| command_palette | test_navigation (gallery search) | pass | Ctrl+K opens it, typing filters, Enter goes to the entry |
+| copy_button | test_copy_button | pass | the real clipboard: no stub needed |
+| dropzone | test_dropzone | pass | files chosen through the input (WebDriver send keys on the file input) |
+| tree_view | test_tree_view | pass | |
+| console | (every suite's `pg.errs == []`) | pass | 15 pages, no page error, rejection or console.error |
+| sideways | test_widgets.Phone | pass | the same 15 pages at 390 (iframe) and 1280 |
+
+No check failed, so no library or gallery bug was found here. The rest of the suites (hover, touch, drag, scroll
+snap, the phone sheets) are not ported; Playwright's WebKit or a macOS run is still the way to cover them.
+
 ## Known differences to watch for
 
-These are general WebKit differences. None has been confirmed against this library yet.
+These are general WebKit differences. The system webkit2gtk run above found none of them in the checks it covers
+(modal `<dialog>`, keyboard menus and lists, the clipboard); the rest are unconfirmed.
 
 - `<dialog>` and the `popover` attribute: support came late in WebKit and light-dismiss timing differs.
 - `:has()`: supported in WebKit, but the invalidation of styles that depend on it has differed.
 - Scroll snap: snap points and `scrollend` timing differ, which matters to the carousel and marquee checks.
-- Clipboard: `navigator.clipboard` requires a user gesture, and the tests stub it.
+- Clipboard: `navigator.clipboard` requires a user gesture, and the Playwright tests stub it.
