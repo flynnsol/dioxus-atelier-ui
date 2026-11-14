@@ -4,7 +4,10 @@ use dioxus::prelude::*;
 /// What only this page's demo renders, for the page tests.
 pub const MARKER: &str = r#"<form id="signup""#;
 
-pub const SNIPPET: &str = r#"form { onsubmit: move |e| { e.prevent_default(); /* check the fields, set `error`, or finish */ }, novalidate: "true",
+pub const SNIPPET: &str = r#"let mut email = use_signal(String::new);
+let mut nickname = use_signal(String::new);
+let mut about = use_signal(String::new);
+form { onsubmit: move |e| { e.prevent_default(); /* check the fields, set `error`, or finish */ }, novalidate: "true",
     Field {
         id: "email",
         label: "Email",

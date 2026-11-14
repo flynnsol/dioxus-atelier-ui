@@ -9,7 +9,7 @@ use dioxus::core::{current_scope_id, Task};
 use dioxus::html::input_data::MouseButton;
 use dioxus::prelude::*;
 
-use super::dropdown_menu::{use_menu_list, MenuKey, MenuRoot};
+use super::dropdown_menu::{use_menu_list, MenuKey, MenuRoot, TRACK_POINTER};
 use super::popover::{js_str, outside_press_script, stop_listening, Listening};
 
 /// How long a finger rests on the target before the menu opens.
@@ -29,6 +29,12 @@ pub(crate) fn long_press_moved(start: (f64, f64), now: (f64, f64)) -> bool {
     (now.0 - start.0).hypot(now.1 - start.1) > LONG_PRESS_SLOP
 }
 
+/// Whether a `contextmenu` event is the browser's echo of Shift+F10 or the ContextMenu key on a menu those keys have
+/// already opened (`by_key`): only a right click (the secondary button) moves the menu to the pointer then.
+pub(crate) fn keyboard_echo(by_key: bool, button: Option<MouseButton>) -> bool {
+    by_key && button != Some(MouseButton::Secondary)
+}
+
 /// Where a menu `size` big opens for a press at `point` in a `viewport` (all in CSS pixels): its top left corner.
 /// It opens to the right of and below the point (to the left of it right to left, `rtl`); where it does not fit it
 /// opens the other way from the point, and where it fits neither way it is clamped 8px inside the viewport.
@@ -42,12 +48,16 @@ pub fn context_menu_place(point: (f64, f64), size: (f64, f64), viewport: (f64, f
     (axis(point.0, size.0, viewport.0, rtl), axis(point.1, size.1, viewport.1, false))
 }
 
-/// On opening: on a phone, where the menu is a sheet, send `[rtl]`; from 48rem send the target's box, the menu's size,
-/// the viewport and `rtl`; later, send `[]` on the first press outside the target and the menu.
+/// On opening: remember the element that had focus (`menuBack` on the root, unless focus is already in the menu, as
+/// when a right click moves an open menu), so Escape can put it back; then on a phone, where the menu is a sheet,
+/// send `[rtl]`, and from 48rem send the target's box, the menu's size, the viewport and `rtl`; later, send `[]` on
+/// the first press outside the target and the menu. When an element is missing it sends `[]` at once, so the menu is
+/// never left waiting, hidden, to be placed.
 fn open_script(id: &str) -> String {
     format!(
         "(() => {{ const w = document.getElementById('{w}'), t = document.getElementById('{t}'), p = document.getElementById('{p}'); \
-         if (!w || !t || !p) return; const rtl = getComputedStyle(w).direction === 'rtl' ? 1 : 0; \
+         if (!w || !t || !p) return dioxus.send([]); if (!p.contains(document.activeElement)) w.menuBack = document.activeElement; {TRACK_POINTER} \
+         const rtl = getComputedStyle(w).direction === 'rtl' ? 1 : 0; \
          if (!matchMedia('(min-width: 48rem)').matches) return dioxus.send([rtl]); const r = t.getBoundingClientRect(), d = document.documentElement; \
          dioxus.send([r.left, r.right, r.top, p.offsetWidth, p.offsetHeight, d.clientWidth, d.clientHeight, rtl]); }})(); {outside}",
         w = js_str(id),
@@ -67,17 +77,30 @@ enum Origin {
 /// A menu for an area, opened where the reader asks for it, such as
 /// `ContextMenu { label: "File actions", menu: rsx! { DropdownMenuItem { label: "Rename", onselect } }, FileCard {} }`.
 ///
-/// The children are the target area, a `role="group"` named by `label` that is a Tab stop (`tabindex="0"`), so a
-/// keyboard user can reach it: Shift+F10 or the ContextMenu key open the menu at its top start corner. A right click
-/// in it opens the menu at the pointer instead of the browser's own (only inside the target); on a touch screen a
-/// press held for about 500ms does, unless the finger moves (a scroll). The menu is the `menu` content, the same
-/// parts as a [`super::DropdownMenu`]'s ([`super::DropdownMenuItem`], checkbox and radio items, separators, groups and
-/// a submenu), with the same keys: focus goes to its first item; Up, Down, Home, End and typeahead move; Enter and
-/// Space choose; Escape closes it and puts focus back on the target; Tab closes it; a press outside closes it.
+/// The children are the target area, a `role="group"` named by `label`. A right click in it opens the menu at the
+/// pointer instead of the browser's own (only inside the target; a second right click moves the menu); on a touch
+/// screen a press held for about 500ms does, unless the finger moves first (a scroll) or lifts. From the keyboard,
+/// Shift+F10 or the ContextMenu key open it at the target's top start corner, pressed on the target or on any control
+/// inside it.
+///
+/// So that keyboard users can reach it, the target is a Tab stop (`tabindex="0"`) by default. That is one more stop
+/// in the page's tab order for every ContextMenu: when the target already holds focusable controls (a row of
+/// buttons, a link), set `focusable: false` and the keys work from those controls instead. Make sure that every
+/// action in the menu can also be reached another way, as a context menu is hidden by nature.
+///
+/// The menu is the `menu` content, the same parts as a [`super::DropdownMenu`]'s ([`super::DropdownMenuItem`],
+/// checkbox and radio items, separators, groups and a submenu), with the same keys: focus goes to its first item; Up,
+/// Down, Home, End and typeahead move; Enter and Space choose; Tab closes it; a press outside closes it. Escape, or
+/// choosing an item, closes it and puts focus back where it was before it opened (the target, or the control inside
+/// it), or on the target when that has gone. Items may be rendered conditionally, reordered or keyed, as in a
+/// DropdownMenu: the keys follow their order on screen.
 ///
 /// From 48rem it opens at the point, on the other side of it near an edge, and always inside the viewport; on a
-/// phone it is a sheet at the bottom of the screen. `onopenchange` hears every open and close. Colours come from
-/// tokens; reduced motion drops the fade. `data-listening` is on the root while it listens for a press outside.
+/// phone it is the dropdown's sheet at the bottom of the screen. Unlike the DropdownMenu's sheet it does not scroll the
+/// page to keep its target in sight: the target may be a large area, and the press was made where the reader is
+/// already looking. `onopenchange` hears every open and close. Colours come from tokens; reduced motion drops the
+/// fade. `data-listening` is on the root while it listens for a press outside, and `data-pressing` on the target
+/// while a long press is under way (text selection is off then, on touch screens).
 #[component]
 pub fn ContextMenu(
     /// Names the target area and the menu, such as "File actions".
@@ -88,6 +111,10 @@ pub fn ContextMenu(
     /// The root's id; the target is `{id}-target` and the menu `{id}-menu`. Made up when empty.
     #[props(default)]
     id: String,
+    /// Whether the target itself is a Tab stop. Turn it off when the target holds focusable controls, which then take
+    /// Shift+F10 and the ContextMenu key.
+    #[props(default = true)]
+    focusable: bool,
     /// Hears every open (`true`) and close (`false`).
     #[props(default)]
     onopenchange: EventHandler<bool>,
@@ -98,11 +125,12 @@ pub fn ContextMenu(
     let (target_id, panel_id) = (format!("{base}-target"), format!("{base}-menu"));
     let open = use_signal(|| false);
     let rtl = use_hook(|| Rc::new(Cell::new(false)));
-    let root = MenuRoot { open, rtl, back: target_id.clone(), panel: panel_id.clone(), restore: None, onopenchange };
+    let root = MenuRoot { open, rtl, back: target_id.clone(), panel: panel_id.clone(), restore: Some(base.clone()), onopenchange };
     let list = use_menu_list(panel_id.clone(), None, root.clone());
     let mut origin = use_signal(|| Origin::Target);
     let mut by_key = use_signal(|| false);
-    // None until the menu is placed: Some(None) for the phone sheet, Some(Some(top left)) from 48rem.
+    // None until the menu is placed: Some(None) for the phone sheet (or when it could not be measured), Some(Some(top
+    // left)) from 48rem.
     let mut placed = use_signal(|| None::<Option<(f64, f64)>>);
     let mut pressed = use_signal(|| None::<(f64, f64)>);
     let listening = use_hook(|| Rc::new(Listening::default()));
@@ -115,29 +143,33 @@ pub fn ContextMenu(
         stop_listening(&slot);
         placed.set(None);
         if !shown {
+            by_key.set(false);
             effect_list.reset();
             return;
         }
         let mut e = document::eval(&open_script(&effect_id));
         let (root, list) = (effect_root.clone(), effect_list.clone());
         let task = spawn(async move {
-            if let Ok(m) = e.recv::<Vec<f64>>().await {
-                if let Some(&rtl) = m.last() {
-                    root.rtl.set(rtl > 0.0);
-                }
-                match m[..] {
-                    [left, right, top, w, h, vw, vh, rtl] => {
-                        let point = match at {
-                            Origin::Pointer(x, y) => (x, y),
-                            Origin::Target if rtl > 0.0 => (right, top),
-                            Origin::Target => (left, top),
-                        };
-                        placed.set(Some(Some(context_menu_place(point, (w, h), (vw, vh), rtl > 0.0))));
-                    }
-                    _ => placed.set(Some(None)),
-                }
-                list.focus_end(MenuKey::First);
+            let Ok(m) = e.recv::<Vec<f64>>().await else {
+                // Never leave the menu open but hidden: show it unplaced (the sheet, or its last place).
+                placed.set(Some(None));
+                return;
+            };
+            if let Some(&rtl) = m.last() {
+                root.rtl.set(rtl > 0.0);
             }
+            match m[..] {
+                [left, right, top, w, h, vw, vh, rtl] => {
+                    let point = match at {
+                        Origin::Pointer(x, y) => (x, y),
+                        Origin::Target if rtl > 0.0 => (right, top),
+                        Origin::Target => (left, top),
+                    };
+                    placed.set(Some(Some(context_menu_place(point, (w, h), (vw, vh), rtl > 0.0))));
+                }
+                _ => placed.set(Some(None)),
+            }
+            list.focus_end(MenuKey::First);
             if e.recv::<Vec<f64>>().await.is_ok() {
                 root.close(false);
             }
@@ -181,14 +213,16 @@ pub fn ContextMenu(
             div {
                 class: "context-menu-target",
                 id: "{target_id}",
-                tabindex: "0",
+                tabindex: if focusable { Some("0") } else { None },
                 role: "group",
                 aria_label: "{label}",
                 aria_keyshortcuts: "Shift+F10",
+                "data-pressing": if pressed().is_some() { Some("true") } else { None },
                 oncontextmenu: move |e: MouseEvent| {
                     e.prevent_default();
-                    // The browser's own event after Shift+F10 or the ContextMenu key: already open at the target.
-                    if *open_root.open.peek() && *by_key.peek() {
+                    // The browser's own event after Shift+F10 or the ContextMenu key: already open at the target. A
+                    // right click still moves the menu to the pointer.
+                    if *open_root.open.peek() && keyboard_echo(*by_key.peek(), e.trigger_button()) {
                         return;
                     }
                     let p = e.client_coordinates();
@@ -209,7 +243,7 @@ pub fn ContextMenu(
                     if e.trigger_button() == Some(MouseButton::Secondary) {
                         return;
                     }
-                    // A press in the target (not a right click, which reopens it) closes an open menu.
+                    // A press in the target (not a right click, which moves it) closes an open menu.
                     press_root.set_open(false);
                     start_over();
                     if e.pointer_type() == "touch" {
@@ -317,7 +351,39 @@ mod tests {
         let open = open_script("a'b");
         assert!(open.contains(r"getElementById('a\'b-target')") && open.contains(r"getElementById('a\'b-menu')"), "{open}");
         assert!(open.contains("matchMedia('(min-width: 48rem)')") && open.contains("offsetWidth") && open.contains("clientHeight"), "{open}");
-        assert!(open.contains("pointerdown") && open.contains("dioxus.send([])") || open.contains("removeEventListener"), "{open}");
+        assert!(open.contains("pointerdown"), "it listens for a press outside: {open}");
+        assert!(open.contains("removeEventListener('pointerdown', off, true)"), "and stops listening: {open}");
+        assert!(open.contains("if (!w || !t || !p) return dioxus.send([]);"), "a missing element still answers, so the menu is never left hidden: {open}");
+        assert!(open.contains("if (!p.contains(document.activeElement)) w.menuBack = document.activeElement;"), "it remembers where focus was: {open}");
+        assert!(open.contains(crate::elements::dropdown_menu::TRACK_POINTER), "a menu opened under the pointer ignores it until it moves: {open}");
+    }
+
+    #[test]
+    fn only_the_keyboards_own_echo_is_swallowed_and_a_right_click_moves_the_menu() {
+        use dioxus::html::input_data::MouseButton;
+        assert!(keyboard_echo(true, None), "the event that follows Shift+F10");
+        assert!(keyboard_echo(true, Some(MouseButton::Primary)));
+        assert!(!keyboard_echo(true, Some(MouseButton::Secondary)), "a right click while open from the keyboard moves it");
+        assert!(!keyboard_echo(false, None), "opened by the pointer: every event moves it");
+    }
+
+    #[test]
+    fn focus_goes_back_to_the_control_that_had_it_or_to_the_target() {
+        let back = crate::elements::dropdown_menu::return_focus_script("c-menu", "c-target", Some("c"));
+        assert!(back.contains("getElementById('c-menu')?.contains(document.activeElement)"), "only from inside the menu: {back}");
+        assert!(back.contains("getElementById('c')?.menuBack") && back.contains("b.isConnected"), "{back}");
+        assert!(back.contains("getElementById('c-target')?.focus()"), "else the target: {back}");
+    }
+
+    #[test]
+    fn the_target_can_leave_the_tab_order_to_controls_inside_it() {
+        fn app() -> Element {
+            rsx! { ContextMenu { id: "c", label: "Row", focusable: false, menu: rsx! { DropdownMenuItem { label: "One" } }, button { "Edit" } } }
+        }
+        let html = render(app);
+        let target = tag(&html, r#"id="c-target""#);
+        assert!(!target.contains("tabindex") && target.contains(r#"role="group""#), "{target}");
+        assert!(!target.contains("data-pressing"), "{target}");
     }
 
     fn sample() -> Element {
@@ -382,5 +448,7 @@ mod tests {
         assert!(css.contains(r#".context-menu[data-state="open"]:not([data-placed]) > .dropdown-menu-panel { visibility: hidden; }"#), "{css}");
         assert!(css_guard::rule(css, ".context-menu-target:focus-visible").contains("var(--color-accent-text)"), "{css}");
         assert!(css.contains("-webkit-touch-callout: none"), "no callout on a long press: {css}");
+        let coarse = css.split("@media (pointer: coarse) {").nth(1).expect("a touch block");
+        assert!(coarse.contains(".context-menu-target[data-pressing] {") && coarse.contains("user-select: none"), "selection is off only during a long press: {coarse}");
     }
 }

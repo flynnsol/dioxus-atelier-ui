@@ -120,4 +120,39 @@ mod tests {
             assert!(code.contains(effect.class()), "{effect:?}: {code}");
         }
     }
+
+    /// The names a snippet calls `.set(` on: each must be declared in the snippet (`let mut name`), or be a field or
+    /// a parameter the snippet shows (`name:` or `|name`), so the example compiles when copied.
+    fn undeclared_signals(code: &str) -> Vec<String> {
+        let mut out = Vec::new();
+        for (at, _) in code.match_indices(".set(") {
+            let name: String = code[..at].chars().rev().take_while(|c| c.is_ascii_alphanumeric() || *c == '_').collect::<String>().chars().rev().collect();
+            if name.is_empty() || !name.starts_with(|c: char| c.is_ascii_lowercase()) {
+                continue;
+            }
+            let declared = [format!("let mut {name}"), format!("let {name}"), format!("{name}:"), format!("|{name}"), format!("mut {name}:")];
+            if !declared.iter().any(|d| code.contains(d.as_str())) && !out.contains(&name) {
+                out.push(name);
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn the_signal_check_finds_a_set_with_no_declaration() {
+        assert_eq!(undeclared_signals("let mut a = use_signal(|| 1);\nonclick: move |_| a.set(2)"), Vec::<String>::new());
+        assert_eq!(undeclared_signals("onopenchange: move |open: bool| menu_open.set(open)"), ["menu_open"]);
+        assert_eq!(undeclared_signals("x.0.set(1); Foo.set(2)"), Vec::<String>::new(), "not a plain lower-case name");
+    }
+
+    #[test]
+    fn every_snippet_declares_the_signals_it_sets() {
+        let bad: Vec<(&str, Vec<String>)> = Category::ALL
+            .iter()
+            .flat_map(|c| pages(*c))
+            .map(|p| (p.slug, undeclared_signals(p.snippet)))
+            .filter(|(_, names)| !names.is_empty())
+            .collect();
+        assert!(bad.is_empty(), "snippets that set a signal they never declare: {bad:?}");
+    }
 }

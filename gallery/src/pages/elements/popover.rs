@@ -4,7 +4,8 @@ use dioxus::prelude::*;
 /// What only this page's demo renders, for the page tests.
 pub const MARKER: &str = r#"id="share-popover""#;
 
-pub const SNIPPET: &str = r#"Popover { label: "Share this page", trigger: rsx! { "Share" },   // the label names the dialog
+pub const SNIPPET: &str = r#"let mut is_open = use_signal(|| false);
+Popover { label: "Share this page", trigger: rsx! { "Share" },   // the label names the dialog
     p { "Anyone with the link can view this page." }
     Button { "Copy link" }   // focus moves to the first control when it opens
 }   // Escape or a click outside closes it; Escape puts focus back on the trigger

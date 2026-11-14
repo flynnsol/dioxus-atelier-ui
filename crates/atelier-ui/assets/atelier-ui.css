@@ -3348,7 +3348,8 @@ html:has(dialog.alert-dialog[open]) { overflow: hidden; scrollbar-gutter: stable
    first: the open menu is the dropdown's sheet at the bottom of the screen. From 48rem it is fixed at the point Rust
    works out (--context-menu-x and --context-menu-y: at the pointer, or the focused target's corner, kept a gutter inside
    the viewport); until it is placed it is open but hidden (no data-placed), so it is measured without showing in the
-   wrong place. No callout and no text selection under a finger held down for a long press. Tokens only; the lengths
+   wrong place. No callout, and no text selection while a finger is held down for a long press (data-pressing, on
+   touch screens only). Tokens only; the lengths
    of its own are the 2px focus ring, the breakpoint and the narrowest menu (12rem). Reduced motion is the dropdown
    panel's. */
 .context-menu-target { display: block; border-radius: var(--radius-md); -webkit-touch-callout: none; }
@@ -3359,7 +3360,7 @@ html:has(dialog.alert-dialog[open]) { overflow: hidden; scrollbar-gutter: stable
   .context-menu[data-state="open"] > .dropdown-menu-panel { opacity: 0; transform: translateY(var(--space-1)); }
 }
 @media (pointer: coarse) {
-  .context-menu-target { -webkit-user-select: none; user-select: none; }
+  .context-menu-target[data-pressing] { -webkit-user-select: none; user-select: none; }
 }
 @media (min-width: 48rem) {
   .context-menu-panel { position: fixed; inset: auto; left: var(--context-menu-x, 0); top: var(--context-menu-y, 0); z-index: 40; min-width: 12rem; }

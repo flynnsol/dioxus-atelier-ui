@@ -56,6 +56,10 @@ class ContextMenu(harness.BrowserCase):
         pg.wait_for_selector(ROOT + "[data-placed]", state="attached")
         return pg.locator(MENU).bounding_box()
 
+    def quiet(self, pg, root=ROOT):
+        """The root's outside-press listener is gone (data-listening back to its baseline: absent)."""
+        pg.wait_for_function("s => !document.querySelector(s).hasAttribute('data-listening')", arg=root)
+
     def away(self, pg):
         x, y = pg.evaluate("() => [document.documentElement.clientWidth - 4, document.documentElement.clientHeight - 4]")
         self.assertFalse(pg.evaluate("([x, y, sel]) => document.querySelector(sel).contains(document.elementFromPoint(x, y))", [x, y, ROOT]))
@@ -73,9 +77,11 @@ class ContextMenu(harness.BrowserCase):
         self.focused(pg, item(0))
         pg.keyboard.press("ArrowDown")
         self.focused(pg, item(1))
+        expect(pg.locator(ROOT)).to_have_attribute("data-listening", "1")
         pg.keyboard.press("Escape")
         self.state(pg, "closed")
         self.focused(pg, TARGET)
+        self.quiet(pg)
         # The browser's own menu stays shut: the event was cancelled inside the target only.
         cancelled = pg.evaluate("() => { const e = new MouseEvent('contextmenu', { bubbles: true, cancelable: true }); return !document.querySelector('main h1').dispatchEvent(e) }")
         self.assertFalse(cancelled, "outside the target the browser keeps its menu")
@@ -114,6 +120,68 @@ class ContextMenu(harness.BrowserCase):
                 self.focused(pg, TARGET)
 
     @per_browser
+    def test_a_right_click_moves_a_menu_opened_from_the_keyboard_to_the_pointer(self, name, br):
+        pg = self.open(br, PAGE)
+        pg.focus(TARGET)
+        pg.keyboard.press("Shift+F10")
+        self.focused(pg, item(0))
+        t = pg.locator(TARGET).bounding_box()
+        self.assertAlmostEqual(self.menu_box(pg)["x"], t["x"], delta=1.5)
+        pg.locator(TARGET).click(button="right", position={"x": 400, "y": 15})
+        pg.wait_for_function("x => Math.abs(document.querySelector('#file-context-menu').getBoundingClientRect().left - x) < 1.5", arg=t["x"] + 400)
+        self.state(pg, "open")
+        self.focused(pg, item(0))
+
+    @per_browser
+    def test_escape_puts_focus_back_on_the_control_inside_the_target_that_had_it(self, name, br):
+        pg = self.open(br, PAGE)
+        download = "#file-context-download"
+        pg.focus(download)
+        pg.keyboard.press("Shift+F10")   # from a control inside the target
+        self.state(pg, "open")
+        self.focused(pg, item(0))
+        pg.keyboard.press("Escape")
+        self.state(pg, "closed")
+        self.focused(pg, download)
+        pg.focus(download)
+        pg.keyboard.press("ContextMenu")
+        self.focused(pg, item(0))
+        pg.keyboard.press("ArrowDown")
+        pg.keyboard.press("Enter")   # Rename: choosing also returns focus there
+        expect(pg.locator("#file-context-did")).to_have_text("Last action: Rename")
+        self.focused(pg, download)
+
+    @per_browser
+    def test_a_context_menu_and_a_dropdown_menu_on_one_page_close_each_other(self, name, br):
+        pg = self.open(br, PAGE)
+        sort = "#files-sort-menu"
+        pg.locator(TARGET).click(button="right", position={"x": 40, "y": 30})
+        self.state(pg, "open")
+        expect(pg.locator(ROOT)).to_have_attribute("data-listening", "1")
+        pg.click(sort + "-trigger")   # a press outside the context menu
+        self.state(pg, "closed")
+        self.quiet(pg)
+        expect(pg.locator(sort)).to_have_attribute("data-state", "open")
+        expect(pg.locator(sort)).to_have_attribute("data-listening", "1")
+        self.focused(pg, item(0, sort + "-menu"))
+        pg.keyboard.press("ArrowDown")
+        self.focused(pg, item(1, sort + "-menu"))
+        pg.keyboard.press("Escape")
+        expect(pg.locator(sort)).to_have_attribute("data-state", "closed")
+        self.quiet(pg, sort)
+        pg.focus(TARGET)
+        pg.keyboard.press("Shift+F10")
+        self.focused(pg, item(0))
+        pg.click(sort + "-trigger")
+        self.state(pg, "closed")
+        expect(pg.locator(sort)).to_have_attribute("data-state", "open")
+        pg.locator(TARGET).click(button="right", position={"x": 40, "y": 30})   # and the other way round
+        expect(pg.locator(sort)).to_have_attribute("data-state", "closed")
+        self.state(pg, "open")
+        self.focused(pg, item(0))
+        self.assertEqual(pg.errs, [])
+
+    @per_browser
     def test_the_menu_keys_typeahead_and_submenu_are_the_dropdowns(self, name, br):
         pg = self.open(br, PAGE)
         pg.focus(TARGET)
@@ -130,8 +198,10 @@ class ContextMenu(harness.BrowserCase):
         self.focused(pg, TARGET)
         pg.keyboard.press("Shift+F10")
         self.focused(pg, item(0))
+        expect(pg.locator(ROOT)).to_have_attribute("data-listening", "1")
         pg.keyboard.press("Tab")
         self.state(pg, "closed")
+        self.quiet(pg)
 
     @per_browser
     def test_a_press_outside_or_on_the_target_closes_it_and_the_listener_goes(self, name, br):
