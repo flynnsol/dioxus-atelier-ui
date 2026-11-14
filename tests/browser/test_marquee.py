@@ -44,7 +44,6 @@ class Marquee(harness.BrowserCase):
         pg = self.open(br, PAGE)
         self.assertEqual(pg.locator(M).get_attribute("role"), "region")
         self.assertEqual(pg.locator(M).get_attribute("aria-label"), "Teams that build with Atelier")
-        pg.mouse.move(0, 0)
         self.assertEqual(self.play_state(pg), "running")
         start = pg.evaluate(X_JS, TRACK)
         pg.wait_for_function(f"([sel, x]) => new DOMMatrix(getComputedStyle(document.querySelector(sel)).transform).m41 !== x", arg=[TRACK, start])
@@ -55,31 +54,34 @@ class Marquee(harness.BrowserCase):
         button.click()
         expect(pg.locator(M)).to_have_attribute("data-state", "paused")
         expect(button).to_have_text("▶Play")
-        pg.mouse.move(0, 0)
-        pg.evaluate("document.activeElement.blur()")
         self.wait_state(pg, "paused")
         held = pg.evaluate(X_JS, TRACK)
         pg.wait_for_timeout(300)   # a still frame must stay still: nothing to wait on but time
         self.assertEqual(pg.evaluate(X_JS, TRACK), held)
+        # Play takes effect at once, with the pointer still over the button and focus still on it.
         button.click()
         expect(button).to_have_text("❚❚Pause")
-        pg.mouse.move(0, 0)
-        pg.evaluate("document.activeElement.blur()")
+        expect(button).to_be_focused()
+        self.wait_state(pg, "running")
+        # And by keyboard: Space on the focused button pauses and plays.
+        pg.keyboard.press(" ")
+        self.wait_state(pg, "paused")
+        pg.keyboard.press(" ")
         self.wait_state(pg, "running")
         self.assertEqual(pg.errs, [])
 
     @per_browser
     def test_it_pauses_under_the_pointer_and_while_something_in_it_has_focus(self, name, br):
         pg = self.open(br, PAGE)
-        pg.mouse.move(0, 0)
         self.wait_state(pg, "running")
         pg.locator(M + " .marquee-viewport").hover()
         self.wait_state(pg, "paused")
-        pg.mouse.move(0, 0)
+        pg.locator(M + " .marquee-toggle").hover()   # over the button it keeps going
         self.wait_state(pg, "running")
         pg.locator(M + " .marquee-group").first.locator("a").focus()
         self.wait_state(pg, "paused")
-        pg.evaluate("document.activeElement.blur()")
+        pg.keyboard.press("Tab")                      # on to the button: it moves again
+        expect(pg.locator(M + " .marquee-toggle")).to_be_focused()
         self.wait_state(pg, "running")
 
     @per_browser
@@ -102,12 +104,11 @@ class Marquee(harness.BrowserCase):
             look = pg.evaluate("""sel => { const m = document.querySelector(sel), t = m.querySelector('.marquee-track');
                 const g = m.querySelectorAll('.marquee-group');
                 return { name: getComputedStyle(t).animationName, copy: getComputedStyle(g[1]).display, button: getComputedStyle(m.querySelector('.marquee-toggle')).display,
-                         wrap: getComputedStyle(g[0]).flexWrap, right: g[0].getBoundingClientRect().right, view: m.getBoundingClientRect().right, state: m.dataset.state } }""", M)
+                         wrap: getComputedStyle(g[0]).flexWrap, right: g[0].getBoundingClientRect().right, view: m.getBoundingClientRect().right } }""", M)
             self.assertEqual(look["name"], "none", look)
             self.assertEqual(look["copy"], "none", look)
             self.assertEqual(look["button"], "none", look)
             self.assertEqual(look["wrap"], "wrap", look)
-            self.assertEqual(look["state"], "paused", look)
             self.assertLessEqual(look["right"], look["view"] + 0.5, f"the items wrap inside it: {look}")
 
     @per_browser

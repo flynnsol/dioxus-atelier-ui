@@ -4772,7 +4772,7 @@ button.stepper-target .stepper-title { text-decoration: underline; text-decorati
 /* Marquee: a clipped viewport over a track holding the items twice. The track is as wide as its content and the
    animation moves it by half (one copy), so the loop has no seam; each copy is at least as wide as the viewport
    (100cqi), so a short list leaves no gap. --marquee-duration comes from the speed prop. It pauses while the pointer
-   is over it (pointers that hover), while anything in it has focus, and when its 44px button sets
+   is over the items (pointers that hover), while any item has focus, and when its 44px button sets
    data-state="paused". Under reduced motion it never moves: the copy and the button are gone and the items wrap. */
 .marquee { display: grid; gap: var(--space-2); min-width: 0; }
 .marquee-viewport { overflow: hidden; container-type: inline-size; }
@@ -4794,10 +4794,11 @@ button.stepper-target .stepper-title { text-decoration: underline; text-decorati
   padding-block: var(--space-2);
   padding-inline-end: var(--space-6);
 }
+/* Hover and focus pause only over the items, not over the button, so Play takes effect at once under the pointer. */
 .marquee[data-state="paused"] .marquee-track,
-.marquee:focus-within .marquee-track { animation-play-state: paused; }
+.marquee-viewport:focus-within .marquee-track { animation-play-state: paused; }
 @media (hover: hover) {
-  .marquee:hover .marquee-track { animation-play-state: paused; }
+  .marquee-viewport:hover .marquee-track { animation-play-state: paused; }
 }
 @keyframes atelier-marquee { to { transform: translateX(-50%); } }
 @keyframes atelier-marquee-rtl { to { transform: translateX(50%); } }

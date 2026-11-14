@@ -14,7 +14,7 @@ pub const SNIPPET: &str = r#"Marquee {
     span { "Initech" }
 }
 // Pauses on hover, on focus inside and with its 44px Pause button; the looping copy is
-// aria-hidden and inert; under reduced motion it holds still and the items wrap."#;
+// aria-hidden and inert (so give the children no ids); under reduced motion it holds still and the items wrap."#;
 
 const TEAMS: [&str; 7] = ["Northwind", "Globex", "Initech", "Umbrella", "Soylent", "Hooli", "Vandelay"];
 
@@ -29,9 +29,9 @@ fn MarqueeDemo() -> Element {
         div { style: "display: grid; gap: var(--space-6); min-width: 0;",
             div { id: "marquee-demo",
                 Marquee { label: "Teams that build with Atelier", speed: MarqueeSpeed::Slow, fade: true,
-                    a { class: "marquee-demo-name", href: "#marquee-demo", "Northwind" }
+                    a { href: "#marquee-demo", "Northwind" }
                     for team in TEAMS.iter().skip(1) {
-                        span { class: "marquee-demo-name", "{team}" }
+                        span { "{team}" }
                     }
                 }
             }

@@ -1,4 +1,3 @@
-use crate::motion::prefers_reduced_motion;
 use dioxus::prelude::*;
 
 /// How fast a [`Marquee`] goes round: the time one full loop of its items takes.
@@ -37,11 +36,13 @@ pub enum MarqueeDirection {
 ///
 /// A region named by `label`. The items (its children) are drawn twice in one track that a CSS animation moves by
 /// half its width, so the loop has no seam; each copy is at least as wide as the marquee. The second copy is
-/// `aria-hidden` and `inert`, so a screen reader hears the items once and Tab never reaches a hidden link. It pauses
-/// while the pointer is over it, while anything in it has focus, and with its 44px Pause button (moving content
-/// needs a way to stop it, WCAG 2.2.2), which then reads Play. Under reduced motion it never moves: the copy and the
-/// button are gone and the items wrap onto new lines. `speed` sets the time of one loop (`--marquee-duration`),
-/// `direction` the way it travels, and `fade` softens both edges.
+/// `aria-hidden` and `inert`, so a screen reader hears the items once and Tab never reaches a hidden link. Because
+/// the children are rendered twice, they must not carry `id`s (each would appear twice in the page). It pauses while
+/// the pointer is over the items, while an item has focus, and with its 44px Pause button (moving content needs a
+/// way to stop it, WCAG 2.2.2), which then reads Play; hover and focus on the button itself do not pause it, so Play
+/// takes effect at once. Under reduced motion the styles stop it outright: the copy and the button are gone and the
+/// items wrap onto new lines. `speed` sets the time of one loop (`--marquee-duration`), `direction` the way it
+/// travels, and `fade` softens both edges.
 #[component]
 pub fn Marquee(
     #[props(into)] label: String,
@@ -50,8 +51,7 @@ pub fn Marquee(
     #[props(default)] direction: MarqueeDirection,
     #[props(default)] fade: bool,
 ) -> Element {
-    // Still from the start for a reader who asked for less motion (the styles also stop it outright).
-    let mut playing = use_signal(|| !prefers_reduced_motion());
+    let mut playing = use_signal(|| true);
     let direction = match direction {
         MarqueeDirection::Left => "left",
         MarqueeDirection::Right => "right",
@@ -127,9 +127,11 @@ mod tests {
         let s = css::section("Marquee");
         assert!(s.contains("@keyframes atelier-marquee"), "{s}");
         assert!(s.contains("animation: atelier-marquee var(--marquee-duration) linear infinite"), "{s}");
-        for pause in [r#".marquee[data-state="paused"] .marquee-track"#, ".marquee:focus-within .marquee-track", ".marquee:hover .marquee-track"] {
+        for pause in [r#".marquee[data-state="paused"] .marquee-track"#, ".marquee-viewport:focus-within .marquee-track", ".marquee-viewport:hover .marquee-track"] {
             assert!(s.contains(pause), "pauses on {pause}: {s}");
         }
+        // Over or on the button, Play must take effect: hover and focus pause only the items' viewport.
+        assert!(!s.contains(".marquee:hover") && !s.contains(".marquee:focus-within"), "{s}");
         let reduced = s.split("@media (prefers-reduced-motion: reduce) {").nth(1).expect("a reduced-motion block");
         for rule in ["animation: none", "flex-wrap: wrap", r#".marquee-group[aria-hidden="true"]"#, ".marquee-toggle"] {
             assert!(reduced.contains(rule), "under reduced motion: {rule}: {reduced}");
