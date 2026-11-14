@@ -191,6 +191,7 @@ pub fn all() -> &'static [Entry] {
         e("ThemeToggle", Elements, "theme-toggle", "A 44px round button that switches between the light and dark themes and is remembered, named for what it does."),
         e("PalettePicker", Elements, "palette-picker", "A drop-down of the seven palettes, each with its own accent swatch, that applies the choice to the page and remembers it."),
         e("Combobox", Elements, "combobox", "A text input with a list of options that narrows as you type, picked by mouse or keyboard, with free text if you allow it."),
+        e("Dropzone", Elements, "dropzone", "A file picker and drop target in one, that checks type and size, lists the files with remove buttons and says what was added or turned away."),
         e("Hero", Elements, "hero", "The opening block of a page, with media beside, above, below or behind the text, or none."),
         e("HeroStats", Elements, "hero-stats", "A named row of key figures for a hero, each a value and a label, that can count up."),
         e("LogoStrip", Elements, "logo-strip", "A named row of logos or names, muted until hovered or focused."),

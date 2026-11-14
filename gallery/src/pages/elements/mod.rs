@@ -41,6 +41,7 @@ pub mod dropdown_menu_item;
 pub mod dropdown_menu_radio_item;
 pub mod dropdown_menu_separator;
 pub mod dropdown_menu_sub;
+pub mod dropzone;
 pub mod email_capture;
 pub mod empty_state;
 pub mod feature_grid;
@@ -211,6 +212,7 @@ pub const PAGES: &[Page] = &[
     page!("theme-toggle", theme_toggle),
     page!("palette-picker", palette_picker),
     page!("combobox", combobox),
+    page!("dropzone", dropzone),
     page!("hero", hero),
     page!("hero-stats", hero_stats),
     page!("logo-strip", logo_strip),
