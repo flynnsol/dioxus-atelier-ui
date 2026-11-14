@@ -2413,6 +2413,60 @@ html:has(dialog.modal[open]) { overflow: hidden; scrollbar-gutter: stable; }
 }
 /* end Trace */
 
+/* Questionnaire: a card with "Step 2 of 4" and a Progress bar, the question as a heading that takes focus on a step
+   change, its RadioGroup or Checkboxes, the Other Field, a polite error line and Back and Next. The review is a list
+   of questions and answers, each with a 44px Edit button. Phone first: everything stacks; the actions wrap. */
+.questionnaire {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+.questionnaire-head { display: grid; gap: var(--space-2); }
+.questionnaire-step { margin: 0; color: var(--color-text-muted); font-size: var(--text-small); font-variant-numeric: tabular-nums; }
+.questionnaire-title { margin: 0; font-family: var(--font-display); font-size: var(--text-body); font-weight: 600; line-height: 1.4; scroll-margin-block: var(--space-16); }
+.questionnaire-title:focus { outline: none; }
+.questionnaire-title:focus-visible { outline: 2px solid var(--color-accent-text); outline-offset: var(--space-1); border-radius: var(--radius-sm); }
+.questionnaire-description { margin: 0; color: var(--color-text-muted); font-size: var(--text-small); }
+.questionnaire-choices { display: flex; flex-direction: column; align-items: flex-start; }
+.questionnaire-other { min-width: 0; }
+.questionnaire-error { margin: 0; color: var(--color-danger); font-size: var(--text-small); }
+.questionnaire-error:empty { display: none; }
+.questionnaire-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2); }
+.questionnaire-review { display: grid; gap: var(--space-2); margin: 0; }
+.questionnaire-review-row { display: grid; gap: var(--space-1); padding-block-end: var(--space-2); border-bottom: 1px solid var(--color-border); }
+.questionnaire-review-row dt { color: var(--color-text-muted); font-size: var(--text-small); }
+.questionnaire-review-row dd { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); margin: 0; overflow-wrap: anywhere; }
+.questionnaire-edit {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--color-accent-text);
+  font: inherit;
+  font-size: var(--text-small);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: var(--space-1);
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+@media (hover: hover) and (pointer: fine) {
+  .questionnaire-edit:hover { background: var(--color-surface-alt); }
+}
+.questionnaire-done { margin: 0; color: var(--color-success); font-weight: 600; }
+.questionnaire-done:focus { outline: none; }
+@media (prefers-reduced-motion: reduce) {
+  .questionnaire-edit { transition: none; }
+}
+/* end Questionnaire */
+
 /* Attachment: a file chip with a type icon or image preview, the name, kind and size, and a 44px
    remove button. Colours come from tokens, so it follows the light and dark themes. */
 .attachments { display: flex; flex-wrap: wrap; gap: var(--space-2); }

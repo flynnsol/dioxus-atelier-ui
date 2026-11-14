@@ -53,6 +53,7 @@ pub mod popover;
 pub mod progress;
 pub mod prompt_input;
 pub mod queue;
+pub mod questionnaire;
 pub mod radio_group;
 pub mod reasoning;
 pub mod resizable;
@@ -135,6 +136,7 @@ pub const PAGES: &[Page] = &[
     page!("plan", plan),
     page!("subagent-run", subagent_run),
     page!("trace", trace),
+    page!("questionnaire", questionnaire),
     page!("toast-region", toast_region),
     page!("message-scroller", message_scroller),
     page!("drawer", drawer),

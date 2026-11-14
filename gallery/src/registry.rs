@@ -150,6 +150,7 @@ pub fn all() -> &'static [Entry] {
         e("Plan", Elements, "plan", "The steps a plan will take and how far along it is, with a progress bar and the current step marked."),
         e("SubagentRun", Elements, "subagent-run", "A run handed to a subagent, with its own tool calls, steps and result, that folds away once it is done."),
         e("Trace", Elements, "trace", "A timeline of the steps a run took, with nested steps that fold and bars scaled to the whole run."),
+        e("Questionnaire", Elements, "questionnaire", "Questions asked one step at a time, with single and multiple choice, an Other box and a review before sending."),
         e("ToastRegion", Elements, "toast-region", "A polite live region of queued toasts that go by themselves, pause on hover or focus and can carry an action."),
         e("MessageScroller", Elements, "message-scroller", "A transcript that stays pinned to the newest text while it streams and lets go when the reader scrolls up."),
         e("Drawer", Elements, "drawer", "A modal panel that slides in from any edge, keeps focus inside and closes on Escape, the backdrop or a drag."),
