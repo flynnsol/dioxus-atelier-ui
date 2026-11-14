@@ -23,6 +23,7 @@ pub mod card;
 pub mod chain_of_thought;
 pub mod chain_of_thought_step;
 pub mod checkbox;
+pub mod checkpoint;
 pub mod code_block;
 pub mod combobox;
 pub mod command_palette;
@@ -181,6 +182,7 @@ pub const PAGES: &[Page] = &[
     page!("terminal", terminal),
     page!("stack-trace", stack_trace),
     page!("test-results", test_results),
+    page!("checkpoint", checkpoint),
     page!("toast-region", toast_region),
     page!("message-scroller", message_scroller),
     page!("drawer", drawer),

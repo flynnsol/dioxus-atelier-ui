@@ -2771,6 +2771,49 @@ html:has(dialog.modal[open]) { overflow: hidden; scrollbar-gutter: stable; }
 }
 /* end TestResults */
 
+/* Checkpoint: a rule across the conversation with the label, the time and a Restore button (a 44px pill) in the
+   middle. Past checkpoints have a dashed rule in the border colour; the current one a solid accent rule and the word
+   "Current", so the state is in the line's shape and in words as well as its colour. The middle wraps within itself on
+   a narrow screen, so a rule stays on each side. */
+.checkpoint {
+  display: grid;
+  grid-template-columns: minmax(var(--space-3), 1fr) auto minmax(var(--space-3), 1fr);
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  padding-block: var(--space-1);
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+}
+.checkpoint-rule { border-top: 1px dashed var(--color-border); }
+.checkpoint-body { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--space-1) var(--space-2); min-width: 0; }
+.checkpoint-label { min-width: 0; font-weight: 600; text-align: center; overflow-wrap: anywhere; }
+.checkpoint-time { font-variant-numeric: tabular-nums; }
+.checkpoint-current { color: var(--color-accent-text); font-weight: 600; }
+.checkpoint[data-state="current"] .checkpoint-rule { border-top-style: solid; border-top-color: var(--color-accent-text); }
+.checkpoint[data-state="current"] .checkpoint-label { color: var(--color-text); }
+.checkpoint-restore {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
+}
+.checkpoint-restore:disabled { opacity: 0.6; cursor: not-allowed; }
+.checkpoint-restore:focus-visible { outline: 2px solid var(--color-accent-text); outline-offset: 2px; }
+@media (hover: hover) and (pointer: fine) {
+  .checkpoint-restore:hover:not(:disabled) { background: var(--color-surface-alt); border-color: var(--color-accent-text); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .checkpoint-restore { transition: none !important; }
+}
+/* end Checkpoint */
+
 /* Attachment: a file chip with a type icon or image preview, the name, kind and size, and a 44px
    remove button. Colours come from tokens, so it follows the light and dark themes. */
 .attachments { display: flex; flex-wrap: wrap; gap: var(--space-2); }
