@@ -56,6 +56,27 @@ class Field(harness.BrowserCase):
         expect(spoken).to_have_text("")                          # moving away is not announced
         self.assertEqual(pg.errs, [])
 
+    @per_browser
+    def test_the_announcement_waits_for_an_ime_composition_to_end(self, name, br):
+        pg = self.open(br, "/elements/field")
+        pg.wait_for_selector(NICK + "[data-dioxus-id]")
+        count = pg.locator("#nickname-count")
+        spoken = count.locator("xpath=following-sibling::span[@aria-live='polite']")
+        pg.locator(NICK).click()
+        pg.keyboard.type("Ada")
+        # As an IME sends it: a composition around the text that crosses 20 left. Dispatched by hand, as Firefox's
+        # driver wraps insert_text in a composition of its own that ends at once.
+        pg.evaluate("""sel => { const i = document.querySelector(sel);
+          i.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+          i.value += 'L';
+          i.dispatchEvent(new InputEvent('input', { bubbles: true, isComposing: true, data: 'L', inputType: 'insertCompositionText' })) }""", NICK)
+        expect(count).to_have_text("20 characters left")       # the count still follows
+        pg.wait_for_timeout(300)
+        expect(spoken).to_have_text("")                          # but nothing is said mid-composition
+        pg.evaluate("sel => document.querySelector(sel).dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }))", NICK)
+        expect(spoken).to_have_text("20 characters left")       # said once it ends
+        self.assertEqual(pg.errs, [])
+
 
 if __name__ == "__main__":
     unittest.main()

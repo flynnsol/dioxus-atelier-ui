@@ -43,6 +43,18 @@ pub(crate) fn count_band(remaining: i64, maxlength: u32) -> u8 {
     u8::from(maxlength > 20 && remaining <= 20) + u8::from(remaining <= 0)
 }
 
+/// What the polite region says when the count's band goes from `before` to `now` with `left` characters left: the
+/// count when it nears the limit, nothing (cleared, so the next crossing is said again) when it moves away, and `None`
+/// to leave it, for no change or while an IME composition is in progress (its keys are not text yet).
+pub(crate) fn count_announcement(before: u8, now: u8, composing: bool, left: i64) -> Option<String> {
+    match now.cmp(&before) {
+        _ if composing => None,
+        std::cmp::Ordering::Greater => Some(count_text(left)),
+        std::cmp::Ordering::Less => Some(String::new()),
+        std::cmp::Ordering::Equal => None,
+    }
+}
+
 /// A labelled control (a text input, a textarea, a drop-down or a combobox) with an optional hint and error, wired for assistive technology: the label's
 /// `for` points at the input, `aria-describedby` lists the hint and the error that are present, and
 /// `aria-invalid` is set while there is an error.
@@ -54,7 +66,8 @@ pub(crate) fn count_band(remaining: i64, maxlength: u32) -> u8 {
 /// `maxlength` sets the native attribute on an input or a textarea (not on a Select or a Combobox, which take no
 /// typed value of their own). With `show_count`, a muted line under it says how many characters are left. That line
 /// is not live, since it changes at every key; it describes the control, so it is read on focus, and a polite
-/// announcement says it once when 20 are left (for a limit over 20) and once when none are.
+/// announcement says it once when 20 are left (for a limit over 20) and once when none are, waiting for an IME
+/// composition to end. A Select or a Combobox field ignores `show_count`.
 #[component]
 pub fn Field(
     label: String,
@@ -89,16 +102,20 @@ pub fn Field(
     let hint_id = format!("{base}-hint");
     let error_id = format!("{base}-error");
     let count_id = format!("{base}-count");
-    let left = maxlength.filter(|_| show_count).map(|max| remaining(max, &value));
-    // The polite announcement, set only when the count crosses a threshold toward the limit.
+    // Only a text control has a count: a Select or a Combobox takes no maxlength.
+    let typed = matches!(control, FieldControl::Input | FieldControl::Textarea);
+    let left = maxlength.filter(|_| show_count && typed).map(|max| remaining(max, &value));
+    // The polite announcement, set only when the count crosses a threshold toward the limit, and not mid-composition.
     let band = left.zip(maxlength).map_or(0, |(l, max)| count_band(l, max));
     let mut last_band = use_signal(|| band);
     let mut spoken = use_signal(String::new);
-    use_effect(use_reactive!(|band, left| {
+    let mut composing = use_signal(|| false);
+    let is_composing = composing();
+    use_effect(use_reactive!(|band, left, is_composing| {
         let before = *last_band.peek();
-        if band != before {
+        if let Some(say) = count_announcement(before, band, is_composing, left.unwrap_or_default()) {
             last_band.set(band);
-            spoken.set(if band > before { left.map(count_text).unwrap_or_default() } else { String::new() });
+            spoken.set(say);
         }
     }));
     let mut described = Vec::new();
@@ -114,7 +131,11 @@ pub fn Field(
     described.extend(describedby.split_whitespace().map(String::from));
     let invalid = invalid || !error.is_empty();
     rsx! {
-        div { class: "field",
+        div {
+            class: "field",
+            // Composition events bubble from the control; while one runs, the count's announcement waits.
+            oncompositionstart: move |_| composing.set(true),
+            oncompositionend: move |_| composing.set(false),
             label { class: "field-label", r#for: "{base}", id: "{base}-label",
                 "{label}"
                 if required {
@@ -360,6 +381,24 @@ mod tests {
         assert_eq!(count_band(-1, 100), 2);
         assert_eq!(count_band(15, 15), 0, "a limit of 20 or less only speaks at none left");
         assert_eq!(count_band(0, 15), 1);
+        assert_eq!(count_announcement(0, 1, false, 20).as_deref(), Some("20 characters left"), "toward the limit: said");
+        assert_eq!(count_announcement(2, 1, false, 5).as_deref(), Some(""), "away from it: cleared, to be said again");
+        assert_eq!(count_announcement(1, 1, false, 5), None, "the same band: left alone");
+        assert_eq!(count_announcement(0, 1, true, 20), None, "mid IME composition the keys are not text yet: wait");
+    }
+
+    #[test]
+    fn a_select_or_combobox_field_takes_no_count() {
+        fn app() -> Element {
+            let options = vec![SelectOption::new("a", "A")];
+            rsx! {
+                Field { id: "s", label: "S", control: FieldControl::Select, options: options.clone(), maxlength: 4u32, show_count: true }
+                Field { id: "c", label: "C", control: FieldControl::Combobox, options, maxlength: 4u32, show_count: true }
+            }
+        }
+        let html = render(app);
+        assert!(!html.contains("field-count") && !html.contains("-count") && !html.contains("maxlength"), "{html}");
+        assert!(!html.contains(r#"<span class="sr-only" aria-live="polite">"#), "no count announcement either: {html}");
     }
 
     #[test]
