@@ -82,6 +82,7 @@ mod test_results;
 mod testimonial;
 mod textarea;
 mod theme_toggle;
+mod timeline;
 mod toast;
 mod toggle;
 mod tool_call;
@@ -168,6 +169,7 @@ pub use test_results::{test_proportions, test_summary, test_totals, TestCase, Te
 pub use testimonial::{quote_paragraphs, Testimonial, TestimonialVariant};
 pub use textarea::Textarea;
 pub use theme_toggle::{theme_toggle_label, ThemeToggle};
+pub use timeline::{timeline_order, Timeline, TimelineEvent, TimelineStatus};
 pub use toast::{use_toasts, Toast, ToastQueue, ToastRegion, Toasts};
 pub use toggle::{Toggle, ToggleGroup};
 pub use tool_call::{ToolCall, ToolCallState};

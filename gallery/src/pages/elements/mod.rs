@@ -109,6 +109,7 @@ pub mod test_results;
 pub mod testimonial;
 pub mod textarea;
 pub mod theme_toggle;
+pub mod timeline;
 pub mod toast_region;
 pub mod toggle;
 pub mod toggle_group;
@@ -215,6 +216,7 @@ pub const PAGES: &[Page] = &[
     page!("pricing-card", pricing_card),
     page!("testimonial", testimonial),
     page!("feature-grid", feature_grid),
+    page!("timeline", timeline),
     page!("card", card),
     page!("section", section),
     page!("nav", nav),

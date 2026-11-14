@@ -198,6 +198,7 @@ pub fn all() -> &'static [Entry] {
         e("PricingCard", Elements, "pricing-card", "A plan card with a price, features marked included or not in words, a full-width call to action and a highlighted variant with a badge."),
         e("Testimonial", Elements, "testimonial", "A quote in a figure with the person's avatar, name and role in its caption, large or compact, with a decorative quote mark."),
         e("FeatureGrid", Elements, "feature-grid", "A list of features, each an icon, a title and its text, in up to 2, 3 or 4 columns that fit a phone; a feature with a link is one focus target."),
+        e("Timeline", Elements, "timeline", "An ordered list of dated events joined by a line, done, current or upcoming in shape and fill as well as colour, oldest or newest first."),
         e("Card", Elements, "card", "A surface that groups related content."),
         e("Section", Elements, "section", "A full-width page band in a base, surface or accent tone."),
         e("Nav", Elements, "nav", "The site header with brand, links and actions, collapsing on a phone: a bar, centred, floating or minimal."),

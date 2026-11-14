@@ -4637,3 +4637,54 @@ a.feature-main .feature-title { color: var(--color-accent-text); }
   a.feature-main { transition: none !important; }
 }
 /* end FeatureGrid */
+
+/* Timeline: one column of events, each a marker beside its time, title and description, joined by a line down the
+   start edge. Status shows in shape and fill: done is a filled marker with a tick and a solid accent line on; current
+   a ringed marker with a dot and a halo; upcoming a hollow dashed marker. The line on from anything not done is
+   dashed. Titles wrap rather than widening the page. Tokens only; nothing moves. */
+.timeline {
+  --timeline-marker: var(--space-8);
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--color-text);
+}
+.timeline-event {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--timeline-marker) minmax(0, 1fr);
+  column-gap: var(--space-4);
+  min-width: 0;
+  padding-bottom: var(--space-6);
+}
+.timeline-event:last-child { padding-bottom: 0; }
+.timeline-event:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  top: calc(var(--timeline-marker) + var(--space-1));
+  bottom: var(--space-1);
+  inset-inline-start: calc(var(--timeline-marker) / 2 - 1px);
+  border-inline-start: 2px dashed var(--color-text-muted);
+}
+.timeline-event--done:not(:last-child)::before { border-inline-start-style: solid; border-inline-start-color: var(--color-accent); }
+.timeline-marker {
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  width: var(--timeline-marker);
+  height: var(--timeline-marker);
+  border: 2px solid var(--color-accent);
+  border-radius: var(--radius-pill);
+  background: var(--color-bg);
+}
+.timeline-marker svg { width: var(--space-4); height: var(--space-4); }
+.timeline-event--done .timeline-marker { background: var(--color-accent); color: var(--color-accent-contrast); }
+.timeline-event--current .timeline-marker { color: var(--color-accent-text); box-shadow: 0 0 0 var(--space-1) color-mix(in srgb, var(--color-accent) 25%, transparent); }
+.timeline-event--upcoming .timeline-marker { border-color: var(--color-text-muted); border-style: dashed; color: var(--color-text-muted); }
+.timeline-body { display: grid; align-content: start; gap: var(--space-1); min-width: 0; padding-top: var(--space-1); }
+.timeline-time { color: var(--color-text-muted); font-size: var(--text-small); font-variant-numeric: tabular-nums; }
+.timeline-title { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.timeline-event--current .timeline-title { font-weight: 700; }
+.timeline-description { margin: 0; color: var(--color-text-muted); font-size: var(--text-small); overflow-wrap: anywhere; }
+/* end Timeline */
