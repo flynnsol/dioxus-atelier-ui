@@ -1,4 +1,8 @@
+use std::rc::Rc;
+
 use dioxus::prelude::*;
+
+use super::popover::{js_str, stop_listening, Listening};
 
 /// Which side of its trigger a [`Tooltip`] shows on.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -30,14 +34,52 @@ pub(crate) fn describe_script(wrapper: &str, tip: &str) -> String {
     )
 }
 
+/// Listen on the document for Escape while the element `id` has `data-state="open"`, wherever focus is, and
+/// send `true` then. The listener goes on that key, or as soon as Rust sends the eval any message (see
+/// [`stop_listening`]). While it is live, `data-listening` on the element counts it, as for
+/// [`outside_press_script`](super::popover::outside_press_script).
+pub(crate) fn escape_script(id: &str) -> String {
+    format!(
+        "(() => {{ const w = document.getElementById('{id}'); let live = true; \
+         const stop = () => {{ if (!live) return; live = false; document.removeEventListener('keydown', esc, true); \
+         if (w) {{ const n = (+w.dataset.listening || 1) - 1; if (n > 0) w.dataset.listening = n; else delete w.dataset.listening; }} }}; \
+         const esc = (e) => {{ if (e.key !== 'Escape' || w?.dataset.state !== 'open') return; stop(); dioxus.send(true); }}; \
+         document.addEventListener('keydown', esc, true); if (w) w.dataset.listening = (+w.dataset.listening || 0) + 1; \
+         dioxus.recv().then(stop); }})()",
+        id = js_str(id),
+    )
+}
+
+/// While `open`, let Escape anywhere on the page set `dismissed` (WCAG 1.4.13: hover content can be dismissed
+/// without moving the pointer or the focus). The document listener goes when it closes or unmounts. Shared
+/// with InlineCitation.
+pub(crate) fn use_escape_dismiss(id: &str, open: bool, mut dismissed: Signal<bool>) {
+    let listening = use_hook(|| Rc::new(Listening::default()));
+    let (slot, id) = (listening.clone(), id.to_string());
+    use_effect(use_reactive!(|open| {
+        stop_listening(&slot);
+        if !open {
+            return;
+        }
+        let mut e = document::eval(&escape_script(&id));
+        let task = spawn(async move {
+            if e.recv::<bool>().await.is_ok() {
+                dismissed.set(true);
+            }
+        });
+        slot.set(Some((task, e)));
+    }));
+    use_drop(move || stop_listening(&listening));
+}
+
 /// A short hint that shows when its trigger is hovered or focused, such as
 /// `Tooltip { content: "Copy link", Button { "Copy" } }`.
 ///
 /// It waits `delay_ms` (300 by default) before showing, hides at once when the pointer or focus leaves,
-/// and Escape dismisses it. The tip is a `role="tooltip"`; once mounted, its id is added to the
-/// `aria-describedby` of the first focusable element inside, so a screen reader reads it with the trigger
-/// (you can set `aria-describedby` to `"{id}-tip"` yourself too). The pointer can move onto the tip
-/// without it closing. Colours come from tokens, so it follows the light and dark themes; for reduced
+/// and Escape dismisses it wherever focus is (a document listener, live only while it is open). The tip
+/// is a `role="tooltip"`; once mounted, its id is added to the `aria-describedby` of the first focusable
+/// element inside, so a screen reader reads it with the trigger (you can set `aria-describedby` to
+/// `"{id}-tip"` yourself too). The pointer can move onto the tip without it closing. Colours come from tokens, so it follows the light and dark themes; for reduced
 /// motion it appears without the fade and slide.
 #[component]
 pub fn Tooltip(
@@ -53,6 +95,7 @@ pub fn Tooltip(
     let mut focused = use_signal(|| false);
     let mut dismissed = use_signal(|| false);
     let open = is_open(hovered(), focused(), dismissed());
+    use_escape_dismiss(&base, open, dismissed);
     let class = match placement {
         TooltipPlacement::Top => "tooltip tooltip--top",
         TooltipPlacement::Bottom => "tooltip tooltip--bottom",
@@ -140,6 +183,17 @@ mod tests {
         assert!(s.contains("getElementById('copy')") && s.contains("ids.push('copy-tip')"), "{s}");
         assert!(s.contains("t.setAttribute('aria-describedby', ids.join(' '))") && s.contains("!ids.includes('copy-tip')"), "{s}");
         assert!(describe_script("a'b", "x").contains(r"a\'b"), "quotes are escaped");
+    }
+
+    #[test]
+    fn while_open_escape_anywhere_on_the_page_dismisses_it_and_the_listener_is_counted() {
+        let s = escape_script("copy");
+        assert!(s.contains("getElementById('copy')"), "{s}");
+        assert!(s.contains("document.addEventListener('keydown', esc, true)") && s.contains("document.removeEventListener('keydown', esc, true)"), "{s}");
+        assert!(s.contains("e.key !== 'Escape'") && s.contains("w?.dataset.state !== 'open'") && s.contains("dioxus.send(true)"), "{s}");
+        assert!(s.contains("w.dataset.listening = (+w.dataset.listening || 0) + 1") && s.contains("delete w.dataset.listening"), "{s}");
+        assert!(s.contains("dioxus.recv().then(stop)"), "Rust can remove it on close or unmount: {s}");
+        assert!(escape_script("a'b").contains(r"a\'b"), "quotes are escaped");
     }
 
     #[test]

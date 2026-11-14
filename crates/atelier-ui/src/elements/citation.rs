@@ -1,7 +1,7 @@
 use dioxus::prelude::*;
 
 use super::popover::keep_clear_script;
-use super::tooltip::{dismisses, is_open};
+use super::tooltip::{dismisses, is_open, use_escape_dismiss};
 
 /// One entry in a [`Sources`] list: a title and, optionally, where it lives.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -48,7 +48,7 @@ pub(crate) fn is_external(href: &str) -> bool {
 /// It draws a small raised number that is a link when `href` is safe (`http:`, `https:` or relative;
 /// external links open in a new tab with `rel="noopener noreferrer"`) and a button otherwise. Hovering or
 /// focusing it opens a card with the title and the url, like a [`Tooltip`](super::Tooltip), and Escape
-/// dismisses the card. The trigger is named "Source N: title" and described by the card. The hit area is
+/// dismisses the card wherever focus is. The trigger is named "Source N: title" and described by the card. The hit area is
 /// 44px even though the number is small; colours come from tokens, so it follows the light and dark
 /// themes, and for reduced motion the card appears without the fade.
 #[component]
@@ -65,6 +65,7 @@ pub fn InlineCitation(
     let mut focused = use_signal(|| false);
     let mut dismissed = use_signal(|| false);
     let open = is_open(hovered(), focused(), dismissed());
+    use_escape_dismiss(&base, open, dismissed);
     let label = format!("Source {index}: {title}");
     let clear = keep_clear_script(&base, ".citation-trigger", &card_id);
     use_effect(use_reactive!(|open| {
