@@ -2068,6 +2068,56 @@ html:has(dialog.modal[open]) { overflow: hidden; scrollbar-gutter: stable; }
 }
 /* end Task and Queue */
 
+/* SubagentRun: a run handed to a subagent, a card like ToolCall with the Task state icon. Rust toggles .open and
+   aria-expanded; the body opens with grid rows and is hidden from focus when closed. Each nested run's steps sit
+   behind a rail, and a run at the last indent (.subagent--deep) adds no more. */
+.subagent { border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); color: var(--color-text); min-width: 0; }
+.subagent-head { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--space-2); padding-inline-end: var(--space-3); }
+.subagent-toggle {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  min-height: 44px;
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.subagent-chevron { display: inline-grid; flex: none; transition: transform var(--dur-base) var(--ease-in-out); }
+.subagent-chevron svg { width: var(--space-4); height: var(--space-4); }
+.subagent-chevron:dir(rtl) svg { scale: -1 1; }
+.subagent.open > .subagent-head .subagent-chevron { transform: rotate(90deg); }
+.subagent-title { display: grid; min-width: 0; overflow-wrap: anywhere; }
+.subagent-name { font-weight: 600; }
+.subagent-task { color: var(--color-text-muted); font-size: var(--text-small); }
+.subagent-status { display: inline-flex; align-items: center; gap: var(--space-1); padding-inline-start: calc(var(--space-3) + var(--space-4) + var(--space-2)); color: var(--color-text-muted); font-size: var(--text-small); }
+.subagent-status .task-icon { margin: 0; }
+.subagent--done > .subagent-head .subagent-status { color: var(--color-success); }
+.subagent--failed > .subagent-head .subagent-status { color: var(--color-danger); }
+.subagent-duration { color: var(--color-text-muted); font-variant-numeric: tabular-nums; }
+.subagent-duration::before { content: "\00b7"; margin-inline-end: var(--space-1); }
+.subagent-body { display: grid; grid-template-rows: 0fr; transition: grid-template-rows var(--dur-base) var(--ease-in-out); }
+.subagent.open > .subagent-body { grid-template-rows: 1fr; }
+.subagent-inner { min-width: 0; overflow: hidden; visibility: hidden; transition: visibility 0s linear var(--dur-base); }
+.subagent.open > .subagent-body > .subagent-inner { visibility: inherit; transition-delay: 0s; }  /* inherit: a closed parent keeps an open child hidden */
+.subagent-content { display: grid; gap: var(--space-3); min-width: 0; padding: 0 var(--space-3) var(--space-3); }
+.subagent-steps { display: grid; gap: var(--space-2); min-width: 0; margin-inline-start: var(--space-2); padding-inline-start: var(--space-3); border-inline-start: 1px solid var(--color-border); }
+.subagent-steps:empty { display: none; }
+.subagent--deep > .subagent-body .subagent-steps { margin-inline-start: 0; padding-inline-start: 0; border-inline-start: 0; }
+.subagent-result { display: grid; gap: var(--space-1); padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); background: var(--color-surface-alt); }
+.subagent-result-label { color: var(--color-text-muted); font-size: var(--text-label); font-weight: 600; }
+.subagent-result p { margin: 0; overflow-wrap: anywhere; }
+@media (prefers-reduced-motion: reduce) {
+  .subagent-chevron, .subagent-body, .subagent-inner { transition: none; }
+}
+/* end SubagentRun */
+
 /* Attachment: a file chip with a type icon or image preview, the name, kind and size, and a 44px
    remove button. Colours come from tokens, so it follows the light and dark themes. */
 .attachments { display: flex; flex-wrap: wrap; gap: var(--space-2); }

@@ -142,6 +142,7 @@ pub fn all() -> &'static [Entry] {
         e("ChainOfThoughtStep", Elements, "chain-of-thought-step", "Part of ChainOfThought: one step it took, with an icon for a search, a read, a write or a check and an optional detail."),
         e("Task", Elements, "task", "One step of work with a pending, running, done or failed icon, read as words before its title."),
         e("Queue", Elements, "queue", "A list of steps split into remaining and done, with counts and one polite summary line."),
+        e("SubagentRun", Elements, "subagent-run", "A run handed to a subagent, with its own tool calls, steps and result, that folds away once it is done."),
         e("ToastRegion", Elements, "toast-region", "A polite live region of queued toasts that go by themselves, pause on hover or focus and can carry an action."),
         e("MessageScroller", Elements, "message-scroller", "A transcript that stays pinned to the newest text while it streams and lets go when the reader scrolls up."),
         e("Drawer", Elements, "drawer", "A modal panel that slides in from any edge, keeps focus inside and closes on Escape, the backdrop or a drag."),

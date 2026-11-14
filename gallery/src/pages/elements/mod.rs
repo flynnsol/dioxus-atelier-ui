@@ -57,6 +57,7 @@ pub mod slider;
 pub mod sources;
 pub mod spinner;
 pub mod streaming;
+pub mod subagent_run;
 pub mod suggestion;
 pub mod suggestions;
 pub mod switch;
@@ -112,6 +113,7 @@ pub const PAGES: &[Page] = &[
     page!("chain-of-thought-step", chain_of_thought_step),
     page!("task", task),
     page!("queue", queue),
+    page!("subagent-run", subagent_run),
     page!("toast-region", toast_region),
     page!("message-scroller", message_scroller),
     page!("drawer", drawer),
