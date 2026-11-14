@@ -86,6 +86,15 @@ pub fn DatePicker(
     let mut text = use_signal(|| value.map(|d| d.to_string()).unwrap_or_default());
     let mut problem = use_signal(|| None::<DateProblem>);
     let mut open = use_signal(|| false);
+    // Counts the openings: the calendar is keyed on it, so each opening starts afresh on the chosen day (or today)
+    // rather than on the month it was left at.
+    let mut opens = use_signal(|| 0u32);
+    let mut set_open = move |o: bool| {
+        if o && !*open.peek() {
+            opens += 1;
+        }
+        open.set(o);
+    };
     // A new value from the owner (or the calendar) rewrites the text, unless the text already says it.
     use_effect(use_reactive!(|value| {
         if CivilDate::parse(&text.peek()) != value {
@@ -104,7 +113,12 @@ pub fn DatePicker(
     let check = move |t: &str| check_typed_date(t, min, max, &off);
     let mut commit = {
         let check = check.clone();
-        move || problem.set(check(&text.peek()).err())
+        // Whether the text is now marked as a problem.
+        move || {
+            let found = check(&text.peek()).err();
+            problem.set(found);
+            found.is_some()
+        }
     };
     let error_id = format!("{base}-format");
     let described: Vec<&str> = [describedby.as_str(), if problem().is_some() { error_id.as_str() } else { "" }].into_iter().filter(|s| !s.is_empty()).collect();
@@ -141,15 +155,20 @@ pub fn DatePicker(
                     },
                     onchange: {
                         let mut commit = commit.clone();
-                        move |_| commit()
+                        move |_| {
+                            commit();
+                        }
                     },
                     onkeydown: move |e: KeyboardEvent| {
                         let key = e.key().to_string();
                         if key == "Enter" {
-                            commit();
+                            // A date that is not one does not submit the form around the field.
+                            if commit() {
+                                e.prevent_default();
+                            }
                         } else if key == "ArrowDown" && e.modifiers().alt() {
                             e.prevent_default();
-                            open.set(true);
+                            set_open(true);
                         }
                     },
                 }
@@ -163,12 +182,13 @@ pub fn DatePicker(
                         id: "{base}-popover",
                         label: button_label.clone(),
                         open: Some(open()),
-                        onopenchange: move |o| open.set(o),
+                        onopenchange: set_open,
                         trigger: rsx! {
                             {calendar_icon()}
                             span { class: "sr-only", "{button_label}" }
                         },
                         Calendar {
+                            key: "{opens}",
                             id: calendar_id.clone(),
                             value,
                             onchange: move |d: CivilDate| {
@@ -201,7 +221,7 @@ pub fn DatePicker(
 mod tests {
     use super::*;
     use crate::elements::render;
-    use crate::styles::COMPONENTS_SRC;
+    use crate::styles::css;
 
     fn d(y: i32, m: u8, day: u8) -> CivilDate {
         CivilDate::new(y, m, day).unwrap()
@@ -282,23 +302,13 @@ mod tests {
         assert_eq!(script.matches("requestAnimationFrame").count(), 2, "a frame after the popover's own: {script}");
     }
 
-    fn section() -> &'static str {
-        let start = COMPONENTS_SRC.find("/* DatePicker").expect("DatePicker section");
-        let end = start + COMPONENTS_SRC[start..].find("/* end DatePicker */").expect("end of DatePicker");
-        &COMPONENTS_SRC[start..end]
-    }
-
     #[test]
     fn it_is_drawn_from_tokens_and_shrinks_on_a_phone() {
-        let css = section();
-        assert!(!css.contains('#'), "raw colour in {css}");
-        for word in css.split(|c: char| !(c.is_ascii_alphanumeric() || c == '.')) {
-            let is_length = word.starts_with(|c: char| c.is_ascii_digit() || c == '.') && ["px", "em"].iter().any(|u| word.ends_with(u));
-            // 48rem: the breakpoint where the popover opens beside its trigger (a media query cannot read a token).
-            assert!(!is_length || ["1px", "44px", "48rem"].contains(&word), "raw length {word} in the DatePicker CSS");
-        }
-        assert!(css.contains(".date-picker-input") && css.contains("min-width: 0"), "the input gives way: {css}");
+        // 1px: borders; 44px: touch targets; 48rem: the breakpoint where the popover opens beside its trigger (a media
+        // query cannot read a token); 100%: never wider than its container.
+        css::assert_tokens_only("DatePicker", &["1px", "44px", "48rem", "100%"]);
+        let css = css::section("DatePicker");
+        assert!(css::rule(css, ".date-picker-input").contains("min-width: 0"), "the input gives way: {css}");
         assert!(css.contains("inset-inline-end: 0"), "from 48rem the calendar lines up with the button's end: {css}");
-        assert_eq!(css.matches('{').count(), css.matches('}').count());
     }
 }

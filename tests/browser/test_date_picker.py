@@ -101,6 +101,48 @@ class DatePicker(harness.BrowserCase):
         self.assertEqual(pg.errs, [], name)
 
     @per_browser
+    def test_enter_on_text_that_is_not_a_date_does_not_submit(self, name, br):
+        pg = self.ready(br)
+        pg.evaluate("window.__dataaPrevented = null; addEventListener('keydown', e => { if (e.key === 'Enter') window.__dataaPrevented = e.defaultPrevented })")
+        field = pg.locator(INPUT)
+        field.fill("not a date")
+        field.press("Enter")
+        expect(pg.locator(ERROR)).to_contain_text("Enter a date as YYYY-MM-DD.")
+        self.assertIs(pg.evaluate("window.__dataaPrevented"), True, name)
+        field.fill(self.today(pg).isoformat())
+        field.press("Enter")
+        self.assertIs(pg.evaluate("window.__dataaPrevented"), False, f"{name}: a good date submits as usual")
+
+    @per_browser
+    def test_each_opening_starts_on_the_chosen_day_or_today(self, name, br):
+        pg = self.ready(br)
+        t = self.today(pg)
+        pg.click(TRIGGER)
+        self.opened(pg)
+        pg.keyboard.press("PageDown")
+        expect(pg.locator(f"#trip-departure-calendar-{t.isoformat()}")).to_have_count(0)   # a month on
+        pg.keyboard.press("Escape")
+        self.closed_on_the_button(pg)
+        pg.keyboard.press("Enter")
+        self.opened(pg)
+        expect(pg.locator(STOP)).to_have_attribute("id", f"trip-departure-calendar-{t.isoformat()}")
+        self.assertEqual(pg.errs, [], name)
+
+    @per_browser
+    def test_escape_still_closes_after_stepping_to_the_limit(self, name, br):
+        pg = self.ready(br)
+        pg.click(TRIGGER)
+        self.opened(pg)
+        nxt, prev = pg.locator("#trip-departure-calendar-next"), pg.locator("#trip-departure-calendar-previous")
+        nxt.click()
+        prev.click()   # back at min: the button turns off under the pointer
+        expect(prev).to_have_attribute("aria-disabled", "true")
+        expect(prev).to_be_focused()
+        pg.keyboard.press("Escape")
+        self.closed_on_the_button(pg)
+        self.assertEqual(pg.errs, [], name)
+
+    @per_browser
     def test_escape_closes_without_choosing_and_alt_arrow_down_opens(self, name, br):
         pg = self.ready(br)
         pg.locator(INPUT).focus()
