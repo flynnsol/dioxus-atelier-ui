@@ -29,12 +29,12 @@ pub fn scroller_jump_behavior(reduced_motion: bool) -> &'static str {
     if reduced_motion { "instant" } else { "smooth" }
 }
 
-fn js_str(s: &str) -> String {
+pub(crate) fn js_str(s: &str) -> String {
     s.replace('\\', "\\\\").replace('\'', "\\'")
 }
 
 /// Watches the region and, while it is pinned, keeps it at the bottom as content arrives. Installed once.
-fn follow_script(id: &str) -> String {
+pub(crate) fn follow_script(id: &str) -> String {
     format!(
         "const el = document.getElementById('{}'); if (el && !el.__atelierFollow) {{ \
          const follow = () => {{ if (el.dataset.pinned === 'true') el.scrollTo({{ top: el.scrollHeight, behavior: 'instant' }}); }}; \

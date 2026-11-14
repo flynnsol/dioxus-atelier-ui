@@ -1,22 +1,7 @@
 use dioxus::prelude::*;
 
+use super::clipboard::{copy_texts, use_copy};
 use super::input::non_empty;
-
-/// Writes the text it is sent to the clipboard, reports whether that worked, then (2s later) that the
-/// confirmation can go.
-const COPY_SCRIPT: &str = r#"const text = await dioxus.recv();
-try { await navigator.clipboard.writeText(text); dioxus.send(true); } catch (e) { dioxus.send(false); }
-await new Promise((r) => setTimeout(r, 2000));
-dioxus.send(true);"#;
-
-/// The copy button's text and the live announcement for a copy result (`None` before any copy).
-fn copy_texts(result: Option<bool>) -> (&'static str, &'static str, &'static str) {
-    match result {
-        None => ("Copy", "", "idle"),
-        Some(true) => ("Copied", "Copied to the clipboard", "copied"),
-        Some(false) => ("Copy failed", "Could not copy. Select the code and copy it by hand.", "failed"),
-    }
-}
 
 /// A block of code with a language label and a copy button, such as `CodeBlock { language: "Rust", code: "..." }`.
 ///
@@ -31,7 +16,7 @@ pub fn CodeBlock(
     #[props(default, into)] label: String,
     #[props(default)] id: String,
 ) -> Element {
-    let mut result = use_signal(|| None::<bool>);
+    let (result, copy_text) = use_copy();
     let label = match (label.is_empty(), language.is_empty()) {
         (false, _) => label,
         (true, false) => format!("{language} code"),
@@ -40,18 +25,7 @@ pub fn CodeBlock(
     let (button_text, announcement, state) = copy_texts(result());
     let copy = {
         let code = code.clone();
-        move |_| {
-            let code = code.clone();
-            spawn(async move {
-                let mut eval = document::eval(COPY_SCRIPT);
-                let _ = eval.send(code);
-                if let Ok(ok) = eval.recv::<bool>().await {
-                    result.set(Some(ok));
-                }
-                let _ = eval.recv::<bool>().await;
-                result.set(None);
-            });
-        }
+        move |_| copy_text.call(code.clone())
     };
     rsx! {
         div { class: "code-block", id: non_empty(&id),

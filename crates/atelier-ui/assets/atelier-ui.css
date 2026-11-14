@@ -2508,6 +2508,75 @@ html:has(dialog.modal[open]) { overflow: hidden; scrollbar-gutter: stable; }
 }
 /* end Confirmation */
 
+/* Terminal: a header (the label, "Running" and a 44px copy button) over a monospace role="log" on the alternate
+   surface, like CodeBlock. The log grows to --terminal-max-height and then scrolls; long lines wrap (pre-wrap, and
+   anywhere for a long path), so a phone never scrolls sideways. The ANSI colours are tokens: black the muted text,
+   red, green, yellow and blue the status colours, magenta and cyan mixes of two of them, white the text a little
+   muted; each bright colour is its colour mixed toward the text, so it has more contrast, not less, in both themes.
+   Dim is the muted text (a colour wins over it), never an opacity, so it keeps 4.5:1. */
+.terminal { min-width: 0; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface-alt); color: var(--color-text); overflow: hidden; }
+.terminal-header { display: flex; align-items: center; gap: var(--space-2); padding-inline-start: var(--space-4); border-bottom: 1px solid var(--color-border); background: var(--color-surface); }
+.terminal-title { min-width: 0; font-size: var(--text-label); font-weight: 600; text-transform: uppercase; color: var(--color-text-muted); overflow-wrap: anywhere; }
+.terminal-status { font-size: var(--text-label); font-weight: 600; color: var(--color-accent-text); }
+.terminal-copy {
+  margin-inline-start: auto;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 var(--space-4);
+  border: none;
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--text-small);
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+.terminal-copy:focus-visible { outline: 2px solid var(--color-accent-text); outline-offset: -2px; }
+.terminal-copy[data-state="copied"] { color: var(--color-accent-text); font-weight: 600; }
+.terminal-copy[data-state="failed"] { color: var(--color-danger); }
+@media (hover: hover) and (pointer: fine) {
+  .terminal-copy:hover { background: var(--color-surface-alt); }
+}
+.terminal-output {
+  max-height: var(--terminal-max-height, 20rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--space-3) var(--space-4);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: var(--text-small);
+  line-height: 1.6;
+  tab-size: 4;
+}
+.terminal-output:focus-visible { outline: 2px solid var(--color-accent-text); outline-offset: -2px; }
+.terminal-line { white-space: pre-wrap; overflow-wrap: anywhere; }
+.terminal-line:empty::before { content: " "; }  /* a blank line keeps its height */
+.terminal-line--command { color: var(--color-text); font-weight: 600; }
+.terminal-line + .terminal-line--command { margin-block-start: var(--space-2); }
+.terminal-prompt { color: var(--color-accent-text); user-select: none; }
+.terminal-line--error { color: var(--color-danger); }
+.ansi-bold { font-weight: 700; }
+.ansi-dim { color: var(--color-text-muted); }
+.ansi-black { color: var(--color-text-muted); }
+.ansi-red { color: var(--color-danger); }
+.ansi-green { color: var(--color-success); }
+.ansi-yellow { color: var(--color-warning); }
+.ansi-blue { color: var(--color-info); }
+.ansi-magenta { color: color-mix(in srgb, var(--color-danger) 50%, var(--color-info)); }
+.ansi-cyan { color: color-mix(in srgb, var(--color-info) 50%, var(--color-success)); }
+.ansi-white { color: color-mix(in srgb, var(--color-text) 60%, var(--color-text-muted)); }
+.ansi-bright-black { color: color-mix(in srgb, var(--color-text-muted) 70%, var(--color-text)); }
+.ansi-bright-red { color: color-mix(in srgb, var(--color-danger) 70%, var(--color-text)); }
+.ansi-bright-green { color: color-mix(in srgb, var(--color-success) 70%, var(--color-text)); }
+.ansi-bright-yellow { color: color-mix(in srgb, var(--color-warning) 70%, var(--color-text)); }
+.ansi-bright-blue { color: color-mix(in srgb, var(--color-info) 70%, var(--color-text)); }
+.ansi-bright-magenta { color: color-mix(in srgb, color-mix(in srgb, var(--color-danger) 50%, var(--color-info)) 70%, var(--color-text)); }
+.ansi-bright-cyan { color: color-mix(in srgb, color-mix(in srgb, var(--color-info) 50%, var(--color-success)) 70%, var(--color-text)); }
+.ansi-bright-white { color: var(--color-text); }
+@media (prefers-reduced-motion: reduce) {
+  .terminal-copy { transition: none; }
+}
+/* end Terminal */
+
 /* Attachment: a file chip with a type icon or image preview, the name, kind and size, and a 44px
    remove button. Colours come from tokens, so it follows the light and dark themes. */
 .attachments { display: flex; flex-wrap: wrap; gap: var(--space-2); }
