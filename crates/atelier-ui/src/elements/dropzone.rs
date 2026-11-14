@@ -1,5 +1,6 @@
 use super::attachment::{format_size, Attachment, Attachments};
 use super::dropdown_menu::focus_script;
+use super::popover::js_str;
 use dioxus::html::HasFileData;
 use dioxus::prelude::*;
 
@@ -30,6 +31,8 @@ pub enum FileProblem {
     WrongType,
     /// More than one file where only one is allowed.
     OnlyOne,
+    /// The same name and size as a file already listed.
+    Duplicate,
 }
 
 impl FileProblem {
@@ -39,6 +42,7 @@ impl FileProblem {
             FileProblem::TooLarge(max) => format!("file too large (over {})", format_size(*max)),
             FileProblem::WrongType => "not an accepted type".to_string(),
             FileProblem::OnlyOne => "only one file allowed".to_string(),
+            FileProblem::Duplicate => "already added".to_string(),
         }
     }
 }
@@ -70,6 +74,8 @@ pub fn file_accepted(accept: &str, name: &str, mime: &str) -> bool {
         any = true;
         let ok = if rule.starts_with('.') {
             name.ends_with(&rule) && name.len() > rule.len()
+        } else if rule == "*/*" {
+            mime.contains('/')
         } else if let Some(group) = rule.strip_suffix("/*") {
             mime.split('/').next() == Some(group) && mime.contains('/')
         } else {
@@ -117,16 +123,37 @@ pub fn dropzone_status(added: usize, rejected: usize) -> String {
     }
 }
 
-/// The list after adding `accepted` to `list`: appended when `multiple`, else in place of it. A file of the same name
-/// and size as one already listed is not listed twice.
-pub fn dropzone_add(list: &[DroppedFile], accepted: Vec<DroppedFile>, multiple: bool) -> Vec<DroppedFile> {
+/// What a choice or a drop does to a [`Dropzone`]'s list, from [`dropzone_take`].
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct DropzoneUpdate {
+    /// The new list, or `None` when it does not change (then `onfiles` is not called).
+    pub list: Option<Vec<DroppedFile>>,
+    /// How many files the list gained (or, for one file, how many took the place of the old one).
+    pub added: usize,
+    /// The files turned away, each with its reason, duplicates included.
+    pub rejected: Vec<RejectedFile>,
+}
+
+/// Takes `given` into `list`: [`check_files`] sorts them, then a file of the same name and size as one already listed
+/// (or given twice) is turned away as [`FileProblem::Duplicate`]. With `multiple` the new files are appended; without,
+/// the one good file takes the place of the old one. When nothing is taken the list is left alone (`list: None`), so
+/// a pick that is all rejections never wipes it.
+pub fn dropzone_take(list: &[DroppedFile], given: Vec<DroppedFile>, accept: &str, max_size: Option<u64>, multiple: bool) -> DropzoneUpdate {
+    let check = check_files(given, accept, max_size, multiple);
+    let mut rejected = check.rejected;
     let mut next = if multiple { list.to_vec() } else { Vec::new() };
-    for file in accepted {
-        if !next.iter().any(|f| f.name == file.name && f.size == file.size) {
+    let kept = next.len();
+    let same = |a: &DroppedFile, b: &DroppedFile| a.name == b.name && a.size == b.size;
+    for file in check.accepted {
+        let duplicate = next.iter().any(|f| same(f, &file)) || (!multiple && list.iter().any(|f| same(f, &file)));
+        if duplicate {
+            rejected.push(RejectedFile { file, problem: FileProblem::Duplicate });
+        } else {
             next.push(file);
         }
     }
-    next
+    let added = next.len() - kept;
+    DropzoneUpdate { list: (added > 0).then_some(next), added, rejected }
 }
 
 /// The hint under the label, from the limits: "Any file", "PDF or PNG up to 5 MB, one file".
@@ -136,6 +163,7 @@ fn hint(accept: &str, max_size: Option<u64>, multiple: bool) -> String {
         .map(str::trim)
         .filter(|r| !r.is_empty())
         .map(|r| match r.strip_suffix("/*") {
+            Some("*") => "any file".to_string(),
             Some(group) => format!("any {group}"),
             None => r.trim_start_matches('.').to_uppercase(),
         })
@@ -162,10 +190,11 @@ fn dropped(files: Vec<dioxus::html::FileData>) -> Vec<DroppedFile> {
 /// through a visually hidden but focusable `<input type="file">`, so Tab, Enter and Space and screen readers work
 /// as with any file input. Dragging files over it turns the dashed border solid and the text to "Drop to add files",
 /// not colour alone. Every choice or drop is checked against `accept`, `max_size` (bytes) and `multiple` by
-/// [`check_files`]: the files it takes are listed as [`Attachment`] chips with their sizes and a 44px remove button,
-/// the ones it turns away are listed with the reason, and one polite status line says "2 files added, 1 rejected".
-/// `onfiles` receives the whole list after every change. Names, sizes and types only: no upload. `disabled` greys it
-/// out and turns the picker and the drop off.
+/// [`dropzone_take`]: the files it takes are listed as [`Attachment`] chips with their sizes and a 44px remove button,
+/// the ones it turns away (duplicates included) are listed with the reason, and one polite status line says "2 files
+/// added, 1 rejected". `onfiles` receives the whole list after every change; a pick that takes nothing changes
+/// nothing and calls nothing. The input is emptied after each pick, so the same file can be chosen again. Names,
+/// sizes and types only: no upload. `disabled` mutes it and turns the picker and the drop off.
 #[component]
 pub fn Dropzone(
     #[props(into, default = "Drop files here or choose them".to_string())] label: String,
@@ -189,12 +218,13 @@ pub fn Dropzone(
             if disabled || given.is_empty() {
                 return;
             }
-            let check = check_files(given, &accept, max_size, multiple);
-            status.set(dropzone_status(check.accepted.len(), check.rejected.len()));
-            let next = dropzone_add(&files.peek(), check.accepted, multiple);
-            rejected.set(check.rejected);
-            files.set(next.clone());
-            onfiles.call(next);
+            let update = dropzone_take(&files.peek(), given, &accept, max_size, multiple);
+            status.set(dropzone_status(update.added, update.rejected.len()));
+            rejected.set(update.rejected);
+            if let Some(next) = update.list {
+                files.set(next.clone());
+                onfiles.call(next);
+            }
         }
     };
     let mut on_drop = take.clone();
@@ -202,12 +232,15 @@ pub fn Dropzone(
     let input_id = format!("{id}-input");
     let hint_id = format!("{id}-hint");
     let refocus = focus_script(&input_id);
+    let clear = format!("{{ const e = document.getElementById('{}'); if (e) e.value = ''; }}", js_str(&input_id));
     let remove = use_callback(move |i: usize| {
         let mut next = files.peek().clone();
         if i < next.len() {
             let gone = next.remove(i);
             status.set(format!("Removed {}", gone.name));
         }
+        // The last pick's rejections no longer describe the list.
+        rejected.set(Vec::new());
         files.set(next.clone());
         onfiles.call(next);
         // The button is gone: focus goes back to the picker rather than the page.
@@ -223,7 +256,11 @@ pub fn Dropzone(
                 multiple,
                 disabled,
                 aria_describedby: "{hint_id}",
-                onchange: move |e: FormEvent| on_pick(dropped(e.files())),
+                onchange: move |e: FormEvent| {
+                    on_pick(dropped(e.files()));
+                    // Emptied, so choosing the same file again fires change again (and is reported as a duplicate).
+                    document::eval(&clear);
+                },
             }
             label {
                 r#for: "{input_id}",
@@ -246,8 +283,8 @@ pub fn Dropzone(
             p { class: "dropzone-status", role: "status", aria_live: "polite", "{status}" }
             if !rejected().is_empty() {
                 ul { class: "dropzone-rejected", aria_label: "Files not added",
-                    for r in rejected() {
-                        li { key: "{r.file.name}-{r.file.size}",
+                    for (i, r) in rejected().into_iter().enumerate() {
+                        li { key: "{i}-{r.file.name}-{r.file.size}",
                             span { class: "dropzone-rejected-name", "{r.file.name}" }
                             ": {r.problem.message()}"
                         }
@@ -326,12 +363,41 @@ mod tests {
         assert_eq!(dropzone_status(0, 2), "No files added, 2 rejected");
     }
 
+    fn problems(u: &DropzoneUpdate) -> Vec<(&str, FileProblem)> {
+        u.rejected.iter().map(|r| (r.file.name.as_str(), r.problem.clone())).collect()
+    }
+
     #[test]
-    fn adding_appends_without_duplicates_or_replaces_for_one_file() {
+    fn taking_appends_and_turns_duplicates_away_so_the_count_is_the_real_growth() {
         let list = vec![f("a.pdf", 1, "")];
-        assert_eq!(dropzone_add(&list, vec![f("b.pdf", 2, ""), f("a.pdf", 1, "")], true), [f("a.pdf", 1, ""), f("b.pdf", 2, "")]);
-        assert_eq!(dropzone_add(&list, vec![f("b.pdf", 2, "")], false), [f("b.pdf", 2, "")]);
-        assert_eq!(dropzone_add(&list, vec![], true), list);
+        let u = dropzone_take(&list, vec![f("b.pdf", 2, ""), f("a.pdf", 1, ""), f("b.pdf", 2, "")], "", None, true);
+        assert_eq!(u.list, Some(vec![f("a.pdf", 1, ""), f("b.pdf", 2, "")]));
+        assert_eq!(u.added, 1, "b once: a was listed and b came twice");
+        assert_eq!(problems(&u), [("a.pdf", FileProblem::Duplicate), ("b.pdf", FileProblem::Duplicate)]);
+        assert_eq!(FileProblem::Duplicate.message(), "already added");
+        assert_eq!(dropzone_status(u.added, u.rejected.len()), "1 file added, 2 rejected");
+        assert_eq!(dropzone_take(&list, vec![f("a.pdf", 1, "")], "", None, true), DropzoneUpdate { list: None, added: 0, rejected: vec![RejectedFile { file: f("a.pdf", 1, ""), problem: FileProblem::Duplicate }] });
+        assert_eq!(dropzone_take(&list, vec![], "", None, true), DropzoneUpdate::default());
+    }
+
+    #[test]
+    fn for_one_file_a_good_pick_replaces_the_list_and_a_rejected_only_pick_leaves_it() {
+        let list = vec![f("a.pdf", 1, "")];
+        let u = dropzone_take(&list, vec![f("b.pdf", 2, "")], ".pdf", None, false);
+        assert_eq!((u.list, u.added), (Some(vec![f("b.pdf", 2, "")]), 1));
+        let u = dropzone_take(&list, vec![f("notes.txt", 2, "text/plain")], ".pdf", None, false);
+        assert_eq!(u.list, None, "the list stays and onfiles is not called");
+        assert_eq!((u.added, problems(&u)), (0, vec![("notes.txt", FileProblem::WrongType)]));
+        let u = dropzone_take(&list, vec![f("a.pdf", 1, "")], ".pdf", None, false);
+        assert_eq!((u.list.clone(), problems(&u)), (None, vec![("a.pdf", FileProblem::Duplicate)]), "the same file again");
+    }
+
+    #[test]
+    fn any_type_accepts_every_mime_type() {
+        assert!(file_accepted("*/*", "a.bin", "application/octet-stream"));
+        assert!(file_accepted("*/*", "a.png", "IMAGE/PNG"));
+        assert!(!file_accepted("*/*", "a", ""), "a wildcard still needs a type");
+        assert_eq!(hint("*/*", None, true), "any file");
     }
 
     #[test]

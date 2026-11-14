@@ -122,7 +122,7 @@ pub use data_table::{id_part, next_sort, parse_number, select_all_state, select_
 pub use date_picker::{check_typed_date, DatePicker, DateProblem};
 pub use drawer::{drag_distance, should_close, Drawer, DrawerSide, Sheet};
 pub use dropdown_menu::{DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuGroup, DropdownMenuItem, DropdownMenuPlacement, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuSub};
-pub use dropzone::{check_files, dropzone_add, dropzone_status, file_accepted, DroppedFile, Dropzone, FileCheck, FileProblem, RejectedFile};
+pub use dropzone::{check_files, dropzone_status, dropzone_take, file_accepted, DroppedFile, Dropzone, DropzoneUpdate, FileCheck, FileProblem, RejectedFile};
 pub use empty_state::EmptyState;
 pub use feature_grid::{feature_columns, Feature, FeatureGrid};
 pub use field::{Field, FieldControl};

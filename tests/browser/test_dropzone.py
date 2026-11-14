@@ -66,10 +66,25 @@ class Dropzone(harness.BrowserCase):
         self.assertEqual(pg.errs, [])
 
     @per_browser
+    def test_the_same_file_chosen_again_is_reported_as_a_duplicate_and_the_list_stays(self, name, br):
+        pg = self.open(br, PAGE)
+        pg.set_input_files(INPUT, [pdf("report.pdf", 2048)])
+        expect(pg.locator(STATUS)).to_have_text("1 file added")
+        # The input is emptied after each pick, so choosing the same file again is a change of its own.
+        pg.wait_for_function("sel => document.querySelector(sel).value === ''", arg=INPUT)
+        pg.set_input_files(INPUT, [pdf("report.pdf", 2048)])
+        expect(pg.locator(STATUS)).to_have_text("No files added, 1 rejected")
+        expect(pg.locator(Z + " .dropzone-rejected li")).to_have_text("report.pdf: already added")
+        expect(pg.locator(CHIPS)).to_have_count(1)
+        expect(pg.locator("#dropzone-demo-total")).to_contain_text("1 file(s), 2 KB")
+        self.assertEqual(pg.errs, [])
+
+    @per_browser
     def test_a_remove_button_takes_a_file_off_the_list_and_focus_goes_back_to_the_picker(self, name, br):
         pg = self.open(br, PAGE)
-        pg.set_input_files(INPUT, [pdf("a.pdf"), pdf("b.pdf")])
+        pg.set_input_files(INPUT, [pdf("a.pdf"), pdf("b.pdf"), {"name": "x.txt", "mimeType": "text/plain", "buffer": b"x"}])
         expect(pg.locator(CHIPS)).to_have_count(2)
+        expect(pg.locator(Z + " .dropzone-rejected li")).to_have_count(1)
         remove = pg.locator(Z + ' button[aria-label="Remove a.pdf"]')
         box = remove.bounding_box()
         self.assertGreaterEqual(min(box["width"], box["height"]), 43.99, box)
@@ -77,6 +92,7 @@ class Dropzone(harness.BrowserCase):
         pg.keyboard.press("Enter")
         expect(pg.locator(CHIPS)).to_have_count(1)
         expect(pg.locator(STATUS)).to_have_text("Removed a.pdf")
+        expect(pg.locator(Z + " .dropzone-rejected")).to_have_count(0)   # the last pick's rejections go too
         expect(pg.locator(INPUT)).to_be_focused()
         expect(pg.locator("#dropzone-demo-total")).to_contain_text("1 file(s)")
 
