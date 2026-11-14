@@ -55,6 +55,9 @@ class Marquee(harness.BrowserCase):
         expect(pg.locator(M)).to_have_attribute("data-state", "paused")
         expect(button).to_have_text("▶Play")
         self.wait_state(pg, "paused")
+        # The frame already on its way when the state changed may still land (a slow debug build shows it): read the
+        # position two frames later.
+        pg.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
         held = pg.evaluate(X_JS, TRACK)
         pg.wait_for_timeout(300)   # a still frame must stay still: nothing to wait on but time
         self.assertEqual(pg.evaluate(X_JS, TRACK), held)
