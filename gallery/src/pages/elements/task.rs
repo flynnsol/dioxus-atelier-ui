@@ -66,6 +66,7 @@ mod tests {
         for text in ["Task {", "TaskState::Running", "TaskState::Failed", "detail:", "Waiting on the build", "2 links return 404"] {
             assert!(super::SNIPPET.contains(text), "the example leaves out {text:?}");
         }
-        assert!(!super::SNIPPET.contains("Queue {"), "the Task example shows a queue");
+        assert!(!super::SNIPPET.contains("Queue {"), "the Task example should show tasks, not a Queue");
+        assert!(crate::snippets::all().contains(&super::SNIPPET));
     }
 }

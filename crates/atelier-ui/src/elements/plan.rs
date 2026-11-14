@@ -6,12 +6,12 @@ use dioxus::prelude::*;
 pub type PlanStep = QueueItem;
 
 /// The step being worked on: the first running one, else the next pending one, else none (all finished).
-pub fn plan_current(states: &[TaskState]) -> Option<usize> {
+pub(crate) fn plan_current(states: &[TaskState]) -> Option<usize> {
     states.iter().position(|s| *s == TaskState::Running).or_else(|| states.iter().position(|s| *s == TaskState::Pending))
 }
 
 /// How far along a plan is, in words: "2 of 5 steps done", with ", 1 failed" when any failed, or "No steps".
-pub fn plan_summary(counts: &QueueCounts) -> String {
+pub(crate) fn plan_summary(counts: &QueueCounts) -> String {
     match (counts.total(), counts.failed) {
         (0, _) => "No steps".to_string(),
         (1, 0) => format!("{} of 1 step done", counts.done),

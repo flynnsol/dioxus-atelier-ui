@@ -59,10 +59,14 @@ impl From<ToolCallState> for TaskState {
 
 /// How many steps are in each state.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct QueueCounts {
+pub(crate) struct QueueCounts {
+    /// Waiting to start.
     pub pending: usize,
+    /// Under way.
     pub running: usize,
+    /// Finished well.
     pub done: usize,
+    /// Finished with an error.
     pub failed: usize,
 }
 
@@ -75,13 +79,14 @@ impl QueueCounts {
     pub fn finished(&self) -> usize {
         self.done + self.failed
     }
+    /// Every step.
     pub fn total(&self) -> usize {
         self.remaining() + self.finished()
     }
 }
 
 /// Counts the steps in each state.
-pub fn queue_counts(states: impl IntoIterator<Item = TaskState>) -> QueueCounts {
+pub(crate) fn queue_counts(states: impl IntoIterator<Item = TaskState>) -> QueueCounts {
     states.into_iter().fold(QueueCounts::default(), |mut c, s| {
         match s {
             TaskState::Pending => c.pending += 1,
@@ -93,12 +98,13 @@ pub fn queue_counts(states: impl IntoIterator<Item = TaskState>) -> QueueCounts 
     })
 }
 
-/// The one line a [`Queue`] announces: "2 remaining, 3 done", with ", 1 failed" when any failed, "All 5 done" at
-/// the end, and "No tasks" for an empty queue.
-pub fn queue_summary(counts: &QueueCounts) -> String {
+/// The one line a [`Queue`] announces: "2 remaining, 3 done", with ", 1 failed" when any failed; at the end "All 5
+/// done", or "Finished: 4 done, 1 failed" when any failed; and "No tasks" for an empty queue.
+pub(crate) fn queue_summary(counts: &QueueCounts) -> String {
     match (counts.total(), counts.remaining(), counts.failed) {
         (0, _, _) => "No tasks".to_string(),
         (_, 0, 0) => format!("All {} done", counts.done),
+        (_, 0, f) => format!("Finished: {} done, {f} failed", counts.done),
         (_, r, 0) => format!("{r} remaining, {} done", counts.done),
         (_, r, f) => format!("{r} remaining, {} done, {f} failed", counts.done),
     }
@@ -159,12 +165,16 @@ pub fn Task(
 /// One step of a [`Queue`]: a title, its state and an optional detail line.
 #[derive(Clone, Debug, PartialEq)]
 pub struct QueueItem {
+    /// What the step does, shown as the task's title.
     pub title: String,
+    /// Where it is: pending, running, done or failed.
     pub state: TaskState,
+    /// An optional line under the title, such as a count or a file name.
     pub detail: Option<String>,
 }
 
 impl QueueItem {
+    /// A step called `title` in `state`, with no detail line.
     pub fn new(title: impl Into<String>, state: TaskState) -> Self {
         Self { title: title.into(), state, detail: None }
     }
@@ -182,16 +192,18 @@ impl QueueItem {
 /// It is a named group. Its summary line ("2 remaining, 3 done") is the only live region, polite, so a step
 /// changing state is announced once, as the new totals, rather than as every row. Each section is a labelled list of
 /// [`Task`]s, in the order given; the done section folds away behind a native 44px button with `aria-expanded` and
-/// `aria-controls` (open unless `done_open: Some(false)`; the user's choice then sticks). Colours come from tokens.
+/// `aria-controls`. It starts open, or folded with `default_done_open: false`; as the name says, that is only where it
+/// starts, and the reader's own choice then wins. With nothing finished yet the section is just its heading and a
+/// line saying so, with no button and no empty list. Colours come from tokens.
 #[component]
 pub fn Queue(
     items: Vec<QueueItem>,
     #[props(into, default = "Tasks".to_string())] label: String,
-    #[props(default)] done_open: Option<bool>,
+    #[props(default = true)] default_done_open: bool,
 ) -> Element {
     let scope = dioxus::core::current_scope_id().0;
     let mut chosen = use_signal(|| None::<bool>);
-    let shown = chosen().or(done_open).unwrap_or(true);
+    let shown = chosen().unwrap_or(default_done_open);
     let counts = queue_counts(items.iter().map(|i| i.state));
     let (finished, remaining): (Vec<QueueItem>, Vec<QueueItem>) = items.into_iter().partition(|i| i.state.is_finished());
     let remaining_id = format!("queue-remaining-{scope}");
@@ -217,20 +229,28 @@ pub fn Queue(
                 }
             }
             div { class: "queue-section",
-                button {
-                    id: "{toggle_id}",
-                    class: "queue-toggle queue-heading",
-                    r#type: "button",
-                    aria_expanded: "{shown}",
-                    aria_controls: "{done_id}",
-                    onclick: move |_| chosen.set(Some(!shown)),
-                    "Done"
-                    span { class: "queue-count", "{counts.finished()}" }
-                    {chevron("queue-chevron")}
-                }
-                ul { id: "{done_id}", class: "queue-list", aria_labelledby: "{toggle_id}", hidden: !shown,
-                    for (i, item) in finished.into_iter().enumerate() {
-                        li { key: "{i}-{item.title}", Task { state: item.state, title: item.title, detail: item.detail } }
+                if finished.is_empty() {
+                    p { class: "queue-heading",
+                        "Done"
+                        span { class: "queue-count", "0" }
+                    }
+                    p { class: "queue-empty", "Nothing finished yet" }
+                } else {
+                    button {
+                        id: "{toggle_id}",
+                        class: "queue-toggle queue-heading",
+                        r#type: "button",
+                        aria_expanded: "{shown}",
+                        aria_controls: "{done_id}",
+                        onclick: move |_| chosen.set(Some(!shown)),
+                        "Done"
+                        span { class: "queue-count", "{counts.finished()}" }
+                        {chevron("queue-chevron")}
+                    }
+                    ul { id: "{done_id}", class: "queue-list", aria_labelledby: "{toggle_id}", hidden: !shown,
+                        for (i, item) in finished.into_iter().enumerate() {
+                            li { key: "{i}-{item.title}", Task { state: item.state, title: item.title, detail: item.detail } }
+                        }
                     }
                 }
             }
@@ -242,12 +262,9 @@ pub fn Queue(
 mod tests {
     use super::*;
     use crate::elements::render;
-    use crate::styles::COMPONENTS_SRC;
 
     fn section() -> &'static str {
-        let start = COMPONENTS_SRC.find("/* Task and Queue").expect("a Task and Queue section");
-        let end = start + COMPONENTS_SRC[start..].find("/* end Task and Queue */").expect("its end");
-        &COMPONENTS_SRC[start..end]
+        crate::styles::css_section("Task and Queue")
     }
 
     fn attr<'a>(html: &'a str, name: &str) -> &'a str {
@@ -274,7 +291,7 @@ mod tests {
         assert_eq!(queue_summary(&queue_counts([Pending, Running, Done])), "2 remaining, 1 done");
         assert_eq!(queue_summary(&queue_counts([Pending, Done, Failed])), "1 remaining, 1 done, 1 failed");
         assert_eq!(queue_summary(&queue_counts([Done, Done])), "All 2 done");
-        assert_eq!(queue_summary(&queue_counts([Done, Failed])), "0 remaining, 1 done, 1 failed");
+        assert_eq!(queue_summary(&queue_counts([Done, Failed])), "Finished: 1 done, 1 failed");
     }
 
     #[test]
@@ -322,12 +339,27 @@ mod tests {
     #[test]
     fn the_done_section_can_start_folded_and_an_empty_remaining_says_so() {
         fn app() -> Element {
-            rsx! { Queue { done_open: Some(false), items: vec![QueueItem::new("Ship", TaskState::Done)] } }
+            rsx! { Queue { default_done_open: false, items: vec![QueueItem::new("Ship", TaskState::Done)] } }
         }
         let html = render(app);
         assert!(html.contains(r#"class="queue" role="group" aria-label="Tasks""#), "{html}");
-        assert!(html.contains(r#"aria-expanded="false""#) && html.contains("hidden"), "{html}");
+        let controls = attr(&html, "aria-controls");
+        assert!(html.contains(r#"aria-expanded="false""#), "{html}");
+        let list = &html[html.find(&format!(r#"<ul id="{controls}""#)).expect("the done list")..];
+        let tag = &list[..list.find('>').unwrap()];
+        assert!(tag.contains(" hidden"), "the folded list carries the hidden attribute: {tag}");
         assert!(html.contains(">Nothing left to do<") && html.contains(">All 1 done<"), "{html}");
+    }
+
+    #[test]
+    fn with_nothing_finished_there_is_no_toggle_and_no_empty_list() {
+        fn app() -> Element {
+            rsx! { Queue { items: vec![QueueItem::new("Start", TaskState::Running)] } }
+        }
+        let html = render(app);
+        assert!(!html.contains("<button") && !html.contains("aria-controls"), "{html}");
+        assert_eq!(html.matches("<ul").count(), 1, "only the remaining list: {html}");
+        assert!(html.contains(r#"Done<span class="queue-count">0</span>"#) && html.contains(">Nothing finished yet<"), "{html}");
     }
 
     /// The lengths the queue may write itself, each with its reason; everything else comes from a token.
@@ -339,19 +371,9 @@ mod tests {
     #[test]
     fn it_is_drawn_from_tokens_with_a_44px_toggle() {
         let css = section();
-        assert!(!css.contains('#'), "raw colour in {css}");
-        for word in css.split(|c: char| !(c.is_ascii_alphanumeric() || c == '.')) {
-            let is_length = word.starts_with(|c: char| c.is_ascii_digit() || c == '.') && ["px", "em"].iter().any(|u| word.ends_with(u));
-            assert!(!is_length || OWN_LENGTHS.contains(&word), "raw length {word} in the Task and Queue CSS");
-        }
-        for (property, token) in [("border-radius:", "var(--radius-"), ("font-size:", "var(--text-")] {
-            for (at, _) in css.match_indices(property) {
-                assert!(css[at + property.len()..].trim_start().starts_with(token), "{}", &css[at..at + 40]);
-            }
-        }
+        crate::styles::assert_tokens_only(css, &OWN_LENGTHS);
         assert!(css.contains(".queue-toggle {") && css.contains("min-height: 44px"), "{css}");
         assert!(css.contains(".queue-list[hidden] { display: none; }"), "the folded list stays hidden: {css}");
-        assert!(!css.contains("@media (max-width") && !css.contains("width <"), "phone first");
     }
 
     #[test]

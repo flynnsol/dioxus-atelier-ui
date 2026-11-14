@@ -13,7 +13,7 @@ pub const SNIPPET: &str = r#"Queue {
         QueueItem::new("Tag the release", TaskState::Pending),
         QueueItem::new("Announce it", TaskState::Pending),
     ],
-    done_open: Some(true),   // the Done section's starting state; the reader can fold it
+    default_done_open: true,   // where the Done section starts (the default); the reader's choice then wins
 }
 // Only the summary ("4 remaining, 1 done") is a live region, so each change is announced once."#;
 
@@ -54,7 +54,7 @@ fn QueueDemo() -> Element {
                 Button { id: "queue-reset", size: ButtonSize::Small, variant: ButtonVariant::Ghost, onclick: move |_| step.set(2), "Reset" }
             }
             div { id: "queue-demo",
-                Queue { label: "Release checklist", items: items(step()), done_open: Some(true) }
+                Queue { label: "Release checklist", items: items(step()), default_done_open: true }
             }
         }
     }
@@ -79,8 +79,9 @@ mod tests {
         let html = render_at("/elements/queue");
         assert!(html.contains(r#"aria-live="polite" aria-atomic="true">4 remaining, 1 done</p>"#), "{html}");
         assert!(html.contains("queue-toggle") && html.contains("Run the tests"), "{html}");
-        for text in ["Queue {", "QueueItem::new", ".detail(", "done_open", "Release checklist", "TaskState::Running"] {
+        for text in ["Queue {", "QueueItem::new", ".detail(", "default_done_open", "Release checklist", "TaskState::Running"] {
             assert!(super::SNIPPET.contains(text), "the example leaves out {text:?}");
         }
+        assert!(crate::snippets::all().contains(&super::SNIPPET));
     }
 }

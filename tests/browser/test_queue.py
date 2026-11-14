@@ -20,12 +20,6 @@ except ImportError:  # pragma: no cover
 QUEUE = "#queue-demo .queue"
 TOGGLE = QUEUE + " .queue-toggle"
 
-# The furthest right edge of anything in the demo, and the shortest button in it.
-FIT_JS = """() => { const fill = document.querySelector('.component-page-demo-fill');
-  const right = Math.max(...[...fill.querySelectorAll('*')].map(e => e.getBoundingClientRect().right));
-  const heights = [...fill.querySelectorAll('button')].map(b => b.getBoundingClientRect().height);
-  return { right, width: document.documentElement.clientWidth, scroll: document.documentElement.scrollWidth, shortest: Math.min(...heights) } }"""
-
 
 def setUpModule():
     harness.start()
@@ -76,7 +70,7 @@ class Queue(harness.BrowserCase):
         self.assertEqual(self.sections(pg), [["Announce it"], ["Bump the version", "Run the tests", "Build the docs", "Tag the release"]])
         expect(pg.locator(QUEUE + " .task--failed .task-title")).to_contain_text("Build the docs")
         pg.click("#queue-advance")
-        expect(summary).to_have_text("0 remaining, 4 done, 1 failed")
+        expect(summary).to_have_text("Finished: 4 done, 1 failed")
         expect(pg.locator(QUEUE + " .queue-empty")).to_have_text("Nothing left to do")
         expect(pg.locator("#queue-advance")).to_be_disabled()
         pg.click("#queue-reset")
@@ -110,11 +104,7 @@ class Queue(harness.BrowserCase):
             for width in (390, 320):
                 pg = self.open(br, path, width=width, height=780)
                 pg.wait_for_selector(".component-page-demo-fill .task")
-                fit = pg.evaluate(FIT_JS)
-                where = f"{name} {path} {width}px: {fit}"
-                self.assertLessEqual(fit["right"], fit["width"] + 0.5, where)
-                self.assertLessEqual(fit["scroll"], fit["width"], where)
-                self.assertGreaterEqual(round(fit["shortest"]), 44, where)
+                self.assert_demo_fits(pg, f"{name} {path} {width}px")
 
 
 if __name__ == "__main__":
