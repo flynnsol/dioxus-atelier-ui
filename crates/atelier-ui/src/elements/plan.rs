@@ -20,15 +20,34 @@ pub(crate) fn plan_summary(counts: &QueueCounts) -> String {
     }
 }
 
+/// The title of an agent view: a `p` by default, or an `h2` to `h6` when `level` is given (clamped to that range), so
+/// it can join the page's outline and be reached by heading navigation. Shared by [`Plan`] and the Trace.
+pub(crate) fn title_element(level: Option<u8>, id: String, class: &'static str, text: String) -> Element {
+    match level.map(|l| l.clamp(2, 6)) {
+        None => rsx! { p { id, class, "{text}" } },
+        Some(2) => rsx! { h2 { id, class, "{text}" } },
+        Some(3) => rsx! { h3 { id, class, "{text}" } },
+        Some(4) => rsx! { h4 { id, class, "{text}" } },
+        Some(5) => rsx! { h5 { id, class, "{text}" } },
+        Some(_) => rsx! { h6 { id, class, "{text}" } },
+    }
+}
+
 /// The steps a plan will take and how far along it is, such as
 /// `Plan { title: "Migrate the database", steps: vec![PlanStep::new("Back up", TaskState::Done)] }`.
 ///
 /// A named group: a title, a summary ("2 of 5 steps done", a polite live region, the only one) and a progress bar,
 /// then the steps as an ordered list of [`Task`]s. The step being worked on (the first running one, else the next
 /// pending one) is marked `aria-current="step"` and drawn with an accent edge and a "Now" tag, so it does not rest
-/// on colour. Not interactive. Colours come from tokens; the running icon holds still under reduced motion.
+/// on colour. Not interactive. The title is a paragraph unless `heading_level: Some(2..=6)` makes it that heading
+/// (out-of-range levels are clamped), so it can sit in the page's outline. Colours come from tokens; the running icon
+/// holds still under reduced motion.
 #[component]
-pub fn Plan(steps: Vec<PlanStep>, #[props(into, default = "Plan".to_string())] title: String) -> Element {
+pub fn Plan(
+    steps: Vec<PlanStep>,
+    #[props(into, default = "Plan".to_string())] title: String,
+    #[props(default)] heading_level: Option<u8>,
+) -> Element {
     let scope = dioxus::core::current_scope_id().0;
     let title_id = format!("plan-title-{scope}");
     let states: Vec<TaskState> = steps.iter().map(|s| s.state).collect();
@@ -37,7 +56,7 @@ pub fn Plan(steps: Vec<PlanStep>, #[props(into, default = "Plan".to_string())] t
     rsx! {
         div { class: "plan", role: "group", aria_labelledby: "{title_id}",
             div { class: "plan-head",
-                p { id: "{title_id}", class: "plan-title", "{title}" }
+                {title_element(heading_level, title_id.clone(), "plan-title", title.clone())}
                 p { class: "plan-summary", aria_live: "polite", aria_atomic: "true", "{plan_summary(&counts)}" }
             }
             Progress { value: counts.done as f64, max: counts.total().max(1) as f64, label: "{title} progress" }
@@ -62,13 +81,10 @@ pub fn Plan(steps: Vec<PlanStep>, #[props(into, default = "Plan".to_string())] t
 mod tests {
     use super::*;
     use crate::elements::render;
-    use crate::styles::COMPONENTS_SRC;
     use TaskState::*;
 
     fn section() -> &'static str {
-        let start = COMPONENTS_SRC.find("/* Plan").expect("a Plan section");
-        let end = start + COMPONENTS_SRC[start..].find("/* end Plan */").expect("its end");
-        &COMPONENTS_SRC[start..end]
+        crate::styles::css_section("Plan")
     }
 
     #[test]
@@ -130,19 +146,31 @@ mod tests {
     ];
 
     #[test]
-    fn it_is_drawn_from_tokens() {
-        let css = section();
-        assert!(!css.contains('#'), "raw colour in {css}");
-        for word in css.split(|c: char| !(c.is_ascii_alphanumeric() || c == '.')) {
-            let is_length = word.starts_with(|c: char| c.is_ascii_digit() || c == '.') && ["px", "em"].iter().any(|u| word.ends_with(u));
-            assert!(!is_length || OWN_LENGTHS.contains(&word), "raw length {word} in the Plan CSS");
-        }
-        for (property, token) in [("border-radius:", "var(--radius-"), ("font-size:", "var(--text-")] {
-            for (at, _) in css.match_indices(property) {
-                assert!(css[at + property.len()..].trim_start().starts_with(token), "{}", &css[at..at + 40]);
+    fn the_title_is_a_paragraph_or_the_heading_level_asked_for() {
+        fn app() -> Element {
+            rsx! {
+                Plan { title: "Plain", steps: vec![] }
+                Plan { title: "Second", heading_level: 2, steps: vec![] }
+                Plan { title: "Fourth", heading_level: 4, steps: vec![] }
+                Plan { title: "Too high", heading_level: 1, steps: vec![] }
+                Plan { title: "Too low", heading_level: 9, steps: vec![] }
             }
         }
+        let html = render(app);
+        for (tag, text) in [("p", "Plain"), ("h2", "Second"), ("h4", "Fourth"), ("h2", "Too high"), ("h6", "Too low")] {
+            let at = html.find(&format!(">{text}</{tag}>")).unwrap_or_else(|| panic!("{text} in a {tag}: {html}"));
+            let open = &html[..at];
+            let open = &open[open.rfind('<').unwrap()..];
+            assert!(open.starts_with(&format!("<{tag} id=\"plan-title-")) && open.contains(r#"class="plan-title""#), "{open}");
+        }
+        assert!(!html.contains("<h1"), "never a second page title: {html}");
+    }
+
+    #[test]
+    fn it_is_drawn_from_tokens() {
+        let css = section();
+        crate::styles::assert_tokens_only(css, &OWN_LENGTHS);
         assert!(css.contains(".plan-step--current {") && css.contains("var(--color-accent"), "{css}");
-        assert!(!css.contains("@media (max-width") && !css.contains("width <"), "phone first");
+        assert!(css.contains(".plan-title {") && css.contains("font-size: var(--text-body)"), "a heading keeps the card's size: {css}");
     }
 }

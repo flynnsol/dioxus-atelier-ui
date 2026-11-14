@@ -20,12 +20,6 @@ PAGE = "/elements/plan"
 PLAN = "#plan-demo .plan"
 CURRENT = PLAN + ' [aria-current="step"]'
 
-# The furthest right edge of anything in the demo, and the shortest button in it.
-FIT_JS = """() => { const fill = document.querySelector('.component-page-demo-fill');
-  const right = Math.max(...[...fill.querySelectorAll('*')].map(e => e.getBoundingClientRect().right));
-  const heights = [...fill.querySelectorAll('button')].map(b => b.getBoundingClientRect().height);
-  return { right, width: document.documentElement.clientWidth, scroll: document.documentElement.scrollWidth, shortest: Math.min(...heights) } }"""
-
 
 def setUpModule():
     harness.start()
@@ -61,19 +55,21 @@ class Plan(harness.BrowserCase):
         pg = self.open(br, PAGE)
         now = pg.locator(CURRENT + " .plan-now")
         expect(now).to_have_text("Now")
-        widths = pg.evaluate("""sel => [...document.querySelectorAll(sel + ' .plan-step')].map(li => parseFloat(getComputedStyle(li).borderInlineStartWidth))""", PLAN)
-        self.assertTrue(all(w > 0 for w in widths), widths)
+        looks = pg.evaluate("""sel => [...document.querySelectorAll(sel + ' .plan-step')].map(li => {
+            const s = getComputedStyle(li); return { current: li.getAttribute('aria-current'), edge: s.borderInlineStartColor, fill: s.backgroundColor } })""", PLAN)
+        current = [l for l in looks if l["current"] == "step"]
+        others = [l for l in looks if l["current"] is None]
+        self.assertEqual(len(current), 1, looks)
+        for other in others:   # an accent edge and a raised fill that no other step has
+            self.assertNotEqual(current[0]["edge"], other["edge"], looks)
+            self.assertNotEqual(current[0]["fill"], other["fill"], looks)
 
     @per_browser
     def test_on_a_phone_it_fits_the_screen_with_44px_targets(self, name, br):
         for width in (390, 320):
             pg = self.open(br, PAGE, width=width, height=780)
             pg.locator(CURRENT).wait_for()
-            fit = pg.evaluate(FIT_JS)
-            where = f"{name} {width}px: {fit}"
-            self.assertLessEqual(fit["right"], fit["width"] + 0.5, where)
-            self.assertLessEqual(fit["scroll"], fit["width"], where)
-            self.assertGreaterEqual(round(fit["shortest"]), 44, where)
+            self.assert_demo_fits(pg, f"{name} {width}px")
 
 
 if __name__ == "__main__":

@@ -6,6 +6,7 @@ pub const MARKER: &str = r#"aria-label="Migrate the database progress""#;
 
 pub const SNIPPET: &str = r#"Plan {
     title: "Migrate the database",   // names the group and its progress bar
+    heading_level: Some(2),          // an h2 in the page outline; a p when left out
     steps: vec![
         PlanStep::new("Back up the data", TaskState::Done),
         PlanStep::new("Run the migration", TaskState::Running).detail("Table 3 of 8"),   // aria-current="step"
@@ -50,7 +51,7 @@ fn PlanDemo() -> Element {
                 Button { id: "plan-reset", size: ButtonSize::Small, variant: ButtonVariant::Ghost, onclick: move |_| done.set(1), "Reset" }
             }
             div { id: "plan-demo",
-                Plan { title: "Migrate the database", steps: steps(done()) }
+                Plan { title: "Migrate the database", heading_level: 2, steps: steps(done()) }
             }
         }
     }
@@ -76,5 +77,7 @@ mod tests {
         for text in ["Plan {", "PlanStep::new", ".detail(", "title:", "Migrate the database", "TaskState::Running"] {
             assert!(super::SNIPPET.contains(text), "the example leaves out {text:?}");
         }
+        assert!(html.contains(r#"class="plan-title">Migrate the database</h2>"#), "{html}");
+        assert!(crate::snippets::all().contains(&super::SNIPPET));
     }
 }
