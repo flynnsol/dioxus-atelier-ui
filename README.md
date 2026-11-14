@@ -157,16 +157,26 @@ ATELIER_SMOKE_EXIT_AFTER_MS=20000 cargo run -p desktop-smoke # or --smoke (10s):
 cargo test -p desktop-smoke                                  # the checks below
 ```
 
-With `ATELIER_SMOKE_EXIT_AFTER_MS` the app checks the page in the webview every 100ms. It stops when every section holds its component and the tokens apply, or when the given time has passed. Then it prints `atelier-smoke: ok sections=24/24 styled=true` and closes itself with exit code 0, or prints `atelier-smoke: FAILED ...` and exits 1. If the check itself has not answered 10 seconds after that deadline, a watchdog prints `FAILED` and exits 2, so the app cannot hang.
+The page also has two sections that check desktop fallbacks: a `Reveal` at the top, and a Modal that is open from the start.
+
+With `ATELIER_SMOKE_EXIT_AFTER_MS` the app checks the page in the webview every 100ms. It stops when every section holds its component, the tokens apply and every end state in `END_STATES` holds, or when the given time has passed. Then it prints `atelier-smoke: ok sections=26/26 styled=true ends=7/7 missing=-` and closes itself with exit code 0, or prints `atelier-smoke: FAILED ...` (with `missing=` naming the end states that do not hold) and exits 1. If the check itself has not answered 10 seconds after that deadline, a watchdog prints `FAILED` and exits 2, so the app cannot hang.
 
 What is verified (by `cargo test -p desktop-smoke`, which `cargo test --workspace` includes):
 
 - The library compiles natively with the `desktop` feature, and the smoke app compiles and links against webkit2gtk and GTK 3 on Linux.
-- Each of the 24 sections renders with `dioxus-ssr` on the native target without panicking, and contains its component's own markup.
-- `tests/launch.rs` opens the real window with that check (each section holds its component's markup, and `--space-4` resolves on `<html>`). The test fails in any of these cases:
+- Each of the 26 sections renders with `dioxus-ssr` on the native target without panicking, and contains its component's own markup.
+- `tests/launch.rs` opens the real window with that check. Each section must hold its component's markup, and `--space-4` must resolve on `<html>`. These end states must also be reached with no clicks or keys:
+  - `count-up-final`: CountUp shows 12,500 (no tween on desktop);
+  - `reveal-shown`: the Reveal gained `.in` and is at opacity 1 (desktop delivers `onvisible`);
+  - `marquee-visible`: the Marquee content is laid out and visible;
+  - `carousel-active`: the active Carousel slide is shown;
+  - `modal-opens`: the open-on-load Modal's `<dialog>` is open;
+  - `theme-applied`: ThemeProvider's scripts set `<html data-theme>`;
+  - `calendar-local-today`: the Calendar marks the webview's local date as today, not the native UTC date. The test runs the window in a time zone whose date differs from UTC at that moment.
+- The test fails in any of these cases:
   - the binary exits with a non-zero code;
   - stderr contains panic text;
-  - the report is anything other than `ok sections=24/24 styled=true`;
+  - the report is anything other than `ok sections=26/26 styled=true ends=7/7 missing=-`;
   - the window has not closed itself within 60s (`ATELIER_SMOKE_LAUNCH_TIMEOUT_SECS`). The binary then runs in its own process group, and the test kills the whole group with SIGKILL, WebKit helper processes included.
 
 The launch test needs a reachable display (`DISPLAY` or `WAYLAND_DISPLAY`):
@@ -175,10 +185,21 @@ The launch test needs a reachable display (`DISPLAY` or `WAYLAND_DISPLAY`):
 - With a variable set but the display unreachable, GTK cannot start, so the binary exits non-zero and the test fails with the same message.
 - On a headless machine, either set `ATELIER_SMOKE_SKIP_LAUNCH=1` or leave the crate out. With the variable set, the test passes without launching anything, and `warning: desktop launch NOT verified (ATELIER_SMOKE_SKIP_LAUNCH=1)` appears in the normal `cargo test` output. That warning is the only sign that the window was not checked.
 
+[docs/desktop-fallbacks.md](docs/desktop-fallbacks.md) lists every wasm-only path in the library, what it does on desktop and how that was checked. Gaps fixed for desktop so far:
+
+- Modal, Drawer and AlertDialog open and close through scripts in the webview. Before this, they never opened on desktop.
+- Type-ahead in Select, DropdownMenu and TreeView, and the Drawer's flick speed, use a running native clock. Before this, the clock was always 0.
+- A Calendar without `today` uses the webview's local date.
+
 What is not verified:
 
-- Interaction on desktop: clicks, keyboard handling, focus traps, drag and drop, the clipboard, and opening the modal, popover or menus. Only the first render is checked.
-- Motion: the animation crates are wasm32-only, so the motion primitives use their non-browser paths on desktop. Whether they look right there has not been checked.
+- Interaction on desktop: clicks, keyboard handling, focus traps, drag and drop, the clipboard, closing dialogs, and opening the popover or menus. The known desktop gaps are listed in [docs/desktop-fallbacks.md](docs/desktop-fallbacks.md) for DAU-196:
+  - Resizable does not resize by pointer drag;
+  - inside a DropdownMenu, the arrow keys and type-ahead do nothing;
+  - a mouse hover does not open a HoverCard;
+  - PointerVars effects do not follow the pointer;
+  - in right-to-left pages, the arrow keys are not mirrored.
+- Motion beyond the end states above: whether the CSS animations look right in the webview, and whether WebKitGTK passes the system's reduced-motion setting to CSS.
 - Visual appearance beyond "a token resolves". Nobody compares the window with the web gallery.
 - Loading the stylesheets and fonts through `asset!` (the `Styles` and `Fonts` components, or `with_static_head`) in a `dx`-bundled desktop app. The fonts are not loaded in the smoke app.
 - Every component other than the 24 listed, and macOS and Windows (only Linux with WebKitGTK has been run).

@@ -36,6 +36,13 @@ fn kill_group(child: &mut Child) {
     child.kill().ok();
 }
 
+/// A time zone whose date differs from the UTC date right now (UTC+14 from 10:00 UTC, else UTC-12), so the
+/// `calendar-local-today` end state tells the webview's local date from the native clock's UTC one.
+fn local_date_is_not_utc() -> &'static str {
+    let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+    if (secs % 86_400) / 3_600 >= 10 { "Etc/GMT-14" } else { "Etc/GMT+12" }
+}
+
 #[test]
 fn the_desktop_window_opens_renders_and_closes() {
     if std::env::var("ATELIER_SMOKE_SKIP_LAUNCH").is_ok_and(|v| v == "1") {
@@ -48,6 +55,7 @@ fn the_desktop_window_opens_renders_and_closes() {
 
     let mut child = Command::new(env!("CARGO_BIN_EXE_desktop-smoke"))
         .env("ATELIER_SMOKE_EXIT_AFTER_MS", "20000")
+        .env("TZ", local_date_is_not_utc())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .process_group(0)
@@ -78,4 +86,7 @@ fn the_desktop_window_opens_renders_and_closes() {
         stdout.contains(&format!("atelier-smoke: ok sections={sections}/{sections} styled=true")),
         "the webview report is wrong:\n{stdout}\nstderr:\n{stderr}"
     );
+    // The desktop fallbacks reached their end states in the real window (docs/desktop-fallbacks.md).
+    let ends = desktop_smoke::END_STATES.len();
+    assert!(stdout.contains(&format!(" ends={ends}/{ends} missing=-")), "an end state does not hold:\n{stdout}\nstderr:\n{stderr}");
 }

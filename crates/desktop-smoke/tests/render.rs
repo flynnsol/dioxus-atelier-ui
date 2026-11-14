@@ -1,6 +1,6 @@
 //! Renders the smoke page natively (with the desktop feature on), the same tree the desktop window mounts.
 
-use desktop_smoke::{Showcase, SECTIONS};
+use desktop_smoke::{check_script, Showcase, END_STATES, SECTIONS};
 use dioxus::prelude::*;
 
 fn render() -> String {
@@ -24,6 +24,19 @@ fn the_page_carries_the_library_styles() {
     // The tokens and the component styles are inlined, so the window is styled without a dx bundle.
     assert!(html.contains("--space-4"), "the tokens are missing");
     assert!(html.contains(".btn"), "the component styles are missing");
+}
+
+#[test]
+fn the_window_check_tests_every_desktop_fallback_end_state() {
+    let script = check_script();
+    for want in ["count-up-final", "reveal-shown", "marquee-visible", "carousel-active", "modal-opens", "theme-applied", "calendar-local-today"] {
+        assert!(END_STATES.iter().any(|(n, _)| *n == want), "{want} is not checked in the window");
+        assert!(script.contains(want), "{want} is not in the script");
+    }
+    let html = render();
+    // Natively the counter shows its final number from the first render (no tween), and the Reveal starts hidden.
+    assert!(html.contains(r#"<span aria-hidden="true">12,500</span>"#), "{html}");
+    assert!(html.contains(r#"data-smoke="reveal""#) && html.contains(r#"class="reveal""#), "{html}");
 }
 
 #[test]

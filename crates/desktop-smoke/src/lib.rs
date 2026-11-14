@@ -11,6 +11,7 @@ use dioxus::prelude::*;
 /// Every section on the page, by its `data-smoke` name, with markup only that component renders (read by the tests
 /// and checked again in the webview by the binary).
 pub const SECTIONS: &[(&str, &str)] = &[
+    ("reveal", r#"class="reveal"#),
     ("button", r#"class="btn btn--primary""#),
     ("badge", r#"class="pill pill--success""#),
     ("rating", r#"role="radiogroup""#),
@@ -22,6 +23,7 @@ pub const SECTIONS: &[(&str, &str)] = &[
     ("tabs", r#"role="tablist""#),
     ("accordion", r#"class="accordion-head""#),
     ("modal", r#"<dialog class="modal""#),
+    ("modal-open", r#"<dialog class="modal""#),
     ("popover", r#"class="popover-panel""#),
     ("dropdown-menu", r#"aria-haspopup="menu""#),
     ("command-palette", r#"class="command-palette-host""#),
@@ -37,16 +39,41 @@ pub const SECTIONS: &[(&str, &str)] = &[
     ("sidebar", r#"class="sidebar-nav""#),
 ];
 
-/// The script the binary runs in the webview once the page is up: how many sections hold their marker, and whether
-/// the tokens stylesheet applies (a token resolves on `<html>`). Returns `"found/total styled"`.
+/// The end states the desktop fallbacks must reach in the real window with no interaction (docs/desktop-fallbacks.md):
+/// each a name and a JS expression that is true once it holds. `q(name, selector)` finds `selector` in that section.
+pub const END_STATES: &[(&str, &str)] = &[
+    // The motion tween is wasm32-only: on desktop the number is the final one from the first render.
+    ("count-up-final", "q('count-up', '.stat-number > [aria-hidden=true]')?.textContent === '12,500'"),
+    // `onvisible` must fire in the webview, or the content stays at opacity 0.
+    ("reveal-shown", "(e => e && e.classList.contains('in') && getComputedStyle(e).opacity === '1')(q('reveal', '.reveal'))"),
+    ("marquee-visible", "(e => e && e.offsetWidth > 0 && getComputedStyle(e).visibility === 'visible')(q('marquee', '.marquee-group'))"),
+    ("carousel-active", "(e => e && e.offsetWidth > 0 && getComputedStyle(e).opacity !== '0')(q('carousel', '.carousel-card.active'))"),
+    // Opening the native <dialog> is web-sys on the web; on desktop it must go through the webview.
+    ("modal-opens", "q('modal-open', 'dialog.modal')?.open === true"),
+    // ThemeProvider's stored-preference and matchMedia scripts run in the webview.
+    ("theme-applied", "['light', 'dark'].includes(document.documentElement.dataset.theme)"),
+    // Natively the clock gives the UTC date: the marked day must be the webview's local today (when it is shown).
+    ("calendar-local-today", "(() => { const n = new Date(), p = (v) => String(v).padStart(2, '0'); \
+        const t = document.getElementById(`smoke-calendar-${n.getFullYear()}-${p(n.getMonth() + 1)}-${p(n.getDate())}`); \
+        const c = q('calendar', '[aria-current=date]'); return c ? c === t : !t; })()"),
+];
+
+/// The script the binary runs in the webview once the page is up: how many sections hold their marker, whether
+/// the tokens stylesheet applies (a token resolves on `<html>`), and how many [`END_STATES`] hold. Returns
+/// `"found/total styled held/total missing"`, where `missing` lists the end states that do not hold (or `-`).
 pub fn check_script() -> String {
     let sections: Vec<String> = SECTIONS.iter().map(|(name, marker)| format!("[{name:?}, {marker:?}]")).collect();
+    let ends: Vec<String> = END_STATES.iter().map(|(name, test)| format!("[{name:?}, () => {test}]")).collect();
     format!(
         "const all = [{}];\n\
          const found = all.filter(([n, m]) => {{ const s = document.querySelector(`[data-smoke=\"${{n}}\"]`); return s && s.innerHTML.includes(m); }});\n\
          const styled = getComputedStyle(document.documentElement).getPropertyValue('--space-4').trim() !== '';\n\
-         return `${{found.length}}/${{all.length}} ${{styled}}`;",
-        sections.join(", ")
+         const q = (n, sel) => document.querySelector(`[data-smoke=\"${{n}}\"] ${{sel}}`);\n\
+         const ends = [{}];\n\
+         const missing = ends.filter(([, t]) => {{ try {{ return !t(); }} catch (e) {{ return true; }} }}).map(([n]) => n);\n\
+         return `${{found.length}}/${{all.length}} ${{styled}} ${{ends.length - missing.length}}/${{ends.length}} ${{missing.join(',') || '-'}}`;",
+        sections.join(", "),
+        ends.join(", ")
     )
 }
 
@@ -72,6 +99,8 @@ pub fn Showcase() -> Element {
         ThemeProvider {
             main { id: "smoke", style: "padding: var(--space-6)",
                 h1 { "Atelier UI desktop smoke" }
+                // First, so it is in view at load: a Reveal shows once it is scrolled into view.
+                Smoke { name: "reveal", Reveal { p { "Revealed on load." } } }
                 Elements {}
                 Overlays {}
                 Data {}
@@ -116,6 +145,7 @@ fn Elements() -> Element {
 #[component]
 fn Overlays() -> Element {
     let mut modal_open = use_signal(|| false);
+    let shown_modal = use_signal(|| true);
     let mut palette_open = use_signal(|| false);
     let groups = vec![
         CommandGroup::new("Files", vec![CommandItem::new("new", "New file"), CommandItem::new("rename", "Rename file")]),
@@ -134,6 +164,10 @@ fn Overlays() -> Element {
         Smoke { name: "modal",
             Button { onclick: move |_| modal_open.set(true), "Open the modal" }
             Modal { open: modal_open, title: "Unlock higher limits", p { "One clear action per modal." } }
+        }
+        // Open from the start, so the window shows that a dialog opens on desktop without a click.
+        Smoke { name: "modal-open",
+            Modal { open: shown_modal, title: "Opened on load", p { "Close it to see the page." } }
         }
         Smoke { name: "popover",
             Popover { label: "Share this page", trigger: rsx! { "Share" }, p { "Anyone with the link can view this page." } }
