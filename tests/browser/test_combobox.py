@@ -36,10 +36,13 @@ def tearDownModule():
 class Combobox(harness.BrowserCase):
     REDUCED = "reduce"
 
-    def ready(self, br, width=1280, height=900):
-        pg = self.open(br, PAGE, width, height)
-        expect(pg.locator(CITY)).to_be_visible()
+    def ready(self, br, width=1280, height=900, touch=False):
+        pg = self.open(br, PAGE, width, height, touch=touch)
+        pg.wait_for_selector(TAG + "[data-dioxus-id]")   # the inputs' listeners are attached
         return pg
+
+    def status(self, pg, sel):
+        return pg.locator(sel).locator("xpath=..").locator("[role=status]")
 
     def expanded(self, pg, sel, want):
         expect(pg.locator(sel)).to_have_attribute("aria-expanded", "true" if want else "false")
@@ -99,9 +102,8 @@ class Combobox(harness.BrowserCase):
         pg.keyboard.type("zz")
         expect(pg.locator(CITY + "-list .combobox-empty")).to_be_visible()
         expect(pg.locator(CITY + "-list .combobox-empty")).to_have_text("No matches")
-        expect(pg.locator(CITY)).not_to_have_attribute("aria-activedescendant", "")
         self.assertIsNone(pg.evaluate(ACTIVE_TEXT, CITY))
-        expect(pg.locator(CITY).locator("xpath=..").locator("[role=status]")).to_have_text("No matches")
+        expect(self.status(pg, CITY)).to_have_text("No matches")   # once typing pauses
         for _ in range(2):
             pg.keyboard.press("Backspace")
         pg.locator(CITY + "-list [role=option]", has_text="Lisbon").click()
@@ -132,6 +134,61 @@ class Combobox(harness.BrowserCase):
         self.assertEqual(pg.errs, [])
 
     @per_browser
+    def test_after_typing_home_and_end_move_the_caret_until_an_arrow_moves_the_highlight(self, name, br):
+        pg = self.ready(br)
+        pg.click(CITY)
+        pg.keyboard.type("lo")
+        self.active(pg, CITY, "London")                        # typing highlights the first match
+        caret = "sel => document.querySelector(sel).selectionStart"
+        pg.keyboard.press("Home")
+        self.assertEqual(pg.evaluate(caret, CITY), 0, "Home moved the caret")
+        self.active(pg, CITY, "London")
+        pg.keyboard.press("End")
+        self.assertEqual(pg.evaluate(caret, CITY), 2, "End moved the caret")
+        self.active(pg, CITY, "London")                        # and left the highlight alone
+        expect(pg.locator(CITY)).to_have_value("lo")
+        pg.keyboard.press("ArrowDown")                         # now the arrows own the highlight
+        self.active(pg, CITY, "Oslo")
+        pg.keyboard.press("Home")
+        self.active(pg, CITY, "London")
+        pg.keyboard.press("End")
+        self.active(pg, CITY, "Oslo")
+        pg.keyboard.press("Enter")
+        expect(pg.locator(CITY)).to_have_value("Oslo")
+        self.assertEqual(pg.errs, [])
+
+    @per_browser
+    def test_emptying_the_input_then_leaving_clears_the_value(self, name, br):
+        pg = self.ready(br)
+        pg.click(CITY)
+        pg.keyboard.type("oslo")
+        pg.keyboard.press("Enter")
+        expect(pg.locator(VALUES)).to_contain_text("City: “oslo”")
+        for _ in range(4):
+            pg.keyboard.press("Backspace")
+        pg.keyboard.press("Tab")
+        expect(pg.locator(CITY)).to_have_value("")
+        expect(pg.locator(VALUES)).to_contain_text("City: nothing yet")   # strict mode cleared, not reverted
+        self.assertEqual(pg.errs, [])
+
+    @per_browser
+    def test_keys_that_belong_to_an_ime_composition_are_left_alone(self, name, br):
+        pg = self.ready(br)
+        pg.click(CITY)
+        pg.keyboard.type("lo")
+        self.active(pg, CITY, "London")
+        # As an IME sends them: composition events and an Enter that confirms the composed text.
+        pg.evaluate("""sel => { const i = document.querySelector(sel);
+          i.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+          i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true, cancelable: true })) }""", CITY)
+        self.expanded(pg, CITY, True)                          # the Enter did not take London
+        expect(pg.locator(CITY)).to_have_value("lo")
+        expect(self.status(pg, CITY)).to_have_text("")         # no count while composing
+        pg.evaluate("sel => document.querySelector(sel).dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }))", CITY)
+        expect(self.status(pg, CITY)).to_have_text("2 results")
+        self.assertEqual(pg.errs, [])
+
+    @per_browser
     def test_free_text_is_kept(self, name, br):
         pg = self.ready(br)
         pg.click(TAG)
@@ -152,9 +209,9 @@ class Combobox(harness.BrowserCase):
     def test_on_a_phone_the_list_drops_below_the_input_on_screen_with_44px_options(self, name, br):
         for width, height in ((390, 780), (320, 568)):
             with self.subTest(width=width):
-                pg = self.ready(br, width, height)
+                pg = self.ready(br, width, height, touch=True)
                 pg.locator(CITY).scroll_into_view_if_needed()
-                pg.click(CITY)
+                pg.tap(CITY)
                 pg.keyboard.type("o")
                 self.expanded(pg, CITY, True)
                 lst = pg.locator(CITY + "-list")
@@ -166,6 +223,7 @@ class Combobox(harness.BrowserCase):
                 for o in pg.locator(CITY + "-list [role=option]").all()[:3]:
                     self.assertGreaterEqual(o.bounding_box()["height"], 44)
                 self.assertLessEqual(pg.evaluate("document.documentElement.scrollWidth"), width)
+                self.assertEqual(pg.errs, [])
 
 
 if __name__ == "__main__":

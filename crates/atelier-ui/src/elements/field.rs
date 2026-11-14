@@ -5,8 +5,9 @@ use super::textarea::Textarea;
 use dioxus::core::current_scope_id;
 use dioxus::prelude::*;
 
-/// Which control a [`Field`] wraps.
+/// Which control a [`Field`] wraps. More may be added, so a `match` on it needs a wildcard arm.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum FieldControl {
     /// A one-line text input (the default).
     #[default]
@@ -15,7 +16,8 @@ pub enum FieldControl {
     Textarea,
     /// The custom drop-down, [`Select`]; pass `options`.
     Select,
-    /// A text input with a filtered list, [`Combobox`]; pass `options`.
+    /// A text input with a filtered list, [`Combobox`]; pass `options`. In a Field it is strict (only an option is
+    /// a value) and says "No matches"; for free text or another empty message, use a `Combobox` with a `label`.
     Combobox,
 }
 
@@ -57,7 +59,7 @@ pub fn Field(
     let invalid = !error.is_empty();
     rsx! {
         div { class: "field",
-            label { class: "field-label", r#for: "{base}",
+            label { class: "field-label", r#for: "{base}", id: "{base}-label",
                 "{label}"
                 if required {
                     span { class: "field-required", aria_hidden: "true", "*" }
@@ -110,6 +112,7 @@ pub fn Field(
                 FieldControl::Combobox => rsx! {
                     Combobox {
                         id: base.clone(),
+                        label_id: format!("{base}-label"),
                         name,
                         options,
                         value,
@@ -266,7 +269,8 @@ mod tests {
             }
         }
         let html = render(app);
-        assert!(html.contains(r#"<label class="field-label" for="city">"#), "{html}");
+        assert!(html.contains(r#"<label class="field-label" for="city" id="city-label">"#), "{html}");
+        assert!(html.contains(r#"role="listbox" aria-labelledby="city-label""#), "the label names the list too: {html}");
         let input = &html[html.find(r#"<input class="input combobox-input" id="city""#).expect("the combobox input takes the id")..];
         let input = &input[..input.find('>').unwrap()];
         assert!(input.contains(r#"role="combobox""#) && input.contains(r#"aria-describedby="city-hint city-error""#), "{input}");

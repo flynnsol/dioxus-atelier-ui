@@ -2,10 +2,20 @@
 //! autocomplete. Focus stays in the input; the highlighted option is announced with `aria-activedescendant`. It
 //! reuses the Select's drop-down list styles (`.dropdown-list`, `.dropdown-option`), including its `tabindex="-1"`.
 
+use std::cell::Cell;
+use std::rc::Rc;
+
 use super::input::non_empty;
 use super::select::{place_list, reveal, SelectOption};
-use dioxus::core::current_scope_id;
+use dioxus::core::{current_scope_id, Task};
 use dioxus::prelude::*;
+
+/// The most matches the list draws at once. The Combobox is meant for lists of up to a few hundred options; past
+/// this many matches the reader narrows them by typing, and the status says how many there are.
+pub(crate) const MAX_SHOWN: usize = 100;
+
+/// How long the polite result count waits for typing to pause, so a screen reader is not interrupted at every key.
+pub(crate) const STATUS_DELAY_MS: u32 = 400;
 
 /// What a key press means in the input.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -24,18 +34,18 @@ pub(crate) enum ComboKey {
     Clear,
 }
 
-/// The meaning of `key` with the list `open` or closed, an option `highlighted` or not, and text `typed` or not;
-/// `None` leaves the key to the input (typing, moving the caret, Tab). Home and End move the caret unless an option
-/// is highlighted.
-pub(crate) fn combo_key(key: &str, open: bool, highlighted: bool, typed: bool) -> Option<ComboKey> {
+/// The meaning of `key` with the list `open` or closed, the highlight moved by an arrow key (`navigated`), an option
+/// `highlighted` (by an arrow or by typing) and text `typed`; `None` leaves the key to the input (typing, Tab, and
+/// Home and End moving the caret, unless an arrow key has moved the highlight).
+pub(crate) fn combo_key(key: &str, open: bool, navigated: bool, highlighted: bool, typed: bool) -> Option<ComboKey> {
     use ComboKey::*;
     match (key, open) {
         ("ArrowDown", false) => Some(OpenFirst),
         ("ArrowUp", false) => Some(OpenLast),
         ("ArrowDown", true) => Some(Next),
         ("ArrowUp", true) => Some(Previous),
-        ("Home", true) if highlighted => Some(First),
-        ("End", true) if highlighted => Some(Last),
+        ("Home", true) if navigated => Some(First),
+        ("End", true) if navigated => Some(Last),
         ("Enter", _) if highlighted || typed => Some(Choose),
         ("Escape", true) => Some(Close),
         ("Escape", false) if typed => Some(Clear),
@@ -66,6 +76,16 @@ pub(crate) fn filter_options(labels: &[&str], query: &str) -> Vec<usize> {
     labels.iter().enumerate().filter(|(_, l)| q.is_empty() || l.to_lowercase().contains(&q)).map(|(i, _)| i).collect()
 }
 
+/// The polite status for `count` matches, of which the list draws at most [`MAX_SHOWN`].
+pub(crate) fn status_text(count: usize, empty_label: &str) -> String {
+    match count {
+        0 => empty_label.to_string(),
+        1 => "1 result".to_string(),
+        n if n > MAX_SHOWN => format!("{n} results, the first {MAX_SHOWN} shown"),
+        n => format!("{n} results"),
+    }
+}
+
 /// What typed text comes to when the input is left or Enter is pressed with nothing highlighted.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Settle {
@@ -73,13 +93,18 @@ pub(crate) enum Settle {
     Pick(usize),
     /// Free text is allowed: the text is the value.
     Text,
+    /// The input was emptied: there is no value.
+    Clear,
     /// Back to the current value's label.
     Revert,
 }
 
 pub(crate) fn settle(labels: &[&str], query: &str, free_text: bool) -> Settle {
     let q = query.trim().to_lowercase();
-    match labels.iter().position(|l| !q.is_empty() && l.to_lowercase() == q) {
+    if q.is_empty() {
+        return Settle::Clear;
+    }
+    match labels.iter().position(|l| l.to_lowercase() == q) {
         Some(i) => Settle::Pick(i),
         None if free_text => Settle::Text,
         None => Settle::Revert,
@@ -100,16 +125,19 @@ pub(crate) fn text_for(options: &[SelectOption], value: &str, free_text: bool) -
 ///
 /// It follows the WAI-ARIA 1.2 combobox pattern: the input is `role="combobox"` with `aria-autocomplete="list"`,
 /// `aria-expanded` and `aria-controls`, and the highlighted option is `aria-activedescendant`. Typing filters the
-/// options (any part of a label, ignoring case) and opens the list; ArrowDown and ArrowUp open it and move through
-/// the matches; Home and End jump to the first and last once one is highlighted; Enter takes the highlighted option;
-/// Escape closes the list, and on a closed list empties the input. With nothing matching, the list says
-/// `empty_label` ("No matches") and a polite status announces the count. Leaving the input settles the text: a
-/// label typed in full picks its option; otherwise, with `free_text`, the text itself is the value, and without it
-/// the input goes back to the current value. `oninput` receives the chosen option's value (or the free text).
+/// options (any part of a label, ignoring case), opens the list and highlights the first match (not with
+/// `free_text`); ArrowDown and ArrowUp open it and move through the matches; once they have, Home and End jump to
+/// the first and last (before that they move the caret); Enter takes the highlighted option; Escape closes the list,
+/// and on a closed list empties the input. With nothing matching, the list says `empty_label` ("No matches").
+/// A polite status announces the count once typing pauses (not during IME composition). Leaving the input, or Enter
+/// with nothing highlighted, settles the text: emptied, the value is cleared; a label typed in full picks its option;
+/// otherwise, with `free_text`, the text itself is the value, and without it the input goes back to the current
+/// value. `oninput` receives the chosen option's value, the free text, or `""` when cleared.
 ///
-/// It drops below the input (above it when there is no room below), on a phone too, where a sheet at the bottom
-/// would sit under the on-screen keyboard. The list is never a Tab stop. Colours come from tokens; for reduced
-/// motion it opens without the fade.
+/// Name it with a `<label for>` on `id`; `label_id` (that label's id) also names the list, else `aria_label` names
+/// both. Meant for up to a few hundred options: at most 100 matches are drawn at once. It drops below the input
+/// (above it when there is no room below), on a phone too, where a sheet at the bottom would sit under the on-screen
+/// keyboard. The list is never a Tab stop. Colours come from tokens; for reduced motion it opens without the fade.
 #[component]
 pub fn Combobox(
     options: Vec<SelectOption>,
@@ -122,7 +150,9 @@ pub fn Combobox(
     #[props(default)] disabled: bool,
     #[props(default)] invalid: bool,
     #[props(default)] describedby: String,
-    /// The accessible name when there is no `<label for>`.
+    /// The id of the visible label, which also names the list.
+    #[props(default)] label_id: String,
+    /// The accessible name when there is no visible label.
     #[props(default)] aria_label: String,
     #[props(default = "No matches".to_string(), into)] empty_label: String,
     #[props(default)] oninput: EventHandler<String>,
@@ -137,25 +167,56 @@ pub fn Combobox(
     let mut query = use_signal(|| shown.clone());
     let mut open = use_signal(|| false);
     let mut active = use_signal(|| None::<usize>);
+    // Whether an arrow key has moved the highlight since the last typing: only then do Home and End leave the caret.
+    let mut navigated = use_signal(|| false);
     // Whether the list follows the typed text; opening it by a click or an arrow shows every option.
     let mut filtering = use_signal(|| false);
+    let mut composing = use_signal(|| false);
     // A new value from the owner shows in the input.
     use_effect(use_reactive!(|shown| query.set(shown)));
 
     let labels: Vec<String> = options.iter().map(|o| o.label.clone()).collect();
-    let matches = {
+    let matches: Vec<usize> = {
         let l: Vec<&str> = labels.iter().map(String::as_str).collect();
         if filtering() { filter_options(&l, &query()) } else { (0..l.len()).collect() }
     };
     let count = matches.len();
+    let drawn: Vec<usize> = matches.iter().copied().take(MAX_SHOWN).collect();
     let selected = options.iter().position(|o| o.value == value);
     let is_open = open() && !disabled;
-    let status = match count {
-        0 => empty_label.clone(),
-        1 => "1 result".to_string(),
-        n => format!("{n} results"),
-    };
 
+    // The status waits for typing to pause; it is empty while closed or composing.
+    let mut announced = use_signal(String::new);
+    let wanted = if is_open && !composing() { status_text(count, &empty_label) } else { String::new() };
+    let status_timer = use_hook(|| Rc::new(Cell::new(None::<Task>)));
+    let timer = status_timer.clone();
+    use_effect(use_reactive!(|wanted| {
+        if let Some(t) = timer.take() {
+            t.cancel();
+        }
+        if wanted.is_empty() {
+            announced.set(wanted);
+            return;
+        }
+        timer.set(Some(spawn(async move {
+            let mut wait = document::eval(&format!("await new Promise((r) => setTimeout(r, {STATUS_DELAY_MS})); dioxus.send(true);"));
+            if wait.recv::<bool>().await.is_ok() {
+                announced.set(wanted);
+            }
+        })));
+    }));
+    use_drop(move || {
+        if let Some(t) = status_timer.take() {
+            t.cancel();
+        }
+    });
+
+    let mut reset = move || {
+        open.set(false);
+        active.set(None);
+        navigated.set(false);
+        filtering.set(false);
+    };
     let take = {
         let options = options.clone();
         move |i: usize| {
@@ -163,9 +224,7 @@ pub fn Combobox(
                 query.set(o.label.clone());
                 oninput.call(o.value.clone());
             }
-            open.set(false);
-            active.set(None);
-            filtering.set(false);
+            reset();
         }
     };
     let settle_text = {
@@ -176,16 +235,17 @@ pub fn Combobox(
             let text = query.peek().clone();
             match settle(&l, &text, free_text) {
                 Settle::Pick(i) => take(i),
-                Settle::Text => {
-                    if text != value_text {
-                        oninput.call(text.trim().to_string());
+                Settle::Text if text.trim() != value_text => oninput.call(text.trim().to_string()),
+                Settle::Text => {}
+                Settle::Clear => {
+                    query.set(String::new());
+                    if !value_text.is_empty() {
+                        oninput.call(String::new());
                     }
                 }
                 Settle::Revert => query.set(value_text.clone()),
             }
-            open.set(false);
-            active.set(None);
-            filtering.set(false);
+            reset();
         }
     };
     let mut blur_settle = settle_text.clone();
@@ -196,6 +256,10 @@ pub fn Combobox(
     let (click_base, click_list, click_option_id) = (base.clone(), list_id.clone(), option_id.clone());
     let (input_base, input_list) = (base.clone(), list_id.clone());
     let wrapper = if is_open { "dropdown combobox is-open" } else { "dropdown combobox" };
+    let (list_labelledby, list_label) = match (non_empty(&label_id), non_empty(&aria_label)) {
+        (Some(by), _) => (Some(by), None),
+        (None, label) => (None, label),
+    };
 
     rsx! {
         div { class: wrapper,
@@ -211,7 +275,7 @@ pub fn Combobox(
                 aria_autocomplete: "list",
                 aria_expanded: "{is_open}",
                 aria_controls: "{list_id}",
-                aria_activedescendant: if is_open { active().filter(|&i| i < count).map(|i| option_id(matches[i])) } else { None },
+                aria_activedescendant: if is_open { active().filter(|&i| i < drawn.len()).map(|i| option_id(drawn[i])) } else { None },
                 aria_label: non_empty(&aria_label),
                 aria_required: if required { Some("true") } else { None },
                 aria_invalid: if invalid { Some("true") } else { None },
@@ -219,12 +283,15 @@ pub fn Combobox(
                 placeholder: non_empty(&placeholder),
                 disabled: if disabled { Some("true") } else { None },
                 value: "{query}",
+                oncompositionstart: move |_| composing.set(true),
+                oncompositionend: move |_| composing.set(false),
                 oninput: move |e| {
                     let text = e.value();
                     let l: Vec<&str> = labels.iter().map(String::as_str).collect();
                     let found = filter_options(&l, &text);
                     query.set(text);
                     filtering.set(true);
+                    navigated.set(false);
                     // With free text, Enter keeps what was typed until an option is highlighted; otherwise the first
                     // match is highlighted, so Enter takes it.
                     active.set(if free_text || found.is_empty() { None } else { Some(0) });
@@ -243,15 +310,17 @@ pub fn Combobox(
                 onblur: move |_| blur_settle(),
                 onkeydown: move |e: KeyboardEvent| {
                     let m = e.modifiers();
-                    if m.ctrl() || m.meta() || m.alt() {
+                    // Keys that confirm or move an IME composition belong to it.
+                    if e.is_composing() || m.ctrl() || m.meta() || m.alt() {
                         return;
                     }
                     let key = e.key().to_string();
-                    let Some(action) = combo_key(&key, open(), active().is_some(), !query.peek().is_empty()) else { return };
+                    let Some(action) = combo_key(&key, open(), navigated(), active().is_some(), !query.peek().is_empty()) else { return };
                     e.prevent_default();
+                    let shown_count = key_matches.len().min(MAX_SHOWN);
                     match action {
                         ComboKey::Choose => match active() {
-                            Some(i) if i < key_matches.len() => key_take(key_matches[i]),
+                            Some(i) if i < shown_count => key_take(key_matches[i]),
                             _ => key_settle(),
                         },
                         ComboKey::Close => {
@@ -259,6 +328,7 @@ pub fn Combobox(
                             e.stop_propagation();
                             open.set(false);
                             active.set(None);
+                            navigated.set(false);
                         }
                         ComboKey::Clear => {
                             e.stop_propagation();
@@ -266,8 +336,9 @@ pub fn Combobox(
                             oninput.call(String::new());
                         }
                         _ => {
-                            let i = combo_step(active(), key_matches.len(), action);
+                            let i = combo_step(active(), shown_count, action);
                             active.set(i);
+                            navigated.set(true);
                             let target = key_option_id(i.map(|i| key_matches[i]).unwrap_or(0));
                             if !open() {
                                 open.set(true);
@@ -284,11 +355,12 @@ pub fn Combobox(
                 class: if is_open { "dropdown-list combobox-list is-open" } else { "dropdown-list combobox-list" },
                 id: "{list_id}",
                 role: "listbox",
-                aria_labelledby: "{base}",
+                aria_labelledby: list_labelledby,
+                aria_label: list_label,
                 tabindex: "-1",
                 // Pressing an option must not take focus from the input, or it would settle first.
                 onmousedown: move |e| e.prevent_default(),
-                for (n, i) in matches.iter().copied().enumerate() {
+                for (n, i) in drawn.iter().copied().enumerate() {
                     li {
                         key: "{options[i].value}",
                         id: option_id(i),
@@ -304,11 +376,12 @@ pub fn Combobox(
                         span { class: "dropdown-check", aria_hidden: "true" }
                     }
                 }
+                // Not an option: the status says it to a screen reader.
                 if count == 0 {
-                    li { class: "combobox-empty", role: "option", aria_disabled: "true", aria_selected: "false", "{empty_label}" }
+                    li { class: "combobox-empty", role: "presentation", aria_hidden: "true", "{empty_label}" }
                 }
             }
-            span { class: "sr-only", role: "status", aria_live: "polite", if is_open { "{status}" } }
+            span { class: "sr-only", role: "status", aria_live: "polite", "{announced}" }
         }
     }
 }
@@ -317,7 +390,7 @@ pub fn Combobox(
 mod tests {
     use super::*;
     use crate::elements::render;
-    use crate::styles::COMPONENTS_SRC;
+    use crate::styles::css_guard;
     use ComboKey::*;
 
     fn cities() -> Vec<SelectOption> {
@@ -326,27 +399,34 @@ mod tests {
 
     #[test]
     fn closed_the_arrows_open_the_list_and_escape_empties_typed_text() {
-        assert_eq!(combo_key("ArrowDown", false, false, false), Some(OpenFirst));
-        assert_eq!(combo_key("ArrowUp", false, false, true), Some(OpenLast));
-        assert_eq!(combo_key("Escape", false, false, true), Some(Clear));
-        assert_eq!(combo_key("Escape", false, false, false), None, "nothing to clear: let a surrounding dialog have it");
+        assert_eq!(combo_key("ArrowDown", false, false, false, false), Some(OpenFirst));
+        assert_eq!(combo_key("ArrowUp", false, false, false, true), Some(OpenLast));
+        assert_eq!(combo_key("Escape", false, false, false, true), Some(Clear));
+        assert_eq!(combo_key("Escape", false, false, false, false), None, "nothing to clear: let a surrounding dialog have it");
         for key in ["a", " ", "Tab", "Home", "End", "ArrowLeft", "Backspace"] {
-            assert_eq!(combo_key(key, false, false, true), None, "{key} is the input's");
+            assert_eq!(combo_key(key, false, false, false, true), None, "{key} is the input's");
         }
     }
 
     #[test]
     fn open_the_arrows_move_enter_chooses_and_escape_closes() {
-        assert_eq!(combo_key("ArrowDown", true, false, true), Some(Next));
-        assert_eq!(combo_key("ArrowUp", true, true, true), Some(Previous));
-        assert_eq!(combo_key("Home", true, true, true), Some(First));
-        assert_eq!(combo_key("End", true, true, true), Some(Last));
-        assert_eq!(combo_key("Home", true, false, true), None, "with nothing highlighted Home and End move the caret");
-        assert_eq!(combo_key("Enter", true, true, false), Some(Choose));
-        assert_eq!(combo_key("Enter", true, false, true), Some(Choose), "settles the typed text");
-        assert_eq!(combo_key("Enter", true, false, false), None, "nothing to take: a form may submit");
-        assert_eq!(combo_key("Escape", true, true, true), Some(Close));
-        assert_eq!(combo_key("Tab", true, true, true), None, "Tab moves on; leaving settles the text");
+        assert_eq!(combo_key("ArrowDown", true, false, false, true), Some(Next));
+        assert_eq!(combo_key("ArrowUp", true, true, true, true), Some(Previous));
+        assert_eq!(combo_key("Enter", true, false, true, false), Some(Choose));
+        assert_eq!(combo_key("Enter", true, false, false, true), Some(Choose), "settles the typed text");
+        assert_eq!(combo_key("Enter", true, false, false, false), None, "nothing to take: a form may submit");
+        assert_eq!(combo_key("Escape", true, true, true, true), Some(Close));
+        assert_eq!(combo_key("Tab", true, true, true, true), None, "Tab moves on; leaving settles the text");
+    }
+
+    #[test]
+    fn home_and_end_move_the_caret_until_an_arrow_has_moved_the_highlight() {
+        // Typing highlights the first match, but Home and End still edit the text (APG).
+        assert_eq!(combo_key("Home", true, false, true, true), None);
+        assert_eq!(combo_key("End", true, false, true, true), None);
+        assert_eq!(combo_key("Home", true, true, true, true), Some(First));
+        assert_eq!(combo_key("End", true, true, true, true), Some(Last));
+        assert_eq!(combo_key("End", false, true, true, true), None, "closed, they are the caret's");
     }
 
     #[test]
@@ -376,33 +456,40 @@ mod tests {
     }
 
     #[test]
-    fn leaving_picks_a_label_typed_in_full_keeps_free_text_or_reverts() {
+    fn the_status_counts_the_matches_and_says_when_only_some_are_drawn() {
+        assert_eq!(status_text(0, "No cities"), "No cities");
+        assert_eq!(status_text(1, "x"), "1 result");
+        assert_eq!(status_text(12, "x"), "12 results");
+        assert_eq!(status_text(250, "x"), "250 results, the first 100 shown");
+    }
+
+    #[test]
+    fn leaving_picks_a_label_typed_in_full_clears_when_emptied_keeps_free_text_or_reverts() {
         let labels = ["Lisbon", "London"];
         assert_eq!(settle(&labels, " london ", false), Settle::Pick(1));
         assert_eq!(settle(&labels, "Lond", false), Settle::Revert);
         assert_eq!(settle(&labels, "Lond", true), Settle::Text);
-        assert_eq!(settle(&labels, "", false), Settle::Revert);
+        assert_eq!(settle(&labels, "", false), Settle::Clear, "an emptied input clears the value, strict or not");
+        assert_eq!(settle(&labels, "  ", true), Settle::Clear);
         let options = cities();
         assert_eq!(text_for(&options, "paris", false), "Paris");
         assert_eq!(text_for(&options, "Oslo", true), "Oslo", "free text shows as typed");
         assert_eq!(text_for(&options, "Oslo", false), "");
     }
 
-    fn attr<'a>(html: &'a str, name: &str) -> &'a str {
-        let at = html.find(&format!(r#" {name}=""#)).unwrap_or_else(|| panic!("{name} missing: {html}"));
-        let start = at + name.len() + 3;
-        &html[start..start + html[start..].find('"').unwrap()]
+    fn tag<'a>(html: &'a str, open: &str) -> &'a str {
+        let rest = &html[html.find(open).unwrap_or_else(|| panic!("no {open}: {html}"))..];
+        &rest[..rest.find('>').unwrap()]
     }
 
     #[test]
-    fn it_is_a_closed_combobox_input_that_controls_a_listbox() {
+    fn it_is_a_closed_combobox_input_that_controls_a_listbox_named_by_its_label() {
         fn app() -> Element {
-            rsx! { Combobox { id: "city", options: cities(), value: "paris", placeholder: "Pick a city" } }
+            rsx! { Combobox { id: "city", label_id: "city-label", options: cities(), value: "paris", placeholder: "Pick a city" } }
         }
         let html = render(app);
         assert!(html.starts_with(r#"<div class="dropdown combobox">"#), "{html}");
-        let input = &html[html.find("<input").unwrap()..];
-        let input = &input[..input.find('>').unwrap()];
+        let input = tag(&html, "<input");
         for want in [
             r#"id="city""#,
             r#"type="text""#,
@@ -417,14 +504,29 @@ mod tests {
             assert!(input.contains(want), "{want}: {input}");
         }
         assert!(!input.contains("aria-activedescendant") && !input.contains("disabled"), "{input}");
-        let list = &html[html.find("<ul").unwrap()..];
-        let list = &list[..list.find('>').unwrap()];
+        let list = tag(&html, "<ul");
         assert!(list.contains(r#"class="dropdown-list combobox-list""#) && list.contains(r#"role="listbox""#) && list.contains(r#"tabindex="-1""#), "{list}");
-        assert_eq!(attr(list, "aria-labelledby"), "city");
+        assert!(list.contains(r#"aria-labelledby="city-label""#) && !list.contains("aria-label="), "named by the visible label, not the input's text: {list}");
         assert_eq!(html.matches(r#"role="option""#).count(), 4, "closed, it holds every option: {html}");
         assert_eq!(html.matches(r#"aria-selected="true""#).count(), 1, "{html}");
         assert!(html.contains(r#"id="city-option-2" class="dropdown-option" role="option" aria-selected="true""#), "{html}");
         assert!(html.contains(r#"<span class="sr-only" role="status" aria-live="polite"></span>"#), "the count is only spoken while open: {html}");
+    }
+
+    #[test]
+    fn without_a_label_id_the_list_takes_the_aria_label_or_no_name() {
+        fn named() -> Element {
+            rsx! { Combobox { aria_label: "Tag", options: cities() } }
+        }
+        let list = render(named);
+        let list = tag(&list, "<ul");
+        assert!(list.contains(r#"aria-label="Tag""#) && !list.contains("aria-labelledby"), "{list}");
+        fn plain() -> Element {
+            rsx! { Combobox { options: cities() } }
+        }
+        let html = render(plain);
+        let list = tag(&html, "<ul");
+        assert!(!list.contains("aria-label"), "never named by the input's own text: {list}");
     }
 
     #[test]
@@ -433,7 +535,8 @@ mod tests {
             rsx! { Combobox { id: "c", options: vec![], disabled: true, required: true, invalid: true, describedby: "c-error", name: "city", empty_label: "No cities" } }
         }
         let html = render(app);
-        assert!(html.contains(r#"<li class="combobox-empty" role="option" aria-disabled="true" aria-selected="false">No cities</li>"#), "{html}");
+        assert!(html.contains(r#"<li class="combobox-empty" role="presentation" aria-hidden="true">No cities</li>"#), "not an option: {html}");
+        assert!(!html.contains(r#"role="option""#), "{html}");
         for want in [r#"aria-required="true""#, r#"aria-invalid="true""#, r#"aria-describedby="c-error""#, "disabled", r#"type="hidden" name="city""#] {
             assert!(html.contains(want), "{want}: {html}");
         }
@@ -451,25 +554,34 @@ mod tests {
         assert_eq!(unique.len(), ids.len(), "duplicate ids: {ids:?}");
     }
 
-    fn section() -> &'static str {
-        let start = COMPONENTS_SRC.find("/* Combobox").expect("Combobox section");
-        let end = start + COMPONENTS_SRC[start..].find("/* end Combobox */").expect("end of Combobox");
-        &COMPONENTS_SRC[start..end]
+    #[test]
+    fn a_long_list_draws_at_most_a_hundred_options() {
+        fn app() -> Element {
+            let many: Vec<SelectOption> = (0..150).map(|i| SelectOption::new(format!("v{i}"), format!("Option {i}"))).collect();
+            rsx! { Combobox { options: many } }
+        }
+        assert_eq!(render(app).matches(r#"role="option""#).count(), MAX_SHOWN);
     }
 
     #[test]
     fn it_reuses_the_dropdown_list_drops_below_the_input_on_a_phone_and_uses_tokens_only() {
-        let css = section();
-        assert!(!css.contains('#') && !css.contains("rgb(") && !css.contains("hsl("), "raw colour in {css}");
-        for word in css.split(|c: char| !(c.is_ascii_alphanumeric() || c == '.')) {
-            let is_length = word.starts_with(|c: char| c.is_ascii_digit() || c == '.') && ["px", "em"].iter().any(|u| word.ends_with(u));
-            // 18rem: the list's height, the same as the Select's from 48rem.
-            assert!(!is_length || ["18rem"].contains(&word), "raw length {word} in the Combobox CSS");
-        }
-        let list = css.split(".combobox .dropdown-list {").nth(1).expect("a combobox list rule").split('}').next().unwrap();
+        css_guard::assert_tokens_only(
+            "Combobox",
+            &[
+                "18rem", // the list's height, the same as the Select's from 48rem
+                "40dvh", // or less on a short screen, so it fits below a mid-screen input
+                "100%",  // the list's distance from the input: the input's own height
+                "50%",   // the chevron sits halfway down the input
+                "25%",   // the open chevron's turn, as the Select's
+            ],
+        );
+        let css = css_guard::section("Combobox");
+        let list = css_guard::rule(css, ".combobox .dropdown-list");
         assert!(list.contains("position: absolute") && list.contains("top: calc(100% + var(--space-1))") && list.contains("bottom: auto"), "{list}");
         assert!(css.contains(r#".combobox .dropdown-list[data-placement="top"]"#), "it opens upward when there is no room");
-        assert!(css.contains(".combobox-empty {") && css.contains("var(--color-text-muted)"), "{css}");
-        assert!(css.contains("@media (prefers-reduced-motion: reduce) {\n  .combobox-chevron { transition: none; }"), "{css}");
+        assert!(css_guard::rule(css, ".combobox-empty").contains("var(--color-text-muted)"), "{css}");
+        // The chevron's turn is the Select's .select-chevron, which already stops for reduced motion.
+        assert!(!css.contains("prefers-reduced-motion"), "{css}");
+        assert!(crate::styles::COMPONENTS_SRC.contains(".dropdown-list, .dropdown-list.is-open, .select-chevron { transition: none; }"));
     }
 }
