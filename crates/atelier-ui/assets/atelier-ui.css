@@ -3705,3 +3705,40 @@ a.item-main[href], button.item-main:not(:disabled) { cursor: pointer; }
   .menubar-trigger, .menubar-item { transition: none !important; }
 }
 /* end Menubar */
+
+/* CommandPalette: the library .modal, widened, with a search box over a list of 44px options in headed groups. The
+   highlighted option has an accent edge as well as its tint, so it does not rest on colour; the list scrolls inside
+   the dialog, never the page. The host takes no box of its own. Tokens only; the dialog's fade already stops for
+   reduced motion in the Modal block. */
+.command-palette-host { display: contents; }
+.modal:has(.command-palette) { width: min(92vw, 36rem); max-width: none; margin-block: var(--space-12) auto; }
+.command-palette { display: grid; gap: var(--space-3); min-width: 0; }
+.command-palette-status { margin: 0; color: var(--color-text-muted); font-size: var(--text-label); }
+.command-palette-status:empty { display: none; }
+.command-palette-list { display: grid; gap: var(--space-3); max-height: 40vh; overflow-y: auto; overscroll-behavior: contain; }
+.command-palette-list:empty { display: none; }
+.command-palette-group { display: grid; gap: var(--space-1); }
+.command-palette-heading { padding: 0 var(--space-3); color: var(--color-text-muted); font-size: var(--text-label); font-weight: 600; }
+.command-palette-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  min-height: 44px;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+.command-palette-option.is-active { background: var(--color-surface-alt); box-shadow: inset 3px 0 0 var(--color-accent); }
+.command-palette-label { min-width: 0; overflow-wrap: anywhere; }
+.command-palette-hint { flex: none; color: var(--color-text-muted); font-size: var(--text-small); }
+.command-palette-empty { margin: 0; padding: var(--space-4) var(--space-3); color: var(--color-text-muted); text-align: center; }
+@media (hover: hover) and (pointer: fine) {
+  .command-palette-option:hover { background: var(--color-surface-alt); }
+}
+/* Instant, not the near-zero duration the tokens give everything else: important and more specific than their `*`. */
+@media (prefers-reduced-motion: reduce) {
+  .command-palette-option { transition: none !important; }
+}
+/* end CommandPalette */

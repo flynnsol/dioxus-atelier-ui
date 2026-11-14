@@ -181,6 +181,7 @@ pub fn all() -> &'static [Entry] {
         e("NavigationPanel", Elements, "navigation-panel", "Part of NavigationMenu: the card a trigger opens, with groups of link cards and an optional featured block; in columns, as a mega panel or as a compact list."),
         e("NavigationLinkCard", Elements, "navigation-link-card", "Part of NavigationMenu: a link with a title, a one-line description and an optional icon; standard, a large feature tile or a compact row."),
         e("Menubar", Elements, "menubar", "An application menu bar: menus of commands, check boxes and radio choices that the arrow keys move between; a sideways-scrolling row on a phone."),
+        e("CommandPalette", Elements, "command-palette", "A search-and-run dialog over grouped commands, recent ones first, opened by a button or a Ctrl or Cmd shortcut."),
         e("Sidebar", Elements, "sidebar", "A side navigation of grouped links: a menu button on a phone, a sticky column that scrolls inside itself from 48rem, or a rail of icons."),
         e("SidebarSection", Elements, "sidebar-section", "Part of Sidebar: a list of items under an optional title that names it."),
         e("SidebarItem", Elements, "sidebar-item", "Part of Sidebar: one link with an optional icon, marked when it is the current page; Up, Down, Home and End move between items."),

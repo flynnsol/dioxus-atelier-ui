@@ -22,6 +22,7 @@ pub mod chain_of_thought_step;
 pub mod checkbox;
 pub mod code_block;
 pub mod combobox;
+pub mod command_palette;
 pub mod confirmation;
 pub mod date_picker;
 pub mod drawer;
@@ -171,6 +172,7 @@ pub const PAGES: &[Page] = &[
     page!("navigation-panel", navigation_panel),
     page!("navigation-link-card", navigation_link_card),
     page!("menubar", menubar),
+    page!("command-palette", command_palette),
     page!("sidebar", sidebar),
     page!("sidebar-section", sidebar_section),
     page!("sidebar-item", sidebar_item),
