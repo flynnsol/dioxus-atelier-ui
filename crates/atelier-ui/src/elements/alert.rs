@@ -152,11 +152,72 @@ mod tests {
             let rule = declarations(&format!(".alert--{tone}"));
             assert!(rule.contains("--alert-tone: var(--color-"), "{tone}: {rule}");
         }
-        assert!(declarations(".alert--danger").contains("var(--color-danger)"));
+        for tone in TONES {
+            let rule = declarations(&format!(".alert--{tone}"));
+            assert!(rule.contains(&format!("--alert-tone: var(--color-{tone})")), "each tone uses its status token: {rule}");
+        }
         let close = declarations(".alert-close");
         assert!(close.contains("min-width: 44px") && close.contains("min-height: 44px"), "{close}");
         for rule in [".alert", ".alert-icon", ".alert-close"] {
             assert!(!declarations(rule).contains('#'), "colours come from tokens in {rule}");
+        }
+    }
+
+    const TONES: [&str; 4] = ["info", "success", "warning", "danger"];
+
+    fn contrast(a: [f64; 3], b: [f64; 3]) -> f64 {
+        let lum = |c: [f64; 3]| {
+            let f = |v: f64| {
+                let v = v / 255.0;
+                if v <= 0.03928 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
+            };
+            0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2])
+        };
+        let (x, y) = (lum(a), lum(b));
+        (x.max(y) + 0.05) / (x.min(y) + 0.05)
+    }
+
+    /// The hex value of `--name` in the first block of `css` whose selector is exactly `selector`.
+    fn token(css: &str, selector: &str, name: &str) -> [f64; 3] {
+        let at = css.find(&format!("{selector} {{")).unwrap_or_else(|| panic!("{selector} missing"));
+        let body = &css[at..at + css[at..].find('}').unwrap()];
+        let line = body.lines().find(|l| l.trim_start().starts_with(&format!("{name}:"))).unwrap_or_else(|| panic!("{name} in {selector}"));
+        let h = line.split(':').nth(1).unwrap().split(';').next().unwrap().trim().trim_start_matches('#');
+        [0, 2, 4].map(|i| u8::from_str_radix(&h[i..i + 2], 16).unwrap() as f64)
+    }
+
+    /// The `--alert-tint` percentage a tone's rule sets, or the `.alert` default.
+    fn tint(rule: &str) -> Option<f64> {
+        let at = rule.find("--alert-tint:")?;
+        rule[at + 13..].split('%').next()?.trim().parse().ok()
+    }
+
+    #[test]
+    fn each_tone_keeps_4_5_to_1_on_the_page_and_surface_of_every_palette_in_both_themes() {
+        // The tone draws the stripe and the icon (the surface colour on the tone), and tints the surface under the text.
+        let (tokens, palettes) = (crate::styles::TOKENS_SRC, crate::styles::PALETTES_SRC);
+        let mut slugs: Vec<&str> = palettes.split(r#":root[data-palette=""#).skip(1).map(|s| &s[..s.find('"').unwrap()]).collect();
+        slugs.dedup();
+        assert_eq!(slugs.len(), 7, "{slugs:?}");
+        let base_tint = tint(&declarations(".alert")).expect("a default tint");
+        for dark in [false, true] {
+            let root = if dark { r#":root[data-theme="dark"]"# } else { ":root" };
+            for slug in &slugs {
+                let sel = if dark {
+                    format!(r#":root[data-palette="{slug}"][data-theme="dark"]"#)
+                } else {
+                    format!(r#":root[data-palette="{slug}"]:not([data-theme="dark"])"#)
+                };
+                let (bg, surface, text) = (token(palettes, &sel, "--color-bg"), token(palettes, &sel, "--color-surface"), token(palettes, &sel, "--color-text"));
+                for tone in TONES {
+                    let fg = token(tokens, root, &format!("--color-{tone}"));
+                    let p = tint(&declarations(&format!(".alert--{tone}"))).unwrap_or(base_tint) / 100.0;
+                    let tinted = [0, 1, 2].map(|i| fg[i] * p + surface[i] * (1.0 - p));
+                    for (what, c) in [("the page", contrast(fg, bg)), ("the surface", contrast(fg, surface)), ("text on the tint", contrast(text, tinted))] {
+                        assert!(c >= 4.5, "{slug} dark={dark}: {tone} against {what} is {c:.2}:1");
+                    }
+                }
+            }
         }
     }
 

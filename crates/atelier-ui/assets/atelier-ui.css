@@ -1210,11 +1210,11 @@ html:has(dialog.modal[open]) { overflow: hidden; scrollbar-gutter: stable; }
 .empty-state-text:empty { display: none; }
 .empty-state-action { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-3); margin-top: var(--space-3); }
 
-/* Alert: an inline message. Each tone sets --alert-tone from an existing token (only --color-danger is a status
-   colour, so info uses the muted text, success the accent text, and warning the danger colour on a lighter tint);
-   the icon glyph tells the tone apart without colour. Tokens only, so it follows the light and dark themes. */
+/* Alert: an inline message. Each tone sets --alert-tone from its status token (--color-info, --color-success,
+   --color-warning, --color-danger: 4.5:1 or more on every palette's page and surface, and the text keeps 4.5:1 on
+   the tint); the icon glyph tells the tone apart without colour. Tokens only, so it follows the light and dark themes. */
 .alert {
-  --alert-tone: var(--color-text-muted);
+  --alert-tone: var(--color-info);
   --alert-tint: 8%;
   display: flex;
   align-items: flex-start;
@@ -1227,9 +1227,9 @@ html:has(dialog.modal[open]) { overflow: hidden; scrollbar-gutter: stable; }
   color: var(--color-text);
   animation: alert-in var(--dur-base) var(--ease-out);
 }
-.alert--info { --alert-tone: var(--color-text-muted); }
-.alert--success { --alert-tone: var(--color-accent-text); }
-.alert--warning { --alert-tone: var(--color-danger); --alert-tint: 4%; }
+.alert--info { --alert-tone: var(--color-info); }
+.alert--success { --alert-tone: var(--color-success); }
+.alert--warning { --alert-tone: var(--color-warning); }
 .alert--danger { --alert-tone: var(--color-danger); --alert-tint: 10%; }
 .alert-icon {
   display: inline-grid;
