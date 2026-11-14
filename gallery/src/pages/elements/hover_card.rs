@@ -10,7 +10,8 @@ pub const SNIPPET: &str = r#"HoverCard {
     trigger: rsx! { "Ada Lovelace" },
     span { "Writes about analytical engines." }
     a { href: "/people/ada/notes", "Read her notes" }   // reachable by Tab: it follows the trigger
-}   // a mouse opens it after 500ms, focus at once; Escape dismisses it wherever focus is
+}   // from 48rem a mouse opens it after 500ms; focus (or a tap on a button trigger) at once
+    // Escape dismisses it wherever focus is, and in a Modal it closes only the card
 HoverCard {
     label: "Grace Hopper",
     placement: HoverCardPlacement::Top,    // Bottom (the default) or Top, from 48rem; a sheet on a phone
@@ -40,9 +41,11 @@ fn Person(name: &'static str, role: &'static str, bio: &'static str, link: &'sta
     }
 }
 
-/// Two contributors whose names open a preview card: a link opening below, a button opening above.
+/// Two contributors whose names open a preview card: a link opening below, a button opening above; and one in a
+/// dialog, where Escape closes the card and leaves the dialog open.
 #[component]
 fn HoverCardDemo() -> Element {
+    let mut team_open = use_signal(|| false);
     rsx! {
         div {
             p { class: "muted", "Rest the pointer on a name, or Tab to it. The pointer can move onto the card, and Escape dismisses it." }
@@ -56,6 +59,15 @@ fn HoverCardDemo() -> Element {
                     HoverCard { id: "hc-grace", label: "Grace Hopper", placement: HoverCardPlacement::Top, trigger: rsx! { "Grace Hopper" },
                         Person { name: "Grace Hopper", role: "Contributor", bio: "Built the form controls and keeps the keyboard support honest.", link: "/elements/field", link_text: "See her fields" }
                     }
+                }
+            }
+            Button { id: "hc-team-open", onclick: move |_| team_open.set(true), "Meet the team" }
+            Modal { open: team_open, title: "The team",
+                p { "Ask "
+                    HoverCard { id: "hc-alan", label: "Alan Turing", trigger: rsx! { "Alan Turing" },
+                        Person { name: "Alan Turing", role: "Reviewer", bio: "Reads every pull request and asks the hard questions.", link: "/elements/code-block", link_text: "See his code" }
+                    }
+                    " about the release."
                 }
             }
         }

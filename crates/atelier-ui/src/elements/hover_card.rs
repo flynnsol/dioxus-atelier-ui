@@ -10,8 +10,7 @@ use dioxus::core::Task;
 use dioxus::prelude::*;
 
 use super::citation::safe_href;
-use super::popover::{focus_back_script, keep_clear_script, stop_listening, Listening};
-use super::tooltip::escape_script;
+use super::popover::{js_str, keep_clear_script, popover_flip, stop_listening, Listening, PopoverPlacement, PopoverRect};
 
 /// Which side of its trigger a [`HoverCard`] opens on, from 48rem. On a phone it is a sheet at the screen's edge.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -77,16 +76,86 @@ pub(crate) fn card_timer(s: CardState, open_ms: u32, close_ms: u32) -> Option<(u
     }
 }
 
+/// Whether a pointer coming onto the trigger opens the card: a mouse or a pen, and only where the card opens beside
+/// its trigger (`wide`, from 48rem). Narrower, the card is a fixed sheet the pointer could not cross to (WCAG
+/// 1.4.13), so only focus or a tap opens it there.
+pub(crate) fn hover_opens(pointer_type: &str, wide: bool) -> bool {
+    hovers(pointer_type) && wide
+}
+
+/// Whether a pointer hovers at all (a mouse or a pen); touch has no hover.
+pub(crate) fn hovers(pointer_type: &str) -> bool {
+    matches!(pointer_type, "mouse" | "pen")
+}
+
+/// How far to move a card `width` wide along the inline axis so it stays `gutter` clear of the end of a viewport
+/// `room` wide, its trigger starting `start` from the viewport's start edge (the left, or the right when right to
+/// left). Never past the start edge's gutter; 0 when it fits.
+pub(crate) fn card_shift(start: f64, width: f64, room: f64, gutter: f64) -> f64 {
+    let over = start + width - (room - gutter);
+    if over <= 0.0 {
+        0.0
+    } else {
+        -over.min((start - gutter).max(0.0))
+    }
+}
+
+/// Listen on the document, in the capture phase, for Escape while the element `id` is open. Escape is then the
+/// card's alone: it is cancelled and stopped, so it does not also close a dialog around the card. Focus in the card
+/// `card` goes back to `trigger` before `true` is sent, so the focus events of that move reach Rust before the
+/// dismissal does. Counted in `data-listening` like Tooltip's listener; it goes when Rust sends it any message.
+pub(crate) fn card_escape_script(id: &str, card: &str, trigger: &str) -> String {
+    format!(
+        "(() => {{ const w = document.getElementById('{id}'); let live = true; \
+         const stop = () => {{ if (!live) return; live = false; document.removeEventListener('keydown', esc, true); \
+         if (w) {{ const n = (+w.dataset.listening || 1) - 1; if (n > 0) w.dataset.listening = n; else delete w.dataset.listening; }} }}; \
+         const esc = (e) => {{ if (e.key !== 'Escape' || w?.dataset.state !== 'open') return; e.preventDefault(); e.stopPropagation(); \
+         if (document.getElementById('{card}')?.contains(document.activeElement)) document.getElementById('{trigger}')?.focus(); \
+         stop(); dioxus.send(true); }}; \
+         document.addEventListener('keydown', esc, true); if (w) w.dataset.listening = (+w.dataset.listening || 0) + 1; \
+         dioxus.recv().then(stop); }})()",
+        id = js_str(id),
+        card = js_str(card),
+        trigger = js_str(trigger),
+    )
+}
+
+/// Measure the trigger and the open card for the wide layout, or send an empty list when the card is a phone sheet:
+/// the trigger's top and height, its start edge's distance from the viewport's start, the card's size, the
+/// viewport's width (without the scrollbar) and height, and whether it is right to left.
+pub(crate) fn measure_script(trigger: &str, card: &str) -> String {
+    format!(
+        "(() => {{ const t = document.getElementById('{trigger}'), c = document.getElementById('{card}'); \
+         if (!t || !c || getComputedStyle(c).position === 'fixed') {{ dioxus.send([]); return; }} \
+         const r = t.getBoundingClientRect(), q = c.getBoundingClientRect(), vw = document.documentElement.clientWidth, rtl = getComputedStyle(c).direction === 'rtl'; \
+         dioxus.send([r.top, r.height, rtl ? vw - r.right : r.left, q.width, q.height, vw, innerHeight, rtl ? 1 : 0]); }})()",
+        trigger = js_str(trigger),
+        card = js_str(card),
+    )
+}
+
+/// Whether the page is at least 48rem wide, where the card opens beside its trigger.
+fn wide() -> bool {
+    #[cfg(all(target_arch = "wasm32", feature = "web"))]
+    if let Some(m) = web_sys::window().and_then(|w| w.match_media("(min-width: 48rem)").ok().flatten()) {
+        return m.matches();
+    }
+    false
+}
+
 /// A trigger that shows a rich preview card on hover or focus, such as
 /// `HoverCard { label: "Ada Lovelace", href: "/people/ada", trigger: rsx! { "@ada" }, p { "Writes about engines." } }`.
 ///
-/// The trigger is a link to `href` when it is safe (`http:`, `https:` or relative), else a button (which a tap
-/// focuses, so the card opens on touch too); it is a 44px target and points at the card with `aria-details`. The
-/// card is a `role="group"` named by `label`, after the trigger in the tab order. A mouse opens it after
-/// `open_delay_ms` (500); focus opens it at once; it closes `close_delay_ms` (300) after the pointer and focus have
-/// left both, and at once on Escape, wherever focus is (focus in the card goes back to the trigger). From 48rem it
-/// opens on `placement`; on a phone it is a sheet at the bottom of the screen (the top when the trigger is in the
-/// lower half). Colours come from tokens; for reduced motion it appears without the fade and slide.
+/// The trigger is a link to `href` when it is safe (`http:`, `https:` or relative), else a button; it is a 44px
+/// target and points at the card with `aria-details`. On touch a tap follows a link trigger (touch has no hover), and
+/// focuses a button trigger, which opens the card: use a button where touch readers need the preview. The card is a
+/// `role="group"` named by `label`, after the trigger in the tab order, and stays open while focus is inside it.
+/// From 48rem a mouse or pen opens it after `open_delay_ms` (500); focus opens it at once; it closes
+/// `close_delay_ms` (300) after the pointer and focus have left both, and at once on Escape, wherever focus is (focus
+/// in the card goes back to the trigger; that Escape does not also close a dialog around the card). From 48rem it
+/// opens on `placement`, flipped and shifted to stay on screen; narrower it is a sheet at the bottom of the screen
+/// (the top when the trigger is in the lower half) that only focus or a tap opens. Colours come from tokens; for
+/// reduced motion it appears without the fade and slide.
 #[component]
 pub fn HoverCard(
     trigger: Element,
@@ -133,22 +202,40 @@ pub fn HoverCard(
     });
 
     let shown = state().shown;
+    // The side and shift measured on opening (wide layout only).
+    let mut side = use_signal(|| None::<HoverCardPlacement>);
+    let mut shift = use_signal(|| 0.0f64);
     let listening = use_hook(|| Rc::new(Listening::default()));
-    let (slot, escape, clear) = (listening.clone(), escape_script(&base), keep_clear_script(&base, ".hover-card-trigger", &card_id));
-    let back = focus_back_script(&card_id, &trigger_id);
-    use_effect(use_reactive!(|shown| {
+    let slot = listening.clone();
+    let escape = card_escape_script(&base, &card_id, &trigger_id);
+    let clear = keep_clear_script(&base, ".hover-card-trigger", &card_id);
+    let measure = measure_script(&trigger_id, &card_id);
+    use_effect(use_reactive!(|shown, placement| {
         stop_listening(&slot);
         if !shown {
+            side.set(None);
+            shift.set(0.0);
             return;
         }
+        // Only a phone sheet (opened by focus or a tap, never by a hovering pointer) moves the page: keep_clear_script
+        // does nothing beside the trigger.
         document::eval(&clear);
+        let mut m = document::eval(&measure);
+        spawn(async move {
+            if let Ok(v) = m.recv::<Vec<f64>>().await {
+                if let [top, height, start, w, h, vw, vh, rtl] = v[..] {
+                    let preferred = if placement == HoverCardPlacement::Top { PopoverPlacement::Top } else { PopoverPlacement::Bottom };
+                    let rect = |y, width, height| PopoverRect { x: 0.0, y, width, height };
+                    let flipped = popover_flip(preferred, rect(top, 0.0, height), rect(0.0, w, h), rect(0.0, vw, vh), 8.0, rtl > 0.0);
+                    side.set(Some(if flipped == PopoverPlacement::Top { HoverCardPlacement::Top } else { HoverCardPlacement::Bottom }));
+                    shift.set(card_shift(start, w, vw, 16.0));
+                }
+            }
+        });
         let mut e = document::eval(&escape);
-        let back = back.clone();
         let task = spawn(async move {
+            // The script has already put focus back on the trigger, so the dismissal comes after those focus events.
             if e.recv::<bool>().await.is_ok() {
-                // Focus in the card goes back to the trigger first: that runs the focus handlers (which call `send`)
-                // at once, so it must not happen inside `send`, and the dismissal must come after it.
-                document::eval(&back);
                 send.call(CardEvent::Escape);
             }
         });
@@ -156,18 +243,18 @@ pub fn HoverCard(
     }));
     use_drop(move || stop_listening(&listening));
 
-    let side = match placement {
+    let class = match side().unwrap_or(placement) {
         HoverCardPlacement::Top => "hover-card hover-card--top",
         HoverCardPlacement::Bottom => "hover-card hover-card--bottom",
     };
-    let mouse = |e: &PointerEvent| e.pointer_type() == "mouse";
     rsx! {
         span {
-            class: side,
+            class,
             id: "{base}",
             "data-state": if shown { "open" } else { "closed" },
-            onpointerenter: move |e| if mouse(&e) { send.call(CardEvent::Enter) },
-            onpointerleave: move |e| if mouse(&e) { send.call(CardEvent::Leave) },
+            style: if shift() != 0.0 { Some(format!("--hover-card-shift: {}px;", shift())) } else { None },
+            onpointerenter: move |e| if hover_opens(&e.pointer_type(), wide()) { send.call(CardEvent::Enter) },
+            onpointerleave: move |e| if hovers(&e.pointer_type()) { send.call(CardEvent::Leave) },
             onfocusin: move |_| send.call(CardEvent::Focus),
             onfocusout: move |_| send.call(CardEvent::Blur),
             if let Some(url) = href.as_deref().and_then(safe_href) {
@@ -184,7 +271,6 @@ pub fn HoverCard(
 mod tests {
     use super::*;
     use crate::elements::render;
-    use crate::styles::COMPONENTS_SRC;
     use CardEvent::*;
 
     fn run(events: &[CardEvent]) -> CardState {
@@ -257,39 +343,70 @@ mod tests {
         assert_eq!(unique.len(), ids.len(), "duplicate ids: {ids:?}");
     }
 
+    #[test]
+    fn escape_wins_over_the_focus_events_of_focus_going_back_to_the_trigger() {
+        // Focus in the card's link: the script moves it to the trigger (a blur, then a focus, both inside the card's
+        // root) before it reports Escape, so the dismissal comes last and sticks.
+        let in_card = run(&[Focus, Show, Blur, Focus]);
+        let gone = card_step(card_step(card_step(in_card, Blur), Focus), Escape);
+        assert!(!gone.shown && gone.dismissed && card_timer(gone, 500, 300).is_none(), "{gone:?}");
+        assert!(!card_step(gone, Show).shown && !card_step(gone, Hide).shown, "late timers do not bring it back");
+        let s = card_escape_script("a'b", "a'b-card", "a'b-trigger");
+        let (send, back) = (s.find("dioxus.send(true)").unwrap(), s.find(r"getElementById('a\'b-trigger')?.focus()").unwrap());
+        assert!(back < send, "focus goes back before the dismissal is sent: {s}");
+        assert!(s.contains(r"getElementById('a\'b-card')?.contains(document.activeElement)"), "{s}");
+    }
+
+    #[test]
+    fn its_escape_is_its_own_and_its_listener_is_counted() {
+        let s = card_escape_script("c", "c-card", "c-trigger");
+        assert!(s.contains("document.addEventListener('keydown', esc, true)") && s.contains("document.removeEventListener('keydown', esc, true)"), "{s}");
+        assert!(s.contains("e.preventDefault(); e.stopPropagation();"), "a dialog around the card keeps its Escape: {s}");
+        assert!(s.contains("w?.dataset.state !== 'open') return"), "only while open: {s}");
+        assert!(s.contains("w.dataset.listening = (+w.dataset.listening || 0) + 1") && s.contains("dioxus.recv().then(stop)"), "{s}");
+    }
+
+    #[test]
+    fn only_a_mouse_or_pen_hovers_and_only_where_the_card_opens_beside_its_trigger() {
+        assert!(hover_opens("mouse", true) && hover_opens("pen", true));
+        assert!(!hover_opens("touch", true), "touch has no hover");
+        assert!(!hover_opens("mouse", false), "narrower than 48rem the card is a sheet the pointer cannot reach");
+        assert!(hovers("mouse") && hovers("pen") && !hovers("touch"));
+    }
+
+    #[test]
+    fn a_card_that_would_overflow_the_end_moves_back_but_never_past_the_start() {
+        assert_eq!(card_shift(100.0, 320.0, 1280.0, 16.0), 0.0, "it fits");
+        assert_eq!(card_shift(1000.0, 320.0, 1280.0, 16.0), -56.0, "1000 + 320 ends 56 past 1264");
+        assert_eq!(card_shift(40.0, 320.0, 300.0, 16.0), -24.0, "too wide for the room: stops at the start gutter");
+        assert_eq!(card_shift(8.0, 400.0, 300.0, 16.0), 0.0, "already inside the start gutter: no further");
+        let m = measure_script("t'", "c");
+        assert!(m.contains(r"getElementById('t\'')") && m.contains("position === 'fixed') { dioxus.send([]); return; }"), "{m}");
+        assert!(m.contains("rtl ? vw - r.right : r.left") && m.contains("document.documentElement.clientWidth"), "{m}");
+    }
+
     fn section() -> &'static str {
-        let start = COMPONENTS_SRC.find("/* HoverCard").expect("HoverCard section");
-        let end = start + COMPONENTS_SRC[start..].find("/* end HoverCard */").expect("end of HoverCard");
-        &COMPONENTS_SRC[start..end]
+        crate::styles::css_guard::section("HoverCard")
     }
 
     fn declarations(selector: &str) -> &'static str {
-        let css = section();
-        let at = css.find(&format!("\n{selector} {{")).unwrap_or_else(|| panic!("{selector} rule missing"));
-        &css[at..at + css[at..].find('}').unwrap()]
+        crate::styles::css_guard::rule(section(), selector)
     }
 
     /// The lengths the card may write itself, each with its reason; everything else comes from a token.
-    const OWN_LENGTHS: [&str; 4] = [
+    const OWN_LENGTHS: [&str; 7] = [
         "1px",   // the border
         "44px",  // the trigger's touch target
         "20rem", // the widest card beside its trigger: a short profile
+        "100vw", // and never wider than the screen, less its gutters
+        "100%",  // the card's distance from its trigger: the trigger's own height
+        "14%",   // the shadow's tint of the text colour, as the navigation panel's
         "48rem", // the breakpoint (a media query cannot read a custom property)
     ];
 
     #[test]
     fn it_is_drawn_from_tokens_with_a_44px_trigger() {
-        let css = section();
-        assert!(!css.contains('#') && !css.contains("rgb(") && !css.contains("hsl("), "raw colour in {css}");
-        for word in css.split(|c: char| !(c.is_ascii_alphanumeric() || c == '.')) {
-            let is_length = word.starts_with(|c: char| c.is_ascii_digit() || c == '.') && ["px", "em"].iter().any(|u| word.ends_with(u));
-            assert!(!is_length || OWN_LENGTHS.contains(&word), "raw length {word} in the HoverCard CSS");
-        }
-        for (property, token) in [("border-radius:", "var(--radius-"), ("font-size:", "var(--text-")] {
-            for (at, _) in css.match_indices(property) {
-                assert!(css[at..at + css[at..].find(';').unwrap()].contains(token), "{}", &css[at..at + 40]);
-            }
-        }
+        crate::styles::css_guard::assert_tokens_only("HoverCard", &OWN_LENGTHS);
         let trigger = declarations(".hover-card-trigger");
         assert!(trigger.contains("min-height: 44px") && trigger.contains("color: var(--color-accent-text)"), "{trigger}");
         let card = declarations(".hover-card-panel");
@@ -306,13 +423,14 @@ mod tests {
         let wide = section().split("@media (min-width: 48rem) {").nth(1).expect("a 48rem block");
         assert!(wide.contains(".hover-card-panel, .hover-card-panel[data-sheet] {") && wide.contains("position: absolute"), "{wide}");
         assert!(wide.contains(".hover-card--top .hover-card-panel") && wide.contains(".hover-card--bottom .hover-card-panel"), "{wide}");
-        assert!(declarations(".hover-card-panel::before").contains("inset:"), "a bridge so the pointer can cross the gap");
+        assert!(wide.contains("inset-inline-start: var(--hover-card-shift, 0)"), "Rust's shift keeps it on screen: {wide}");
+        assert!(wide.contains(".hover-card-panel::before {") && wide.contains("inset: calc(-1 * var(--space-3)) 0"), "a bridge over the gap, only beside the trigger");
+        assert!(!section().split("@media (min-width: 48rem) {").next().unwrap().contains("::before"), "the phone sheet has no bridge");
     }
 
     #[test]
     fn it_appears_without_the_fade_and_slide_for_reduced_motion() {
-        let reduced = section().split("@media (prefers-reduced-motion: reduce) {").nth(1).expect("a reduced-motion block");
-        let reduced = &reduced[..reduced.find("\n}").unwrap()];
+        let reduced = crate::styles::css_guard::reduced_motion("HoverCard");
         assert!(reduced.contains(".hover-card-panel { transition: visibility 0s linear; transform: none; }"), "{reduced}");
     }
 }
