@@ -48,6 +48,8 @@ pub mod prompt_input;
 pub mod queue;
 pub mod radio_group;
 pub mod reasoning;
+pub mod resizable;
+pub mod resizable_panel;
 pub mod scroll_area;
 pub mod section;
 pub mod select;
@@ -148,6 +150,8 @@ pub const PAGES: &[Page] = &[
     page!("sidebar", sidebar),
     page!("sidebar-section", sidebar_section),
     page!("sidebar-item", sidebar_item),
+    page!("resizable", resizable),
+    page!("resizable-panel", resizable_panel),
     page!("footer", footer),
     page!("typography", typography),
 ];

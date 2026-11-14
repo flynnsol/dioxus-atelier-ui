@@ -310,4 +310,19 @@ main:focus { outline: none; }
   .sidebar-demo { display: flex; }
   .sidebar-demo-page { flex: 1; align-self: stretch; padding: var(--space-3) var(--space-6); border-inline-start: 1px solid var(--color-border); }
 }
+
+/* ---------- Resizable demos (DAU-87) ---------- */
+/* Demo-only content for the Resizable pages: the panes' own padding, and a row for the sizes and the reset. */
+.resizable-demo { display: grid; gap: var(--space-6); }
+.resizable-demo > p { margin: 0; }
+.resizable-demo-pane { display: grid; gap: var(--space-1); align-content: start; height: 100%; padding: var(--space-4); border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); }
+.resizable-demo-pane > p { margin: 0; }
+.resizable-demo-pane-title { font-weight: 600; }
+.resizable-demo-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-4); }
+.resizable-demo-row > p { margin: 0; }
+@media (min-width: 48rem) {
+  .resizable-demo-pane { border: 0; border-radius: 0; background: transparent; }
+  /* Room to see the side-by-side panels as columns. */
+  .resizable-demo > .resizable--horizontal { min-height: var(--space-32); }
+}
 /* end Navigation demos */

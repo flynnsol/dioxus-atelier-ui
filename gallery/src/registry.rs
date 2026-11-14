@@ -172,7 +172,9 @@ pub fn all() -> &'static [Entry] {
         e("Sidebar", Elements, "sidebar", "A side navigation of grouped links: a menu button on a phone, a sticky column that scrolls inside itself from 48rem, or a rail of icons."),
         e("SidebarSection", Elements, "sidebar-section", "Part of Sidebar: a list of items under an optional title that names it."),
         e("SidebarItem", Elements, "sidebar-item", "Part of Sidebar: one link with an optional icon, marked when it is the current page; Up, Down, Home and End move between items."),
-        e("Footer", Elements, "footer","The site footer with brand and links."),
+        e("Resizable", Elements, "resizable", "Panels side by side or stacked, split by handles that drag or take the arrow keys; a plain stack on a phone."),
+        e("ResizablePanel", Elements, "resizable-panel", "Part of Resizable: one panel with a label that names its handle, and the smallest and largest share it may take."),
+        e("Footer", Elements, "footer", "The site footer with brand and links."),
         Entry {
             name: "Typography",
             category: Elements,

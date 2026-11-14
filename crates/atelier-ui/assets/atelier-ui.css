@@ -758,6 +758,55 @@ html:has(dialog.modal[open]) { overflow: hidden; scrollbar-gutter: stable; }
 }
 /* end Sidebar */
 
+/* Resizable. Phone first: the panels stack at their natural height and the handles are not shown, so they are out of
+   the tab order. From 48rem the panels share the group by --resizable-size (set by Rust, in percent) and a handle
+   sits between each pair: a 1px rule with a grip, and a 44px target across it that reaches over the panels' edges.
+   A vertical group is --resizable-height tall (set by Rust). Colours, spacing and radii come from tokens; the only
+   lengths of its own are 1px rules, the 44px target and the 48rem breakpoint. Reduced motion drops the tint. */
+.resizable { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+.resizable-panel { min-width: 0; min-height: 0; overflow: auto; }
+.resizable-handle { display: none; }
+@media (min-width: 48rem) {
+  .resizable { gap: 0; overflow: hidden; border: 1px solid var(--color-border); border-radius: var(--radius-card); background: var(--color-surface); }
+  .resizable--horizontal { flex-direction: row; }
+  .resizable--vertical { height: var(--resizable-height); }
+  .resizable-panel { flex: var(--resizable-size, 1) 1 0%; }
+  .resizable-handle {
+    display: grid;
+    place-items: center;
+    flex: none;
+    position: relative;
+    z-index: 1;
+    touch-action: none;
+    background: var(--color-border);
+    color: var(--color-text-muted);
+    transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+  }
+  .resizable--horizontal > .resizable-handle { width: 1px; cursor: col-resize; }
+  .resizable--vertical > .resizable-handle { height: 1px; cursor: row-resize; }
+  /* The 44px target across the rule. */
+  .resizable-handle::before { content: ""; position: absolute; }
+  .resizable--horizontal > .resizable-handle::before { inset-block: 0; inset-inline-start: 50%; width: 44px; transform: translateX(-50%); }
+  .resizable--vertical > .resizable-handle::before { inset-inline: 0; top: 50%; height: 44px; transform: translateY(-50%); }
+  /* The grip: a short pill on the rule. */
+  .resizable-handle::after { content: ""; position: absolute; border-radius: var(--radius-pill); background: currentColor; }
+  .resizable--horizontal > .resizable-handle::after { width: var(--space-1); height: var(--space-6); }
+  .resizable--vertical > .resizable-handle::after { width: var(--space-6); height: var(--space-1); }
+  .resizable-handle:focus-visible { outline: calc(var(--space-1) / 2) solid var(--color-accent-text); outline-offset: var(--space-1); color: var(--color-accent-text); }
+  .resizable[data-dragging] { cursor: col-resize; user-select: none; }
+  .resizable--vertical[data-dragging] { cursor: row-resize; }
+  .resizable[data-dragging] > .resizable-handle, .resizable-handle:active { background: var(--color-accent); color: var(--color-accent-text); }
+}
+@media (min-width: 48rem) and (hover: hover) and (pointer: fine) {
+  .resizable-handle:hover { background: var(--color-accent); color: var(--color-accent-text); }
+}
+/* Instant, not the near-zero duration the tokens give everything else: important and more specific than their `*`. The
+   panels too, so a new size is laid out in the same frame rather than after a transition of every property. */
+@media (prefers-reduced-motion: reduce) {
+  .resizable-handle, .resizable-panel { transition: none !important; }
+}
+/* end Resizable */
+
 .footer { border-top: 1px solid var(--color-border); padding-block: var(--space-12); }
 .footer-inner { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-6); }
 .footer-brand p { margin: 0; }
