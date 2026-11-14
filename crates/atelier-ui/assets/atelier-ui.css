@@ -2156,6 +2156,73 @@ html:has(dialog.modal[open]) { overflow: hidden; scrollbar-gutter: stable; }
 }
 /* end Plan */
 
+/* Trace: a timeline of spans as nested lists. Rust writes --trace-start and --trace-width (percentages of the whole
+   run) and --trace-depth (the indent, capped) on each row, so every bar shares one scale. Phone first: the name and
+   duration share a line and the bar runs full width under them; from 48rem the name, bar and duration are columns.
+   Only the names indent, so the bars stay on one scale. A span with children has a 44px disclosure button. */
+.trace {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+.trace-summary { margin: 0; color: var(--color-text-muted); font-size: var(--text-small); }
+.trace-list { margin: 0; padding: 0; list-style: none; }
+.trace-list[hidden] { display: none; }
+.trace-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "name time" "track track";
+  align-items: center;
+  column-gap: var(--space-3);
+  padding-block-end: var(--space-2);
+}
+.trace-toggle, .trace-leaf {
+  grid-area: name;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  min-height: 44px;
+  padding-block: 0;
+  padding-inline: calc(var(--trace-depth, 0) * var(--space-4)) var(--space-2);
+  color: inherit;
+  font: inherit;
+  font-size: var(--text-small);
+  text-align: start;
+}
+.trace-toggle { border: 0; border-radius: var(--radius-sm); background: none; cursor: pointer; transition: background-color var(--dur-fast) var(--ease-out); }
+@media (hover: hover) and (pointer: fine) {
+  .trace-toggle:hover { background: var(--color-surface-alt); }
+}
+.trace-chevron { display: inline-grid; flex: none; width: var(--space-4); height: var(--space-4); transition: transform var(--dur-base) var(--ease-in-out); }
+.trace-chevron svg { width: 100%; height: 100%; }
+.trace-chevron:dir(rtl) svg { scale: -1 1; }
+.trace-node.open > .trace-row .trace-chevron { transform: rotate(90deg); }
+.trace-name { min-width: 0; overflow-wrap: anywhere; }
+.trace-duration { grid-area: time; color: var(--color-text-muted); font-size: var(--text-small); font-variant-numeric: tabular-nums; text-align: end; }
+.trace-track { grid-area: track; position: relative; height: var(--space-2); overflow: hidden; border-radius: var(--radius-pill); background: var(--color-surface-alt); }
+.trace-bar {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: var(--trace-start, 0%);
+  width: max(var(--trace-width, 0%), var(--space-1));
+  border-radius: var(--radius-pill);
+  background: var(--color-accent);
+  transition: inset-inline-start var(--dur-base) var(--ease-out), width var(--dur-base) var(--ease-out);
+}
+@media (min-width: 48rem) {
+  .trace-row { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) 6rem; grid-template-areas: "name track time"; padding-block-end: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .trace-bar, .trace-chevron, .trace-toggle { transition: none; }
+}
+/* end Trace */
+
 /* Attachment: a file chip with a type icon or image preview, the name, kind and size, and a 44px
    remove button. Colours come from tokens, so it follows the light and dark themes. */
 .attachments { display: flex; flex-wrap: wrap; gap: var(--space-2); }

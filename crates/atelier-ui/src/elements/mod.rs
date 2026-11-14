@@ -52,6 +52,7 @@ mod toast;
 mod toggle;
 mod tool_call;
 mod tooltip;
+mod trace;
 
 pub use alert::{Alert, AlertTone};
 pub use aspect_ratio::AspectRatio;
@@ -105,6 +106,7 @@ pub use toast::{use_toasts, Toast, ToastQueue, ToastRegion, Toasts};
 pub use toggle::{Toggle, ToggleGroup};
 pub use tool_call::{ToolCall, ToolCallState};
 pub use tooltip::{Tooltip, TooltipPlacement};
+pub use trace::{trace_bar, trace_count, trace_indent, trace_total, Trace, TraceSpan, TRACE_MAX_INDENT};
 
 #[cfg(test)]
 pub(crate) fn render(app: fn() -> dioxus::prelude::Element) -> String {

@@ -70,6 +70,7 @@ pub mod toggle;
 pub mod toggle_group;
 pub mod tool_call;
 pub mod tooltip;
+pub mod trace;
 pub mod typography;
 
 /// Every Elements page, in registry order. Its demo, snippet and marker come from the component's module.
@@ -116,6 +117,7 @@ pub const PAGES: &[Page] = &[
     page!("queue", queue),
     page!("plan", plan),
     page!("subagent-run", subagent_run),
+    page!("trace", trace),
     page!("toast-region", toast_region),
     page!("message-scroller", message_scroller),
     page!("drawer", drawer),
