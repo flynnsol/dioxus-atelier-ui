@@ -4,7 +4,7 @@ use dioxus::prelude::*;
 /// What only this page's demo renders, for the page tests.
 pub const MARKER: &str = r#"id="stat-tiles""#;
 
-pub const SNIPPET: &str = r#"div { id: "stat-tiles", style: "display: grid; gap: var(--space-4); grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));",
+pub const SNIPPET: &str = r#"div { id: "stat-tiles", style: "display: grid; gap: var(--space-4); grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(var(--space-32) * 1.75)), 1fr));",
     StatTile {
         label: "Revenue",
         value: 48200,                          // counts up as it scrolls into view; jumps for reduced motion
@@ -42,7 +42,7 @@ fn StatTileDemo() -> Element {
     rsx! {
         div { style: "display: grid; gap: var(--space-4);",
             p { class: "muted", "Each tile is a group named by its label. The figure counts up once it is on screen, and the trend is an arrow and words; its colour says whether the move is good, so a falling error rate is green." }
-            div { id: "stat-tiles", style: "display: grid; gap: var(--space-4); grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));",
+            div { id: "stat-tiles", style: "display: grid; gap: var(--space-4); grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(var(--space-32) * 1.75)), 1fr));",
                 StatTile {
                     label: "Revenue",
                     value: 48200,
@@ -85,6 +85,7 @@ mod tests {
         for text in ["StatTile {", "prefix:", "suffix:", "Trend::up(", "Trend::down(", "Trend::flat(", "good_when: GoodWhen::Down", "helper:", "icon:", "Revenue", "Error rate", "Active sessions"] {
             assert!(super::SNIPPET.contains(text), "the example leaves out {text:?}");
         }
+        assert!(!super::SNIPPET.contains("rem)"), "widths come from the tokens");
         assert!(crate::snippets::all().contains(&super::SNIPPET));
     }
 }

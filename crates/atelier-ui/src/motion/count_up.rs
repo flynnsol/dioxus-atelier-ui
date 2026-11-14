@@ -2,7 +2,8 @@ use dioxus::prelude::*;
 
 /// Groups digits in thousands: `1234567` becomes `1,234,567`.
 pub fn format_thousands(n: i64) -> String {
-    let s = n.abs().to_string();
+    // unsigned_abs: i64::MIN has no positive i64.
+    let s = n.unsigned_abs().to_string();
     let mut out = String::new();
     for (i, c) in s.chars().enumerate() {
         if i > 0 && (s.len() - i).is_multiple_of(3) {
@@ -13,6 +14,15 @@ pub fn format_thousands(n: i64) -> String {
     if n < 0 { format!("-{out}") } else { out }
 }
 
+/// The whole number a counter heading for `target` shows while its tween is at `value`. The tween runs in f32, which
+/// holds whole numbers exactly only up to 2^24, so once it reaches the target (or would pass it) this is the exact
+/// target, not the target rounded through f32; on the way it is `value` rounded.
+pub fn counter_value(value: f32, target: i64) -> i64 {
+    let end = target as f32;
+    let reached = if target >= 0 { value >= end } else { value <= end };
+    if reached { target } else { value.round() as i64 }
+}
+
 /// The animation lives in the browser build only (`dioxus-motion` is a wasm-only dependency).
 /// On the server `use_counter` just reports the final value, so the HTML already shows it.
 #[cfg(target_arch = "wasm32")]
@@ -20,9 +30,11 @@ mod counter {
     use dioxus_motion::prelude::*;
     use std::time::Duration;
 
-    pub fn use_counter(_target: i64) -> (impl Fn() -> i64 + Copy, impl FnMut(i64, u64) + Copy) {
+    pub fn use_counter(target: i64) -> (impl Fn() -> i64 + Copy, impl FnMut(i64, u64) + Copy) {
         let motion = use_motion(0.0_f32).expect("finite initial value");
-        let get = move || motion.get_value().round() as i64;
+        // Snaps to the exact target at the tween's end (see counter_value). Before it starts the value is 0, which a
+        // target of 0 has already reached.
+        let get = move || super::counter_value(motion.get_value(), target);
         let start = move |target: i64, ms: u64| {
             let mut motion = motion;
             let ms = super::super::reduced::effective_ms(ms, super::super::reduced::prefers_reduced_motion());
@@ -76,6 +88,26 @@ mod tests {
         assert_eq!(format_thousands(1000), "1,000");
         assert_eq!(format_thousands(1234567), "1,234,567");
         assert_eq!(format_thousands(-12345), "-12,345");
+        assert_eq!(format_thousands(-1), "-1");
+        assert_eq!(format_thousands(-999), "-999");
+        assert_eq!(format_thousands(i64::MAX), "9,223,372,036,854,775,807");
+        assert_eq!(format_thousands(i64::MIN), "-9,223,372,036,854,775,808", "no overflow taking its size");
+    }
+
+    #[test]
+    fn the_shown_value_snaps_to_the_exact_target_when_the_tween_ends() {
+        // f32 holds whole numbers exactly only up to 2^24: the tween's end value is the target rounded to f32.
+        let big = 123_456_789_i64;
+        assert_ne!(big as f32 as i64, big, "the premise: f32 cannot hold it");
+        assert_eq!(counter_value(big as f32, big), big, "the end of the tween shows the exact target");
+        assert_eq!(counter_value(1234.4, 48200), 1234, "on the way it rounds");
+        assert_eq!(counter_value(0.0, 0), 0);
+        assert_eq!(counter_value(-500.0, -12345), -500);
+        assert_eq!(counter_value(-12345.0, -12345), -12345);
+        assert_eq!(counter_value(i64::MAX as f32, i64::MAX), i64::MAX);
+        assert_eq!(counter_value(i64::MIN as f32, i64::MIN), i64::MIN);
+        assert_eq!(counter_value(1e30, 5), 5, "never past the target");
+        assert_eq!(counter_value(-1e30, -5), -5);
     }
 
     #[test]

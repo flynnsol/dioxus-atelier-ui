@@ -6,7 +6,7 @@ mod pointer_vars;
 pub mod reduced;
 mod reveal;
 
-pub use count_up::{format_thousands, CountUp};
+pub use count_up::{counter_value, format_thousands, CountUp};
 pub use hover::{Arrow, Hover, RollText};
 pub use pointer_vars::{pointer_vars, PointerVars, Rect, Vars};
 pub use reduced::{effective_ms, prefers_reduced_motion};
