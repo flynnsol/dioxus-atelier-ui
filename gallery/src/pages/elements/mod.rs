@@ -22,6 +22,7 @@ pub mod chain_of_thought_step;
 pub mod checkbox;
 pub mod code_block;
 pub mod combobox;
+pub mod confirmation;
 pub mod date_picker;
 pub mod drawer;
 pub mod email_capture;
@@ -137,6 +138,7 @@ pub const PAGES: &[Page] = &[
     page!("subagent-run", subagent_run),
     page!("trace", trace),
     page!("questionnaire", questionnaire),
+    page!("confirmation", confirmation),
     page!("toast-region", toast_region),
     page!("message-scroller", message_scroller),
     page!("drawer", drawer),

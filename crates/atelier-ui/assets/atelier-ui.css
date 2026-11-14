@@ -2467,6 +2467,47 @@ html:has(dialog.modal[open]) { overflow: hidden; scrollbar-gutter: stable; }
 }
 /* end Questionnaire */
 
+/* Confirmation: a card asking to approve an action. The state is words in the head and a coloured edge: warning while
+   it waits, success once approved, danger once denied. Deny, Always allow and Approve are .btn buttons (touch-sized) that
+   wrap on a phone; once decided they say aria-disabled and fade, but keep focus. */
+.confirmation {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-inline-start: var(--space-1) solid var(--color-warning);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+.confirmation[data-state="pending"] { border-inline-start-color: var(--color-warning); }
+.confirmation[data-state="approved"], .confirmation[data-state="always"] { border-inline-start-color: var(--color-success); }
+.confirmation[data-state="denied"] { border-inline-start-color: var(--color-danger); }
+.confirmation-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-1) var(--space-3); }
+.confirmation-title { margin: 0; font-family: var(--font-display); font-size: var(--text-body); font-weight: 600; line-height: 1.4; }
+.confirmation-state { font-size: var(--text-small); font-weight: 600; color: var(--color-warning); }
+.confirmation[data-state="approved"] .confirmation-state, .confirmation[data-state="always"] .confirmation-state { color: var(--color-success); }
+.confirmation[data-state="denied"] .confirmation-state { color: var(--color-danger); }
+.confirmation-body { display: grid; gap: var(--space-2); min-width: 0; color: var(--color-text-muted); font-size: var(--text-small); overflow-wrap: anywhere; }
+.confirmation-body > * { margin: 0; }
+.confirmation-body code, .confirmation-body pre {
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-alt);
+  color: var(--color-text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  white-space: pre-wrap;
+}
+.confirmation-body pre code { padding: 0; background: none; }
+.confirmation-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2); }
+.confirmation-button { transition: opacity var(--dur-fast) var(--ease-out); }
+.confirmation-button[aria-disabled="true"] { opacity: 0.55; cursor: not-allowed; }
+@media (prefers-reduced-motion: reduce) {
+  .confirmation-button { transition: none; }
+}
+/* end Confirmation */
+
 /* Attachment: a file chip with a type icon or image preview, the name, kind and size, and a 44px
    remove button. Colours come from tokens, so it follows the light and dark themes. */
 .attachments { display: flex; flex-wrap: wrap; gap: var(--space-2); }
