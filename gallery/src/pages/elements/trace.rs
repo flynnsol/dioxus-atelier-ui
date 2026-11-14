@@ -2,10 +2,11 @@ use atelier_ui::prelude::*;
 use dioxus::prelude::*;
 
 /// What only this page's demo renders, for the page tests.
-pub const MARKER: &str = r#"aria-label="Agent run""#;
+pub const MARKER: &str = r#"class="trace-title">Agent run</h2>"#;
 
 pub const SNIPPET: &str = r#"Trace {
     label: "Agent run",   // names the group
+    heading_level: Some(2),   // and shows it as an h2 in the page outline; left out, it is only the name
     spans: vec![
         TraceSpan::new("agent", 0.0, 3_400.0)   // name, start and duration in ms
             .child(TraceSpan::new("plan", 0.0, 420.0))
@@ -49,7 +50,7 @@ fn TraceDemo() -> Element {
                 }
             }
             div { id: "trace-demo",
-                Trace { label: "Agent run", spans: spans(slow()) }
+                Trace { label: "Agent run", heading_level: 2, spans: spans(slow()) }
             }
         }
     }
@@ -74,5 +75,6 @@ mod tests {
         for text in ["Trace {", "TraceSpan::new", ".child(", "label:", "Agent run", "search_docs"] {
             assert!(super::SNIPPET.contains(text), "the example leaves out {text:?}");
         }
+        assert!(crate::snippets::all().contains(&super::SNIPPET));
     }
 }

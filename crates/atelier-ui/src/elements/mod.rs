@@ -107,7 +107,7 @@ pub use toast::{use_toasts, Toast, ToastQueue, ToastRegion, Toasts};
 pub use toggle::{Toggle, ToggleGroup};
 pub use tool_call::{ToolCall, ToolCallState};
 pub use tooltip::{Tooltip, TooltipPlacement};
-pub use trace::{trace_bar, trace_count, trace_indent, trace_total, Trace, TraceSpan, TRACE_MAX_INDENT};
+pub use trace::{trace_total, Trace, TraceSpan};
 
 #[cfg(test)]
 pub(crate) fn render(app: fn() -> dioxus::prelude::Element) -> String {

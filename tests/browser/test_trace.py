@@ -25,12 +25,6 @@ BARS_JS = """sel => Object.fromEntries([...document.querySelectorAll(sel + ' .tr
   const t = row.querySelector('.trace-track').getBoundingClientRect(), b = row.querySelector('.trace-bar').getBoundingClientRect();
   return [row.querySelector('.trace-name').textContent, [(b.left - t.left) / t.width, b.width / t.width, t.left, t.width]] }))"""
 
-# The furthest right edge of anything in the demo, and the shortest visible button in it.
-FIT_JS = """() => { const fill = document.querySelector('.component-page-demo-fill');
-  const right = Math.max(...[...fill.querySelectorAll('*')].map(e => e.getBoundingClientRect().right));
-  const heights = [...fill.querySelectorAll('button')].map(b => b.getBoundingClientRect().height).filter(h => h > 0);
-  return { right, width: document.documentElement.clientWidth, scroll: document.documentElement.scrollWidth, shortest: Math.min(...heights) } }"""
-
 
 def setUpModule():
     harness.start()
@@ -41,7 +35,14 @@ def tearDownModule():
 
 
 class Trace(harness.BrowserCase):
-    REDUCED = "reduce"   # the bars land at once, so their sizes can be read straight away
+    REDUCED = "reduce"   # nothing moves, so geometry can be read as soon as the bars have their new sizes
+
+    def bar_settles(self, pg, span, width):
+        """Waits until `span`'s bar is `width` of its track: the new scale has been laid out."""
+        pg.wait_for_function("""([sel, span, width]) => { const row = [...document.querySelectorAll(sel + ' .trace-row')]
+            .find(r => r.querySelector('.trace-name').textContent === span); if (!row) return false;
+            const t = row.querySelector('.trace-track').getBoundingClientRect(), b = row.querySelector('.trace-bar').getBoundingClientRect();
+            return Math.abs(b.width / t.width - width) < 0.01 }""", arg=[TRACE, span, width])
 
     def toggle(self, pg, name):
         return pg.locator(TRACE + " .trace-toggle", has=pg.locator(".trace-name", has_text=name))
@@ -71,8 +72,9 @@ class Trace(harness.BrowserCase):
 
     @per_browser
     def test_the_bars_share_one_scale_and_rescale_when_the_search_slows(self, name, br):
-        pg = self.open(br, PAGE)
+        pg = self.open(br, PAGE, reduced=self.REDUCED)
         expect(pg.locator(TRACE + " .trace-summary")).to_have_text("6 steps in 3.4s")
+        self.bar_settles(pg, "search_docs", 1180 / 3400)
         bars = pg.evaluate(BARS_JS, TRACE)
         self.assertAlmostEqual(bars["agent"][1], 1.0, delta=0.01)
         self.assertAlmostEqual(bars["search_docs"][0], 420 / 3400, delta=0.01)
@@ -81,6 +83,7 @@ class Trace(harness.BrowserCase):
         self.assertEqual(len({round(b[2]) for b in bars.values()}), 1, f"every track starts at one x: {bars}")
         pg.click("#trace-slow")
         expect(pg.locator(TRACE + " .trace-summary")).to_have_text("6 steps in 5.8s")
+        self.bar_settles(pg, "search_docs", 3540 / 5760)
         bars = pg.evaluate(BARS_JS, TRACE)
         self.assertAlmostEqual(bars["search_docs"][1], 3540 / 5760, delta=0.01)
         self.assertAlmostEqual(bars["plan"][1], 420 / 5760, delta=0.01)
@@ -94,17 +97,21 @@ class Trace(harness.BrowserCase):
             row = pg.locator(TRACE + " .trace-row").first
             name_box, track = row.locator(".trace-name").bounding_box(), row.locator(".trace-track").bounding_box()
             self.assertEqual(track["y"] < name_box["y"] + name_box["height"], beside, f"{name} {width}px: {name_box} {track}")
-            fit = pg.evaluate(FIT_JS)
-            where = f"{name} {width}px: {fit}"
-            self.assertLessEqual(fit["right"], fit["width"] + 0.5, where)
-            self.assertLessEqual(fit["scroll"], fit["width"], where)
-            self.assertGreaterEqual(round(fit["shortest"]), 44, where)
+            self.assert_demo_fits(pg, f"{name} {width}px")
 
     @per_browser
-    def test_the_bars_do_not_animate_for_reduced_motion(self, name, br):
-        pg = self.open(br, PAGE, reduced="reduce")
+    def test_the_bars_never_animate(self, name, br):
+        pg = self.open(br, PAGE, reduced="no-preference")
         bar = pg.locator(TRACE + " .trace-bar").first
-        self.assertEqual(bar.evaluate("e => getComputedStyle(e).transitionDuration.split(',').every(d => parseFloat(d) < 0.001)"), True)
+        self.assertEqual(bar.evaluate("e => getComputedStyle(e).transitionProperty"), "all")
+        self.assertEqual(bar.evaluate("e => getComputedStyle(e).transitionDuration"), "0s")
+
+    @per_browser
+    def test_the_title_is_a_heading(self, name, br):
+        pg = self.open(br, PAGE)
+        heading = pg.locator(TRACE + " h2.trace-title")
+        expect(heading).to_have_text("Agent run")
+        self.assertEqual(pg.locator(TRACE).get_attribute("aria-labelledby"), heading.get_attribute("id"))
 
 
 if __name__ == "__main__":

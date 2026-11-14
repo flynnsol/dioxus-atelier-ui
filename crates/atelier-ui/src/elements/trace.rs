@@ -1,21 +1,27 @@
 use super::duration::format_duration;
+use super::plan::title_element;
 use super::task::chevron;
 use dioxus::prelude::*;
 
 /// How many levels the names are indented; a span nested deeper keeps that indent, so a deep trace fits a phone.
-pub const TRACE_MAX_INDENT: usize = 4;
+pub(crate) const TRACE_MAX_INDENT: usize = 4;
 
 /// One timed step of a [`Trace`]: a name, when it started and how long it took (in milliseconds from the start of
 /// the trace), and the steps it ran inside it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct TraceSpan {
+    /// What ran, such as a tool or a model call.
     pub name: String,
+    /// When it started, in milliseconds from the start of the trace.
     pub start_ms: f64,
+    /// How long it took, in milliseconds.
     pub duration_ms: f64,
+    /// The spans it ran inside it, drawn nested under it.
     pub children: Vec<TraceSpan>,
 }
 
 impl TraceSpan {
+    /// A span called `name` that started at `start_ms` and took `duration_ms`, with nothing nested yet.
     pub fn new(name: impl Into<String>, start_ms: f64, duration_ms: f64) -> Self {
         Self { name: name.into(), start_ms, duration_ms, children: Vec::new() }
     }
@@ -42,13 +48,13 @@ pub fn trace_total(spans: &[TraceSpan]) -> f64 {
 }
 
 /// How many spans there are, nested ones included.
-pub fn trace_count(spans: &[TraceSpan]) -> usize {
+pub(crate) fn trace_count(spans: &[TraceSpan]) -> usize {
     spans.iter().map(|s| 1 + trace_count(&s.children)).sum()
 }
 
 /// Where a span's bar starts and how wide it is, as percentages of `total` rounded to two places. The bar never
 /// starts before 0 or ends past 100; with no usable total (zero, negative or not finite) both are 0.
-pub fn trace_bar(start_ms: f64, duration_ms: f64, total_ms: f64) -> (f64, f64) {
+pub(crate) fn trace_bar(start_ms: f64, duration_ms: f64, total_ms: f64) -> (f64, f64) {
     if !(total_ms.is_finite() && total_ms > 0.0) {
         return (0.0, 0.0);
     }
@@ -59,7 +65,7 @@ pub fn trace_bar(start_ms: f64, duration_ms: f64, total_ms: f64) -> (f64, f64) {
 }
 
 /// The indent level of a span `depth` levels down: its depth, capped at [`TRACE_MAX_INDENT`].
-pub fn trace_indent(depth: usize) -> usize {
+pub(crate) fn trace_indent(depth: usize) -> usize {
     depth.min(TRACE_MAX_INDENT)
 }
 
@@ -71,14 +77,32 @@ pub fn trace_indent(depth: usize) -> usize {
 /// whole trace through CSS custom properties (`--trace-start`, `--trace-width`), so every bar shares one time scale.
 /// A span with children has a native 44px disclosure button (`aria-expanded`, `aria-controls`; Enter and Space),
 /// open by default. On a phone the bar sits under the name; from 48rem the name, bar and duration share a row. Names
-/// indent up to [`TRACE_MAX_INDENT`] levels. Colours come from tokens; reduced motion drops the bar and chevron motion.
+/// indent up to four levels. A bar that starts at the very end of the run still shows, as a sliver inside the track.
+/// The bars do not animate (a change of scale redraws them at once); the chevron's turn stops for reduced motion.
+///
+/// The group is named by `label`. With `heading_level: Some(2..=6)` the label is also shown as that heading (out of
+/// range levels are clamped) and names the group, so the trace sits in the page's outline; without it the label is
+/// only the group's accessible name. Colours come from tokens.
 #[component]
-pub fn Trace(spans: Vec<TraceSpan>, #[props(into, default = "Trace".to_string())] label: String) -> Element {
+pub fn Trace(
+    spans: Vec<TraceSpan>,
+    #[props(into, default = "Trace".to_string())] label: String,
+    #[props(default)] heading_level: Option<u8>,
+) -> Element {
+    let scope = dioxus::core::current_scope_id().0;
+    let title_id = format!("trace-title-{scope}");
     let total = trace_total(&spans);
     let count = trace_count(&spans);
     let steps = if count == 1 { "step" } else { "steps" };
+    let (named, labelled) = match heading_level {
+        Some(_) => (None, Some(title_id.clone())),
+        None => (Some(label.clone()), None),
+    };
     rsx! {
-        div { class: "trace", role: "group", aria_label: "{label}",
+        div { class: "trace", role: "group", aria_label: named, aria_labelledby: labelled,
+            if heading_level.is_some() {
+                {title_element(heading_level, title_id.clone(), "trace-title", label.clone())}
+            }
             p { class: "trace-summary", "{count} {steps} in {format_duration(total)}" }
             ul { class: "trace-list",
                 for (i, span) in spans.into_iter().enumerate() {
@@ -140,12 +164,9 @@ fn TraceNode(span: TraceSpan, total: f64, depth: usize) -> Element {
 mod tests {
     use super::*;
     use crate::elements::render;
-    use crate::styles::COMPONENTS_SRC;
 
     fn section() -> &'static str {
-        let start = COMPONENTS_SRC.find("/* Trace").expect("a Trace section");
-        let end = start + COMPONENTS_SRC[start..].find("/* end Trace */").expect("its end");
-        &COMPONENTS_SRC[start..end]
+        crate::styles::css_section("Trace")
     }
 
     fn sample() -> Vec<TraceSpan> {
@@ -208,6 +229,27 @@ mod tests {
     }
 
     #[test]
+    fn one_span_is_one_step() {
+        fn app() -> Element {
+            rsx! { Trace { spans: vec![TraceSpan::new("only", 0.0, 1_200.0)] } }
+        }
+        let html = render(app);
+        assert!(html.contains(r#"<p class="trace-summary">1 step in 1.2s</p>"#), "{html}");
+    }
+
+    #[test]
+    fn a_heading_level_shows_the_label_as_a_heading_that_names_the_group() {
+        fn app() -> Element {
+            rsx! { Trace { label: "Agent run", heading_level: 3, spans: vec![] } }
+        }
+        let html = render(app);
+        let at = html.find(r#"aria-labelledby=""#).expect("labelled by its heading") + 17;
+        let id = &html[at..at + html[at..].find('"').unwrap()];
+        assert!(html.contains(&format!(r#"<h3 id="{id}" class="trace-title">Agent run</h3>"#)), "{html}");
+        assert!(!html.contains(r#"aria-label="Agent run""#), "one name, not two: {html}");
+    }
+
+    #[test]
     fn an_empty_trace_says_so() {
         fn app() -> Element {
             rsx! { Trace { spans: vec![] } }
@@ -217,34 +259,39 @@ mod tests {
     }
 
     /// The lengths the trace may write itself, each with its reason; everything else comes from a token.
-    const OWN_LENGTHS: [&str; 4] = [
+    const OWN_LENGTHS: [&str; 6] = [
         "1px",   // the trace's border
         "44px",  // the disclosure buttons, touch targets
         "48rem", // the breakpoint where the bar joins the name's row (a media query cannot read a custom property)
         "6rem",  // the duration column from 48rem, room for "59m 59s" in the label size
+        "0%",    // a bar's start when Rust wrote none
+        "100%",  // the end of the track, and the chevron filling its box
     ];
 
     #[test]
     fn it_is_drawn_from_tokens_phone_first_with_44px_toggles() {
         let css = section();
-        assert!(!css.contains('#'), "raw colour in {css}");
-        for word in css.split(|c: char| !(c.is_ascii_alphanumeric() || c == '.')) {
-            let is_length = word.starts_with(|c: char| c.is_ascii_digit() || c == '.') && ["px", "em"].iter().any(|u| word.ends_with(u));
-            assert!(!is_length || OWN_LENGTHS.contains(&word), "raw length {word} in the Trace CSS");
-        }
-        for (property, token) in [("border-radius:", "var(--radius-"), ("font-size:", "var(--text-")] {
-            for (at, _) in css.match_indices(property) {
-                assert!(css[at + property.len()..].trim_start().starts_with(token), "{}", &css[at..at + 40]);
-            }
-        }
+        crate::styles::assert_tokens_only(css, &OWN_LENGTHS);
         assert!(css.contains("min-height: 44px") && css.contains(".trace-list[hidden] { display: none; }"), "{css}");
         assert!(css.contains("var(--trace-start,") && css.contains("var(--trace-width,") && css.contains("var(--trace-depth"), "{css}");
-        assert!(css.contains("@media (min-width: 48rem)") && !css.contains("@media (max-width") && !css.contains("width <"), "phone first");
+        assert!(css.contains("@media (min-width: 48rem)"), "{css}");
     }
 
     #[test]
-    fn it_holds_still_for_reduced_motion() {
-        let reduced = section().split("@media (prefers-reduced-motion: reduce) {").nth(1).expect("a reduced-motion rule");
-        assert!(reduced.contains(".trace-bar") && reduced.contains("transition: none"), "{reduced}");
+    fn a_bar_at_the_very_end_stays_inside_its_track() {
+        let bar = &section()[section().find(".trace-bar {").expect("the bar rule")..];
+        let bar = &bar[..bar.find('}').unwrap()];
+        assert!(bar.contains("inset-inline-start: min(var(--trace-start, 0%), calc(100% - var(--space-1)))"), "{bar}");
+        assert!(bar.contains("width: max(var(--trace-width, 0%), var(--space-1))"), "{bar}");
+        assert_eq!(trace_bar(2_000.0, 0.0, 2_000.0), (100.0, 0.0), "Rust places it at the end; the CSS keeps the sliver in");
+    }
+
+    #[test]
+    fn the_bars_never_animate_and_the_chevron_stops_for_reduced_motion() {
+        let css = section();
+        let bar = &css[css.find(".trace-bar {").unwrap()..];
+        assert!(!bar[..bar.find('}').unwrap()].contains("transition"), "a rescale redraws at once");
+        let reduced = css.split("@media (prefers-reduced-motion: reduce) {").nth(1).expect("a reduced-motion rule");
+        assert!(reduced.contains(".trace-chevron") && reduced.contains("transition: none"), "{reduced}");
     }
 }

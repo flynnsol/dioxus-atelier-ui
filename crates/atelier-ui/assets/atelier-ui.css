@@ -2170,6 +2170,7 @@ html:has(dialog.modal[open]) { overflow: hidden; scrollbar-gutter: stable; }
   background: var(--color-surface);
   color: var(--color-text);
 }
+.trace-title { margin: 0; font-family: var(--font-display); font-size: var(--text-body); font-weight: 600; line-height: 1.4; }
 .trace-summary { margin: 0; color: var(--color-text-muted); font-size: var(--text-small); }
 .trace-list { margin: 0; padding: 0; list-style: none; }
 .trace-list[hidden] { display: none; }
@@ -2206,20 +2207,20 @@ html:has(dialog.modal[open]) { overflow: hidden; scrollbar-gutter: stable; }
 .trace-name { min-width: 0; overflow-wrap: anywhere; }
 .trace-duration { grid-area: time; color: var(--color-text-muted); font-size: var(--text-small); font-variant-numeric: tabular-nums; text-align: end; }
 .trace-track { grid-area: track; position: relative; height: var(--space-2); overflow: hidden; border-radius: var(--radius-pill); background: var(--color-surface-alt); }
+/* No transition: a rescale redraws every bar at once. A bar at the very end keeps its sliver inside the track. */
 .trace-bar {
   position: absolute;
   inset-block: 0;
-  inset-inline-start: var(--trace-start, 0%);
+  inset-inline-start: min(var(--trace-start, 0%), calc(100% - var(--space-1)));
   width: max(var(--trace-width, 0%), var(--space-1));
   border-radius: var(--radius-pill);
   background: var(--color-accent);
-  transition: inset-inline-start var(--dur-base) var(--ease-out), width var(--dur-base) var(--ease-out);
 }
 @media (min-width: 48rem) {
   .trace-row { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) 6rem; grid-template-areas: "name track time"; padding-block-end: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .trace-bar, .trace-chevron, .trace-toggle { transition: none; }
+  .trace-chevron, .trace-toggle { transition: none; }
 }
 /* end Trace */
 
