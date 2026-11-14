@@ -41,6 +41,10 @@ class ModelSelector(harness.BrowserCase):
         options = pg.locator("#model-selector-demo-model-list [role=option]")
         expect(options.locator(".dropdown-option-description")).to_have_text(["Most capable, for hard problems", "Fast and capable", "Fastest, for quick answers"])
         expect(options.nth(1)).to_have_attribute("aria-selected", "true")
+        # Named by the label alone, described by the line under it.
+        opus = pg.get_by_role("option", name="Opus", exact=True)
+        expect(opus).to_have_accessible_name("Opus")
+        expect(opus).to_have_accessible_description("Most capable, for hard problems")
         options.nth(0).click()
         expect(model).to_have_text("Opus")
         expect(pg.locator(CHOICE)).to_have_text("Replies use Opus at medium effort.")

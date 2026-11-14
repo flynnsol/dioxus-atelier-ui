@@ -133,7 +133,8 @@ pub(crate) fn reveal(active: &str) {
 /// chooses; Escape, Tab and clicking elsewhere close it; typing jumps to a matching label. On a phone
 /// the open list becomes a sheet at the bottom of the screen.
 ///
-/// An option's `description`, when it has one, is a muted line under its label in the list (not in the button).
+/// An option's `description`, when it has one, is a muted line under its label in the list (not in the button); the
+/// option is then named by its label alone (`aria-labelledby`) and described by it (`aria-describedby`).
 ///
 /// Controlled: pass `value` and update it from `oninput`. A non-empty `placeholder` shows while
 /// `value` is empty. State attributes are written only when they apply, because the browser treats the
@@ -304,6 +305,9 @@ pub fn Select(
                         class: if open() && active() == i { "dropdown-option is-active" } else { "dropdown-option" },
                         role: "option",
                         aria_selected: "{selected == Some(i)}",
+                        // With a description, the option is named by its label alone and described by the rest.
+                        aria_labelledby: option.description.as_ref().map(|_| format!("{}-label", option_id(i))),
+                        aria_describedby: option.description.as_ref().map(|_| format!("{}-description", option_id(i))),
                         onmouseenter: move |_| active.set(i),
                         onclick: {
                             let value = option.value.clone();
@@ -317,8 +321,8 @@ pub fn Select(
                         }
                         if let Some(description) = &option.description {
                             span { class: "dropdown-option-text",
-                                span { class: "dropdown-option-label", "{option.label}" }
-                                span { class: "dropdown-option-description", "{description}" }
+                                span { class: "dropdown-option-label", id: "{option_id(i)}-label", "{option.label}" }
+                                span { class: "dropdown-option-description", id: "{option_id(i)}-description", "{description}" }
                             }
                         } else {
                             span { class: "dropdown-option-label", "{option.label}" }
@@ -353,9 +357,14 @@ mod tests {
         }
         let html = render(app);
         assert!(
-            html.contains(r#"<span class="dropdown-option-text"><span class="dropdown-option-label">Opus</span><span class="dropdown-option-description">Most capable</span></span>"#),
+            html.contains(r#"<li id="m-option-0" class="dropdown-option" role="option" aria-selected="true" aria-labelledby="m-option-0-label" aria-describedby="m-option-0-description">"#),
+            "named by its label only, described by its description: {html}"
+        );
+        assert!(
+            html.contains(r#"<span class="dropdown-option-text"><span class="dropdown-option-label" id="m-option-0-label">Opus</span><span class="dropdown-option-description" id="m-option-0-description">Most capable</span></span>"#),
             "{html}"
         );
+        assert!(!html.contains("m-option-1-label") && !html.contains("m-option-1-description"), "an option without one keeps its plain markup: {html}");
         assert!(html.contains(r#"aria-selected="false"><span class="dropdown-option-label">Haiku</span><span class="dropdown-check""#), "{html}");
         assert!(html.contains(r#"<span class="dropdown-label">Opus</span>"#), "the button shows the label only: {html}");
     }

@@ -137,11 +137,11 @@ mod tests {
         assert!(html.contains(r#"id="ms-model" type="button" role="combobox""#) && html.contains(r#"id="ms-effort" type="button" role="combobox""#), "{html}");
         assert!(html.contains(r#"<span class="dropdown-label">Opus</span>"#) && html.contains(r#"<span class="dropdown-label">High</span>"#), "{html}");
         assert!(
-            html.contains(r#"<span class="dropdown-option-text"><span class="dropdown-option-label">Opus</span><span class="dropdown-option-description">Most capable</span></span>"#),
+            html.contains(r#"<span class="dropdown-option-text"><span class="dropdown-option-label" id="ms-model-option-0-label">Opus</span><span class="dropdown-option-description" id="ms-model-option-0-description">Most capable</span></span>"#),
             "{html}"
         );
         assert!(html.contains(r#"<span class="dropdown-option-label">Haiku</span><span class="dropdown-check""#), "no description, no wrapper: {html}");
-        assert!(html.contains(r#"<span class="dropdown-option-description">Thinks longest, for hard problems</span>"#), "{html}");
+        assert!(html.contains(r#"<span class="dropdown-option-description" id="ms-effort-option-2-description">Thinks longest, for hard problems</span>"#), "{html}");
     }
 
     #[test]
