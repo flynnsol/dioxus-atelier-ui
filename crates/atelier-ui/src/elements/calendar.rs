@@ -1,0 +1,730 @@
+//! A month grid that picks one date, with the keyboard of the WAI-ARIA date grid, and the small civil-date type it
+//! counts with (no date crate: proleptic Gregorian dates, no time zones).
+
+use dioxus::prelude::*;
+
+/// A day of the week. `Sunday` is 0 and `Saturday` 6, as in JavaScript's `Date.getDay()`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Weekday {
+    Sunday,
+    #[default]
+    Monday,
+    Tuesday,
+    Wednesday,
+    Thursday,
+    Friday,
+    Saturday,
+}
+
+/// A calendar date in the proleptic Gregorian calendar. Always valid: build one with [`CivilDate::new`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct CivilDate {
+    year: i32,
+    month: u8,
+    day: u8,
+}
+
+impl Weekday {
+    /// Sunday first, as the weekday names in [`CalendarLabels`] are.
+    pub const ALL: [Weekday; 7] = [Self::Sunday, Self::Monday, Self::Tuesday, Self::Wednesday, Self::Thursday, Self::Friday, Self::Saturday];
+
+    /// 0 for Sunday to 6 for Saturday.
+    pub fn index(self) -> usize {
+        self as usize
+    }
+}
+
+/// Whether `year` has a 29 February.
+pub fn is_leap_year(year: i32) -> bool {
+    year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)
+}
+
+/// The number of days in `month` (1 to 12) of `year`; 0 for a month out of range.
+pub fn days_in_month(year: i32, month: u8) -> u8 {
+    match month {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 if is_leap_year(year) => 29,
+        2 => 28,
+        _ => 0,
+    }
+}
+
+impl CivilDate {
+    /// The date, or `None` when the month or the day does not exist.
+    pub fn new(year: i32, month: u8, day: u8) -> Option<Self> {
+        (day >= 1 && day <= days_in_month(year, month)).then_some(Self { year, month, day })
+    }
+
+    /// Days since 1970-01-01 (H. Hinnant's `days_from_civil`).
+    fn to_days(self) -> i64 {
+        let (m, d) = (self.month as i64, self.day as i64);
+        let y = self.year as i64 - (m <= 2) as i64;
+        let era = y.div_euclid(400);
+        let yoe = y - era * 400;
+        let doy = (153 * (if m > 2 { m - 3 } else { m + 9 }) + 2) / 5 + d - 1;
+        let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+        era * 146_097 + doe - 719_468
+    }
+
+    /// The date `days` after 1970-01-01 (H. Hinnant's `civil_from_days`).
+    fn from_days(days: i64) -> Self {
+        let z = days + 719_468;
+        let era = z.div_euclid(146_097);
+        let doe = z - era * 146_097;
+        let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+        let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+        let mp = (5 * doy + 2) / 153;
+        let day = (doy - (153 * mp + 2) / 5 + 1) as u8;
+        let month = if mp < 10 { mp + 3 } else { mp - 9 } as u8;
+        let year = (yoe + era * 400 + (month <= 2) as i64) as i32;
+        Self { year, month, day }
+    }
+    pub fn year(self) -> i32 {
+        self.year
+    }
+    pub fn month(self) -> u8 {
+        self.month
+    }
+    pub fn day(self) -> u8 {
+        self.day
+    }
+    pub fn weekday(self) -> Weekday {
+        // 1970-01-01 was a Thursday.
+        Weekday::ALL[(self.to_days() + 4).rem_euclid(7) as usize]
+    }
+    /// `days` later (earlier when negative).
+    pub fn add_days(self, days: i64) -> Self {
+        Self::from_days(self.to_days() + days)
+    }
+    /// `months` later (earlier when negative), on the same day, or the month's last day when it is shorter.
+    pub fn add_months(self, months: i32) -> Self {
+        let index = self.year as i64 * 12 + self.month as i64 - 1 + months as i64;
+        let (year, month) = (index.div_euclid(12) as i32, (index.rem_euclid(12) + 1) as u8);
+        Self { year, month, day: self.day.min(days_in_month(year, month)) }
+    }
+    /// The first day of its month.
+    pub fn first_of_month(self) -> Self {
+        Self { day: 1, ..self }
+    }
+    /// The last day of its month.
+    pub fn last_of_month(self) -> Self {
+        Self { day: days_in_month(self.year, self.month), ..self }
+    }
+    /// Parse `YYYY-MM-DD` (ISO 8601, four digits, two and two), or `None`.
+    pub fn parse(text: &str) -> Option<Self> {
+        let mut parts = text.trim().split('-');
+        let mut part = |len: usize| parts.next().filter(|p| p.len() == len && p.bytes().all(|b| b.is_ascii_digit()));
+        let (year, month, day) = (part(4)?.parse().ok()?, part(2)?.parse().ok()?, part(2)?.parse().ok()?);
+        if parts.next().is_some() {
+            return None;
+        }
+        Self::new(year, month, day)
+    }
+    /// Today's date where the code runs: the browser's local date in wasm, the UTC date elsewhere.
+    pub fn today() -> Self {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let now = clock::Date::new();
+            Self::new(now.get_full_year() as i32, now.get_month() as u8 + 1, now.get_date() as u8).unwrap_or(Self::EPOCH)
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+            Self::from_days((secs / 86_400) as i64)
+        }
+    }
+
+    /// 1970-01-01.
+    pub const EPOCH: Self = Self { year: 1970, month: 1, day: 1 };
+}
+
+/// The browser's clock, for [`CivilDate::today`], through the global `Date` (no js-sys dependency).
+#[cfg(target_arch = "wasm32")]
+mod clock {
+    use wasm_bindgen::prelude::*;
+
+    #[wasm_bindgen]
+    extern "C" {
+        pub type Date;
+        #[wasm_bindgen(constructor)]
+        pub fn new() -> Date;
+        #[wasm_bindgen(method, js_name = getFullYear)]
+        pub fn get_full_year(this: &Date) -> f64;
+        #[wasm_bindgen(method, js_name = getMonth)]
+        pub fn get_month(this: &Date) -> f64;
+        #[wasm_bindgen(method, js_name = getDate)]
+        pub fn get_date(this: &Date) -> f64;
+    }
+}
+
+impl std::fmt::Display for CivilDate {
+    /// `YYYY-MM-DD`.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{:04}-{:02}-{:02}", self.year, self.month, self.day)
+    }
+}
+
+/// The days of the month of `year` and `month` in whole weeks starting on `week_start`: `None` for the blank cells
+/// before the first and after the last. Its length is a multiple of 7 (28 to 42).
+pub fn month_grid(year: i32, month: u8, week_start: Weekday) -> Vec<Option<CivilDate>> {
+    let Some(first) = CivilDate::new(year, month, 1) else { return Vec::new() };
+    let lead = (first.weekday().index() + 7 - week_start.index()) % 7;
+    let mut cells = vec![None; lead];
+    cells.extend((0..days_in_month(year, month) as i64).map(|i| Some(first.add_days(i))));
+    cells.resize(cells.len().div_ceil(7) * 7, None);
+    cells
+}
+
+/// Where a key moves the focused day in a date grid (WAI-ARIA APG): the arrows by a day or a week, PageUp and
+/// PageDown by a month (with Shift, a year), Home and End to the first and last day of the week. `None` for any
+/// other key.
+pub fn calendar_move(date: CivilDate, key: &str, shift: bool, week_start: Weekday) -> Option<CivilDate> {
+    let into_week = ((date.weekday().index() + 7 - week_start.index()) % 7) as i64;
+    let years = if shift { 12 } else { 1 };
+    Some(match key {
+        "ArrowRight" => date.add_days(1),
+        "ArrowLeft" => date.add_days(-1),
+        "ArrowDown" => date.add_days(7),
+        "ArrowUp" => date.add_days(-7),
+        "PageDown" => date.add_months(years),
+        "PageUp" => date.add_months(-years),
+        "Home" => date.add_days(-into_week),
+        "End" => date.add_days(6 - into_week),
+        _ => return None,
+    })
+}
+
+/// `date` kept between `min` and `max`, either of which may be open.
+pub(crate) fn clamp_date(date: CivilDate, min: Option<CivilDate>, max: Option<CivilDate>) -> CivilDate {
+    let date = min.map_or(date, |m| date.max(m));
+    max.map_or(date, |m| date.min(m))
+}
+
+/// Whether `date` can be chosen: inside `min` and `max` and not one of `disabled`.
+pub(crate) fn selectable(date: CivilDate, min: Option<CivilDate>, max: Option<CivilDate>, disabled: &[CivilDate]) -> bool {
+    clamp_date(date, min, max) == date && !disabled.contains(&date)
+}
+
+/// The words a [`Calendar`] shows and reads out. English by default; replace them for another language.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CalendarLabels {
+    /// January first.
+    pub months: [&'static str; 12],
+    /// Sunday first, read out for each column.
+    pub weekdays: [&'static str; 7],
+    /// Sunday first, shown over each column.
+    pub weekdays_short: [&'static str; 7],
+    pub previous_month: &'static str,
+    pub next_month: &'static str,
+}
+
+impl Default for CalendarLabels {
+    fn default() -> Self {
+        Self {
+            months: ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"],
+            weekdays: ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"],
+            weekdays_short: ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"],
+            previous_month: "Previous month",
+            next_month: "Next month",
+        }
+    }
+}
+
+impl CalendarLabels {
+    /// "November 2026".
+    pub fn month_title(&self, date: CivilDate) -> String {
+        format!("{} {}", self.months[date.month as usize - 1], date.year)
+    }
+    /// "Friday 13 November 2026", the name of a day's cell.
+    pub fn date_name(&self, date: CivilDate) -> String {
+        format!("{} {} {} {}", self.weekdays[date.weekday().index()], date.day, self.months[date.month as usize - 1], date.year)
+    }
+}
+
+/// Focus the element `id` once the browser has drawn the frame.
+pub(crate) fn focus_day_script(id: &str) -> String {
+    format!("requestAnimationFrame(() => document.getElementById('{}')?.focus())", super::popover::js_str(id))
+}
+
+/// A chevron for the month buttons, pointing back (`flip`) or on. Decorative: the button carries the name.
+fn chevron(flip: bool) -> Element {
+    let d = if flip { "M15 6l-6 6 6 6" } else { "M9 6l6 6-6 6" };
+    rsx! {
+        svg { class: "calendar-chevron", view_box: "0 0 24 24", fill: "none", stroke: "currentColor", stroke_width: "2", stroke_linecap: "round", stroke_linejoin: "round", "aria-hidden": "true", "focusable": "false",
+            path { d }
+        }
+    }
+}
+
+/// A month grid that picks one date, such as
+/// `Calendar { value: day(), onchange: move |d| day.set(Some(d)) }`.
+///
+/// It follows the WAI-ARIA date grid: a `role="grid"` named by the month title, one row per week and a `gridcell`
+/// per day, with the focused day the only one in the tab order (roving tabindex). The arrows move by a day or a week,
+/// PageUp and PageDown by a month (with Shift, a year), Home and End to the ends of the week, and Enter or Space
+/// chooses the day; moving past the month shows the next one. The previous and next month buttons are 44px native
+/// buttons. Controlled: pass `value` and update it from `onchange`.
+///
+/// The chosen day carries `aria-selected="true"` and a filled accent; today (`today`, or the clock's date) carries
+/// `aria-current="date"` and a ring. Days outside `min` and `max` or in `disabled_dates` are `aria-disabled` and
+/// struck through: focus may rest on them, but they cannot be chosen. `week_start` picks the first column (Monday by
+/// default) and `labels` the words. Day cells are 44px tall, and 44px wide wherever seven of them fit.
+#[component]
+pub fn Calendar(
+    #[props(default)] value: Option<CivilDate>,
+    #[props(default)] onchange: EventHandler<CivilDate>,
+    #[props(default)] week_start: Weekday,
+    #[props(default)] min: Option<CivilDate>,
+    #[props(default)] max: Option<CivilDate>,
+    #[props(default)] disabled_dates: Vec<CivilDate>,
+    #[props(default)] today: Option<CivilDate>,
+    #[props(default)] labels: CalendarLabels,
+    #[props(default)] id: String,
+) -> Element {
+    let base = if id.is_empty() { format!("calendar-{}", dioxus::core::current_scope_id().0) } else { id };
+    let today = today.unwrap_or_else(CivilDate::today);
+    let mut focus = use_signal(|| clamp_date(value.unwrap_or(today), min, max));
+    // Set by a key that moved the focused day: once that day is drawn, focus goes to it.
+    let mut pending = use_signal(|| false);
+    // A new value from the owner (a typed date, say) shows its month.
+    use_effect(use_reactive!(|value, min, max| {
+        if let Some(v) = value {
+            focus.set(clamp_date(v, min, max));
+        }
+    }));
+    let focus_base = base.clone();
+    use_effect(move || {
+        if pending() {
+            pending.set(false);
+            document::eval(&focus_day_script(&format!("{focus_base}-{}", focus.peek())));
+        }
+    });
+    let shown = focus();
+    let title_id = format!("{base}-title");
+    let previous_off = min.is_some_and(|m| shown.first_of_month() <= m);
+    let next_off = max.is_some_and(|m| shown.last_of_month() >= m);
+    let mut step = move |months: i32| focus.set(clamp_date(focus().add_months(months), min, max));
+    let off = disabled_dates.clone();
+    let can_choose = move |d: CivilDate| selectable(d, min, max, &off);
+    let weeks: Vec<Vec<Option<CivilDate>>> = month_grid(shown.year, shown.month, week_start).chunks(7).map(<[_]>::to_vec).collect();
+    let columns: Vec<Weekday> = (0..7).map(|i| Weekday::ALL[(week_start.index() + i) % 7]).collect();
+    rsx! {
+        div { class: "calendar", id: "{base}", role: "group", aria_labelledby: "{title_id}",
+            div { class: "calendar-header",
+                button {
+                    class: "calendar-nav",
+                    id: "{base}-previous",
+                    r#type: "button",
+                    aria_label: labels.previous_month,
+                    disabled: previous_off.then_some("true"),
+                    onclick: move |_| step(-1),
+                    {chevron(true)}
+                }
+                div { class: "calendar-title", id: "{title_id}", aria_live: "polite", {labels.month_title(shown)} }
+                button {
+                    class: "calendar-nav",
+                    id: "{base}-next",
+                    r#type: "button",
+                    aria_label: labels.next_month,
+                    disabled: next_off.then_some("true"),
+                    onclick: move |_| step(1),
+                    {chevron(false)}
+                }
+            }
+            div {
+                class: "calendar-grid",
+                role: "grid",
+                aria_labelledby: "{title_id}",
+                onkeydown: {
+                    let can_choose = can_choose.clone();
+                    move |e: KeyboardEvent| {
+                        let key = e.key().to_string();
+                        let at = focus();
+                        if key == "Enter" || key == " " {
+                            e.prevent_default();
+                            if can_choose(at) {
+                                onchange.call(at);
+                            }
+                        } else if let Some(next) = calendar_move(at, &key, e.modifiers().shift(), week_start) {
+                            e.prevent_default();
+                            focus.set(clamp_date(next, min, max));
+                            pending.set(true);
+                        }
+                    }
+                },
+                div { class: "calendar-row", role: "row",
+                    for day in columns {
+                        div { class: "calendar-weekday", role: "columnheader", aria_label: labels.weekdays[day.index()], {labels.weekdays_short[day.index()]} }
+                    }
+                }
+                for week in weeks {
+                    div { class: "calendar-row", role: "row",
+                        for cell in week {
+                            match cell {
+                                None => rsx! { div { class: "calendar-day calendar-day--blank", role: "gridcell" } },
+                                Some(date) => {
+                                    let open = can_choose(date);
+                                    rsx! {
+                                        div {
+                                            class: "calendar-day",
+                                            id: "{base}-{date}",
+                                            role: "gridcell",
+                                            tabindex: if date == shown { "0" } else { "-1" },
+                                            aria_selected: "{value == Some(date)}",
+                                            aria_current: (date == today).then_some("date"),
+                                            aria_disabled: (!open).then_some("true"),
+                                            aria_label: labels.date_name(date),
+                                            onclick: move |_| {
+                                                focus.set(date);
+                                                if open {
+                                                    onchange.call(date);
+                                                }
+                                            },
+                                            "{date.day}"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::elements::render;
+    use crate::styles::COMPONENTS_SRC;
+
+    fn d(y: i32, m: u8, day: u8) -> CivilDate {
+        CivilDate::new(y, m, day).unwrap()
+    }
+
+    #[test]
+    fn every_day_from_1600_to_2400_follows_the_one_before_it() {
+        let mut date = d(1600, 1, 1);
+        let mut weekday = date.weekday().index();
+        while date < d(2400, 12, 31) {
+            let next = date.add_days(1);
+            let expected = CivilDate::new(date.year(), date.month(), date.day() + 1)
+                .or_else(|| CivilDate::new(date.year(), date.month() + 1, 1))
+                .unwrap_or_else(|| d(date.year() + 1, 1, 1));
+            assert_eq!(next, expected, "after {date}");
+            weekday = (weekday + 1) % 7;
+            assert_eq!(next.weekday().index(), weekday, "{next}");
+            assert_eq!(next.add_days(-1), date);
+            date = next;
+        }
+    }
+
+    #[test]
+    fn the_grid_leads_with_blanks_up_to_the_first_weekday_and_fills_whole_weeks() {
+        // November 2026 starts on a Sunday and has 30 days.
+        let monday = month_grid(2026, 11, Weekday::Monday);
+        assert_eq!(monday.len(), 42);
+        assert!(monday[..6].iter().all(Option::is_none), "six blanks before Sunday the 1st");
+        assert_eq!(monday[6], Some(d(2026, 11, 1)));
+        assert_eq!(monday[35], Some(d(2026, 11, 30)));
+        assert!(monday[36..].iter().all(Option::is_none));
+        let sunday = month_grid(2026, 11, Weekday::Sunday);
+        assert_eq!(sunday.len(), 35);
+        assert_eq!(sunday[0], Some(d(2026, 11, 1)));
+        // February 2026 starts on a Sunday and fills exactly four weeks from Sunday.
+        assert_eq!(month_grid(2026, 2, Weekday::Sunday).len(), 28);
+        assert_eq!(month_grid(2026, 2, Weekday::Monday).len(), 35);
+        // A leap February from a Saturday start.
+        let leap = month_grid(2024, 2, Weekday::Saturday);
+        assert_eq!(leap.iter().flatten().count(), 29);
+        assert_eq!(leap.len() % 7, 0);
+        for (i, cell) in leap.iter().enumerate() {
+            if let Some(date) = cell {
+                assert_eq!((date.weekday().index() + 7 - Weekday::Saturday.index()) % 7, i % 7, "{date} is in its weekday's column");
+            }
+        }
+    }
+
+    #[test]
+    fn keys_move_by_day_week_month_and_year_as_in_the_date_grid_pattern() {
+        let mon = Weekday::Monday;
+        let at = d(2026, 11, 13); // a Friday
+        let go = |key: &str, shift: bool| calendar_move(at, key, shift, mon);
+        assert_eq!(go("ArrowRight", false), Some(d(2026, 11, 14)));
+        assert_eq!(go("ArrowLeft", false), Some(d(2026, 11, 12)));
+        assert_eq!(go("ArrowDown", false), Some(d(2026, 11, 20)));
+        assert_eq!(go("ArrowUp", false), Some(d(2026, 11, 6)));
+        assert_eq!(go("PageDown", false), Some(d(2026, 12, 13)));
+        assert_eq!(go("PageUp", false), Some(d(2026, 10, 13)));
+        assert_eq!(go("PageDown", true), Some(d(2027, 11, 13)));
+        assert_eq!(go("PageUp", true), Some(d(2025, 11, 13)));
+        assert_eq!(go("Home", false), Some(d(2026, 11, 9)), "Monday of the week");
+        assert_eq!(go("End", false), Some(d(2026, 11, 15)), "Sunday of the week");
+        assert_eq!(calendar_move(at, "Home", false, Weekday::Sunday), Some(d(2026, 11, 8)));
+        assert_eq!(calendar_move(at, "End", false, Weekday::Sunday), Some(d(2026, 11, 14)));
+        assert_eq!(calendar_move(d(2026, 11, 8), "Home", false, Weekday::Sunday), Some(d(2026, 11, 8)), "already the first day");
+        for key in ["Enter", " ", "Tab", "Escape", "a"] {
+            assert_eq!(go(key, false), None, "{key:?}");
+        }
+        // Across the month and year ends, and clamped to the shorter month.
+        assert_eq!(calendar_move(d(2026, 12, 31), "ArrowRight", false, mon), Some(d(2027, 1, 1)));
+        assert_eq!(calendar_move(d(2026, 1, 31), "PageDown", false, mon), Some(d(2026, 2, 28)));
+        assert_eq!(calendar_move(d(2024, 2, 29), "PageDown", true, mon), Some(d(2025, 2, 28)));
+    }
+
+    #[test]
+    fn dates_are_kept_within_min_and_max_and_disabled_ones_cannot_be_chosen() {
+        let (lo, hi) = (Some(d(2026, 11, 5)), Some(d(2026, 11, 25)));
+        assert_eq!(clamp_date(d(2026, 11, 1), lo, hi), d(2026, 11, 5));
+        assert_eq!(clamp_date(d(2026, 12, 1), lo, hi), d(2026, 11, 25));
+        assert_eq!(clamp_date(d(2026, 11, 10), lo, hi), d(2026, 11, 10));
+        assert_eq!(clamp_date(d(1900, 1, 1), None, None), d(1900, 1, 1));
+        let off = [d(2026, 11, 20)];
+        assert!(selectable(d(2026, 11, 5), lo, hi, &off) && selectable(d(2026, 11, 25), lo, hi, &off), "the ends are inside");
+        assert!(!selectable(d(2026, 11, 4), lo, hi, &off) && !selectable(d(2026, 11, 26), lo, hi, &off));
+        assert!(!selectable(d(2026, 11, 20), lo, hi, &off));
+        assert!(selectable(d(2026, 11, 20), None, None, &[]));
+    }
+
+    #[test]
+    fn the_labels_name_months_and_days_in_english_unless_replaced() {
+        let en = CalendarLabels::default();
+        assert_eq!(en.month_title(d(2026, 11, 13)), "November 2026");
+        assert_eq!(en.date_name(d(2026, 11, 13)), "Friday 13 November 2026");
+        let fr = CalendarLabels {
+            months: ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"],
+            weekdays: ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"],
+            ..CalendarLabels::default()
+        };
+        assert_eq!(fr.date_name(d(2026, 2, 1)), "dimanche 1 février 2026");
+    }
+
+    /// The opening tag of the element with `id` in `html`.
+    fn tag<'a>(html: &'a str, id: &str) -> &'a str {
+        let at = html.find(&format!(r#"id="{id}""#)).unwrap_or_else(|| panic!("no {id}: {html}"));
+        let start = html[..at].rfind('<').unwrap();
+        &html[start..at + html[at..].find('>').unwrap() + 1]
+    }
+
+    fn november() -> Element {
+        rsx! {
+            Calendar { id: "cal", value: CivilDate::new(2026, 11, 13), today: CivilDate::new(2026, 11, 2) }
+        }
+    }
+
+    #[test]
+    fn it_renders_a_grid_of_rows_named_by_the_month_title() {
+        let html = render(november);
+        assert!(tag(&html, "cal").contains(r#"role="group" aria-labelledby="cal-title""#), "{html}");
+        assert!(html.contains(r#"id="cal-title" aria-live="polite">November 2026</"#), "{html}");
+        assert!(html.contains(r#"role="grid" aria-labelledby="cal-title""#), "{html}");
+        assert_eq!(html.matches(r#"role="row""#).count(), 7, "a header row and six weeks: {html}");
+        assert_eq!(html.matches(r#"role="columnheader""#).count(), 7);
+        assert_eq!(html.matches(r#"role="gridcell""#).count(), 42);
+        let first = html.find(r#"role="columnheader""#).unwrap();
+        assert!(html[first..].starts_with(r#"role="columnheader" aria-label="Monday">Mo<"#), "weeks start on Monday by default: {html}");
+    }
+
+    #[test]
+    fn the_chosen_day_is_selected_and_the_one_tab_stop_and_today_is_marked() {
+        let html = render(november);
+        let chosen = tag(&html, "cal-2026-11-13");
+        assert!(chosen.contains(r#"tabindex="0""#) && chosen.contains(r#"aria-selected="true""#), "{chosen}");
+        assert!(chosen.contains(r#"aria-label="Friday 13 November 2026""#), "{chosen}");
+        assert_eq!(html.matches(r#"tabindex="0""#).count(), 1, "one day in the tab order: {html}");
+        assert_eq!(html.matches(r#"aria-selected="true""#).count(), 1);
+        let today = tag(&html, "cal-2026-11-02");
+        assert!(today.contains(r#"aria-current="date""#) && today.contains(r#"tabindex="-1""#) && today.contains(r#"aria-selected="false""#), "{today}");
+        assert_eq!(html.matches("aria-current").count(), 1);
+    }
+
+    #[test]
+    fn the_month_buttons_are_named_and_disabled_at_min_and_max() {
+        let html = render(november);
+        assert!(tag(&html, "cal-previous").contains(r#"aria-label="Previous month""#), "{html}");
+        assert!(!tag(&html, "cal-previous").contains("disabled") && !tag(&html, "cal-next").contains("disabled"), "{html}");
+        fn bounded() -> Element {
+            rsx! {
+                Calendar {
+                    id: "b",
+                    value: CivilDate::new(2026, 11, 13),
+                    min: CivilDate::new(2026, 11, 5),
+                    max: CivilDate::new(2026, 11, 28),
+                    disabled_dates: vec![CivilDate::new(2026, 11, 20).unwrap()],
+                    week_start: Weekday::Sunday,
+                }
+            }
+        }
+        let html = render(bounded);
+        assert!(tag(&html, "b-previous").contains("disabled") && tag(&html, "b-next").contains("disabled"), "{html}");
+        for day in ["2026-11-04", "2026-11-20", "2026-11-29"] {
+            assert!(tag(&html, &format!("b-{day}")).contains(r#"aria-disabled="true""#), "{day}: {html}");
+        }
+        assert!(!tag(&html, "b-2026-11-05").contains("aria-disabled"), "{html}");
+        let first = html.find(r#"role="columnheader""#).unwrap();
+        assert!(html[first..].starts_with(r#"role="columnheader" aria-label="Sunday">Su<"#), "{html}");
+        assert_eq!(html.matches(r#"role="gridcell""#).count(), 35, "{html}");
+    }
+
+    #[test]
+    fn with_no_value_it_opens_on_today_kept_within_min_and_max() {
+        fn app() -> Element {
+            rsx! { Calendar { id: "t", today: CivilDate::new(2026, 3, 9), min: CivilDate::new(2026, 4, 2) } }
+        }
+        let html = render(app);
+        assert!(html.contains(">April 2026</"), "{html}");
+        assert!(tag(&html, "t-2026-04-02").contains(r#"tabindex="0""#), "{html}");
+        assert!(!html.contains(r#"aria-selected="true""#) && !html.contains("aria-current"), "{html}");
+    }
+
+    /// The Calendar block of the component styles.
+    fn section() -> &'static str {
+        let start = COMPONENTS_SRC.find("/* Calendar").expect("Calendar section");
+        let end = start + COMPONENTS_SRC[start..].find("/* end Calendar */").expect("end of Calendar");
+        &COMPONENTS_SRC[start..end]
+    }
+
+    fn rule(selector: &str) -> &'static str {
+        let css = section();
+        let at = css.find(&format!("\n{selector} {{")).unwrap_or_else(|| panic!("{selector} rule missing"));
+        let body = &css[at..];
+        &body[body.find('{').unwrap() + 1..body.find('}').unwrap()]
+    }
+
+    #[test]
+    fn day_cells_are_44px_tall_and_44px_wide_unless_the_screen_is_too_narrow_for_seven() {
+        // The documented exception: seven 44px columns need 308px. Where there is less (the gallery's padded demo on a
+        // phone) the columns shrink (minmax(0, 44px)), to about 42px at 390 and 32px at 320; the cells stay 44px tall, still
+        // above the 24px of WCAG 2.5.8. tests/browser/test_calendar.py measures them.
+        assert!(rule(".calendar-row").contains("grid-template-columns: repeat(7, minmax(0, 44px))"));
+        assert!(rule(".calendar-day").contains("min-height: 44px"));
+        assert!(rule(".calendar-nav").contains("min-height: 44px") && rule(".calendar-nav").contains("min-width: 44px"));
+        assert!(rule(".calendar").contains("max-width: 100%"), "it never widens the page");
+    }
+
+    #[test]
+    fn it_is_drawn_from_tokens_marks_states_without_colour_alone_and_holds_still_for_reduced_motion() {
+        let css = section();
+        assert!(!css.contains('#'), "raw colour in {css}");
+        for word in css.split(|c: char| !(c.is_ascii_alphanumeric() || c == '.')) {
+            let is_length = word.starts_with(|c: char| c.is_ascii_digit() || c == '.') && ["px", "em"].iter().any(|u| word.ends_with(u));
+            assert!(!is_length || ["1px", "44px"].contains(&word), "raw length {word} in the Calendar CSS");
+        }
+        for (property, token) in [("border-radius:", "var(--radius-"), ("font-size:", "var(--text-")] {
+            for (at, _) in css.match_indices(property) {
+                assert!(css[at + property.len()..].trim_start().starts_with(token), "{}", &css[at..at + 40]);
+            }
+        }
+        let selected = rule(r#".calendar-day[aria-selected="true"]"#);
+        assert!(selected.contains("background: var(--color-accent)") && selected.contains("color: var(--color-accent-contrast)"), "{selected}");
+        assert!(rule(r#".calendar-day[aria-current="date"]"#).contains("border-color"), "today has a ring, not only a colour");
+        assert!(rule(r#".calendar-day[aria-disabled="true"]"#).contains("text-decoration: line-through"));
+        let reduced = css.split("@media (prefers-reduced-motion: reduce) {").nth(1).expect("a reduced-motion block");
+        assert!(reduced.contains(".calendar-day") && reduced.contains("transition: none !important"), "beats the tokens' near-zero duration: {reduced}");
+        assert_eq!(css.matches('{').count(), css.matches('}').count(), "Calendar braces");
+    }
+
+    #[test]
+    fn its_focus_script_escapes_the_id() {
+        let script = focus_day_script("a'b-2026-11-13");
+        assert!(script.contains(r"getElementById('a\'b-2026-11-13')?.focus()"), "{script}");
+    }
+
+    #[test]
+    fn leap_years_are_every_fourth_year_except_centuries_not_divisible_by_400() {
+        for y in [2024, 2028, 2000, 1600, 2400, 0, -4] {
+            assert!(is_leap_year(y), "{y}");
+        }
+        for y in [2023, 2025, 1900, 2100, 1800, -1] {
+            assert!(!is_leap_year(y), "{y}");
+        }
+    }
+
+    #[test]
+    fn months_have_their_lengths_and_february_follows_the_leap_years() {
+        let lengths = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+        for (i, len) in lengths.iter().enumerate() {
+            assert_eq!(days_in_month(2025, i as u8 + 1), *len, "month {}", i + 1);
+        }
+        assert_eq!(days_in_month(2024, 2), 29);
+        assert_eq!(days_in_month(2000, 2), 29);
+        assert_eq!(days_in_month(1900, 2), 28);
+        assert_eq!(days_in_month(2025, 0), 0);
+        assert_eq!(days_in_month(2025, 13), 0);
+    }
+
+    #[test]
+    fn only_real_dates_can_be_made() {
+        assert!(CivilDate::new(2024, 2, 29).is_some());
+        for (y, m, day) in [(2025, 2, 29), (2025, 4, 31), (2025, 0, 1), (2025, 13, 1), (2025, 1, 0), (1900, 2, 29)] {
+            assert!(CivilDate::new(y, m, day).is_none(), "{y}-{m}-{day}");
+        }
+        let date = d(2026, 11, 13);
+        assert_eq!((date.year(), date.month(), date.day()), (2026, 11, 13));
+    }
+
+    #[test]
+    fn weekdays_match_known_dates() {
+        assert_eq!(d(1970, 1, 1).weekday(), Weekday::Thursday);
+        assert_eq!(d(2000, 1, 1).weekday(), Weekday::Saturday);
+        assert_eq!(d(2024, 2, 29).weekday(), Weekday::Thursday);
+        assert_eq!(d(2026, 11, 13).weekday(), Weekday::Friday);
+        assert_eq!(d(1900, 3, 1).weekday(), Weekday::Thursday);
+        assert_eq!(d(1600, 1, 1).weekday(), Weekday::Saturday);
+    }
+
+    #[test]
+    fn adding_days_crosses_months_years_and_leap_days() {
+        assert_eq!(d(2024, 2, 28).add_days(1), d(2024, 2, 29));
+        assert_eq!(d(2024, 2, 29).add_days(1), d(2024, 3, 1));
+        assert_eq!(d(2025, 2, 28).add_days(1), d(2025, 3, 1));
+        assert_eq!(d(2025, 12, 31).add_days(1), d(2026, 1, 1));
+        assert_eq!(d(2026, 1, 1).add_days(-1), d(2025, 12, 31));
+        assert_eq!(d(2026, 3, 1).add_days(-7), d(2026, 2, 22));
+        assert_eq!(d(2024, 1, 1).add_days(366), d(2025, 1, 1));
+        assert_eq!(d(1999, 12, 31).add_days(36525), d(2099, 12, 31), "a century with 25 leap days");
+        assert_eq!(d(2026, 11, 13).add_days(0), d(2026, 11, 13));
+    }
+
+    #[test]
+    fn adding_months_keeps_the_day_or_clamps_it_to_the_month_end() {
+        assert_eq!(d(2026, 1, 15).add_months(1), d(2026, 2, 15));
+        assert_eq!(d(2026, 1, 31).add_months(1), d(2026, 2, 28));
+        assert_eq!(d(2024, 1, 31).add_months(1), d(2024, 2, 29));
+        assert_eq!(d(2026, 3, 31).add_months(-1), d(2026, 2, 28));
+        assert_eq!(d(2026, 5, 31).add_months(1), d(2026, 6, 30));
+        assert_eq!(d(2026, 12, 15).add_months(1), d(2027, 1, 15));
+        assert_eq!(d(2026, 1, 15).add_months(-1), d(2025, 12, 15));
+        assert_eq!(d(2024, 2, 29).add_months(12), d(2025, 2, 28), "a year on from a leap day");
+        assert_eq!(d(2024, 2, 29).add_months(48), d(2028, 2, 29));
+        assert_eq!(d(2026, 6, 10).add_months(-30), d(2023, 12, 10));
+    }
+
+    #[test]
+    fn months_have_a_first_and_last_day() {
+        assert_eq!(d(2024, 2, 10).first_of_month(), d(2024, 2, 1));
+        assert_eq!(d(2024, 2, 10).last_of_month(), d(2024, 2, 29));
+        assert_eq!(d(2025, 12, 1).last_of_month(), d(2025, 12, 31));
+    }
+
+    #[test]
+    fn dates_parse_from_and_print_as_iso_8601() {
+        assert_eq!(CivilDate::parse("2026-11-13"), Some(d(2026, 11, 13)));
+        assert_eq!(CivilDate::parse(" 2024-02-29 "), Some(d(2024, 2, 29)), "spaces around it are fine");
+        for bad in ["", "2026-1-13", "2026-11-3", "26-11-13", "2025-02-29", "2026-13-01", "2026/11/13", "2026-11-13x", "abcd-ef-gh", "+202-11-13", "2026-+1-13"] {
+            assert_eq!(CivilDate::parse(bad), None, "{bad:?}");
+        }
+        assert_eq!(d(2026, 1, 5).to_string(), "2026-01-05");
+        assert_eq!(d(987, 12, 31).to_string(), "0987-12-31");
+        assert_eq!(CivilDate::parse(&d(2024, 2, 29).to_string()), Some(d(2024, 2, 29)));
+    }
+
+    #[test]
+    fn dates_order_by_year_then_month_then_day() {
+        assert!(d(2025, 12, 31) < d(2026, 1, 1));
+        assert!(d(2026, 1, 31) < d(2026, 2, 1));
+        assert!(d(2026, 2, 1) < d(2026, 2, 2));
+    }
+}

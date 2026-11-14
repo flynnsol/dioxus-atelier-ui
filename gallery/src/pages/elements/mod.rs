@@ -14,6 +14,7 @@ pub mod breadcrumb;
 pub mod bubble;
 pub mod button;
 pub mod button_group;
+pub mod calendar;
 pub mod card;
 pub mod chain_of_thought;
 pub mod chain_of_thought_step;
@@ -101,6 +102,7 @@ pub const PAGES: &[Page] = &[
     page!("button-group", button_group),
     page!("scroll-area", scroll_area),
     page!("table", table),
+    page!("calendar", calendar),
     page!("tooltip", tooltip),
     page!("code-block", code_block),
     page!("message", message),

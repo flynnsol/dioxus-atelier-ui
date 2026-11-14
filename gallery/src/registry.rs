@@ -123,6 +123,7 @@ pub fn all() -> &'static [Entry] {
         e("ButtonGroup", Elements, "button-group", "A named set of related buttons in a row or column, optionally attached."),
         e("ScrollArea", Elements, "scroll-area", "A named, focusable scroll box with soft shadows at the edges that have more."),
         e("Table", Elements, "table", "A data table with a caption, a sticky header and selected or disabled rows."),
+        e("Calendar", Elements, "calendar", "A month grid that picks one date, with arrow, page and Home/End keys and min, max and unavailable days."),
         e("Tooltip", Elements, "tooltip", "A short hint on hover or focus, after a delay, that Escape dismisses."),
         e("CodeBlock", Elements, "code-block", "A block of code with a language label and a copy button that confirms the copy."),
         e("Message", Elements, "message", "One turn of a conversation, for the person or the reply, with an author, a time and an actions slot."),

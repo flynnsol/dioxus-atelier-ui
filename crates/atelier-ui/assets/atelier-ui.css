@@ -3102,3 +3102,60 @@ html:has(dialog.drawer[open]) { overflow: hidden; scrollbar-gutter: stable; }
   .navigation-link-card--feature:hover { border-color: var(--color-accent); }
 }
 /* end NavigationMenu */
+
+/* Calendar: a month title between two 44px month buttons over a role="grid" of weeks. Each week is its own grid of
+   seven columns of at most 44px; they shrink below 44px (minmax(0, 44px)) only where seven do not fit, as on a narrow
+   phone, a documented exception: the cells stay 44px tall. The chosen day is filled with the accent, today has a ring
+   and an unavailable day is struck through and muted, so no state rests on colour alone. Tokens only. */
+.calendar { display: grid; gap: var(--space-2); width: fit-content; max-width: 100%; color: var(--color-text); }
+.calendar-header { display: flex; align-items: center; gap: var(--space-2); }
+.calendar-title { flex: 1; text-align: center; font-family: var(--font-display); font-weight: 600; }
+.calendar-nav {
+  display: inline-grid;
+  place-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+.calendar-nav:disabled { color: var(--color-text-muted); cursor: not-allowed; }
+.calendar-chevron { width: calc(var(--space-4) + var(--space-1)); height: calc(var(--space-4) + var(--space-1)); }
+.calendar-grid { display: grid; }
+.calendar-row { display: grid; grid-template-columns: repeat(7, minmax(0, 44px)); }
+.calendar-weekday {
+  display: grid;
+  place-items: center;
+  min-height: var(--space-8);
+  color: var(--color-text-muted);
+  font-size: var(--text-label);
+  font-weight: 600;
+}
+.calendar-day {
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+.calendar-day--blank { cursor: default; }
+.calendar-day[aria-current="date"] { border-color: var(--color-accent-text); font-weight: 700; }
+.calendar-day[aria-selected="true"] { background: var(--color-accent); color: var(--color-accent-contrast); font-weight: 700; }
+.calendar-day[aria-disabled="true"] { color: var(--color-text-muted); text-decoration: line-through; cursor: not-allowed; }
+@media (hover: hover) and (pointer: fine) {
+  .calendar-nav:not(:disabled):hover { background: var(--color-surface-alt); }
+  .calendar-day[aria-selected="false"]:not([aria-disabled="true"]):hover { background: var(--color-surface-alt); }
+}
+/* Instant, not the near-zero duration the tokens give everything else: important and more specific than their `*`. */
+@media (prefers-reduced-motion: reduce) {
+  .calendar-nav, .calendar-day { transition: none !important; }
+}
+/* end Calendar */
