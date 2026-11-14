@@ -157,9 +157,9 @@ ATELIER_SMOKE_EXIT_AFTER_MS=20000 cargo run -p desktop-smoke # or --smoke (10s):
 cargo test -p desktop-smoke                                  # the checks below
 ```
 
-The page also has two sections that check desktop fallbacks: a `Reveal` at the top, and a Modal that is open from the start.
+The page has 26 sections in all: those 24, and two more that check desktop fallbacks, a `Reveal` at the top and a Modal that is open from the start. The Calendar has no value, so it opens on today.
 
-With `ATELIER_SMOKE_EXIT_AFTER_MS` the app checks the page in the webview every 100ms. It stops when every section holds its component, the tokens apply and every end state in `END_STATES` holds, or when the given time has passed. Then it prints `atelier-smoke: ok sections=26/26 styled=true ends=7/7 missing=-` and closes itself with exit code 0, or prints `atelier-smoke: FAILED ...` (with `missing=` naming the end states that do not hold) and exits 1. If the check itself has not answered 10 seconds after that deadline, a watchdog prints `FAILED` and exits 2, so the app cannot hang.
+With `ATELIER_SMOKE_EXIT_AFTER_MS` the app checks the page in the webview every 100ms. It stops when every section holds its component, the tokens apply and every end state in `END_STATES` holds, or when the given time has passed. Then it prints `atelier-smoke: ok sections=26/26 styled=true ends=7/7 missing=- utc-differs=true` (`utc-differs`: whether the webview's local date was not the UTC date) and closes itself with exit code 0, or prints `atelier-smoke: FAILED ...` (with `missing=` naming the end states that do not hold) and exits 1. If the check itself has not answered 10 seconds after that deadline, a watchdog prints `FAILED` and exits 2, so the app cannot hang.
 
 What is verified (by `cargo test -p desktop-smoke`, which `cargo test --workspace` includes):
 
@@ -172,11 +172,11 @@ What is verified (by `cargo test -p desktop-smoke`, which `cargo test --workspac
   - `carousel-active`: the active Carousel slide is shown;
   - `modal-opens`: the open-on-load Modal's `<dialog>` is open;
   - `theme-applied`: ThemeProvider's scripts set `<html data-theme>`;
-  - `calendar-local-today`: the Calendar marks the webview's local date as today, not the native UTC date. The test runs the window in a time zone whose date differs from UTC at that moment.
+  - `calendar-local-today`: the webview's local date is drawn in the Calendar and is the day marked today, not the native UTC date. The test runs the window in UTC+14 or UTC-12, picked when it launches to be at least an hour clear of that zone's date change, and requires `utc-differs=true`. Near midnight UTC a run can still straddle the change; the test then relaunches once.
 - The test fails in any of these cases:
   - the binary exits with a non-zero code;
   - stderr contains panic text;
-  - the report is anything other than `ok sections=26/26 styled=true ends=7/7 missing=-`;
+  - the report is anything other than `ok sections=26/26 styled=true ends=7/7 missing=- utc-differs=true` (after the one relaunch);
   - the window has not closed itself within 60s (`ATELIER_SMOKE_LAUNCH_TIMEOUT_SECS`). The binary then runs in its own process group, and the test kills the whole group with SIGKILL, WebKit helper processes included.
 
 The launch test needs a reachable display (`DISPLAY` or `WAYLAND_DISPLAY`):
@@ -202,7 +202,7 @@ What is not verified:
 - Motion beyond the end states above: whether the CSS animations look right in the webview, and whether WebKitGTK passes the system's reduced-motion setting to CSS.
 - Visual appearance beyond "a token resolves". Nobody compares the window with the web gallery.
 - Loading the stylesheets and fonts through `asset!` (the `Styles` and `Fonts` components, or `with_static_head`) in a `dx`-bundled desktop app. The fonts are not loaded in the smoke app.
-- Every component other than the 24 listed, and macOS and Windows (only Linux with WebKitGTK has been run).
+- Every component not on the smoke page, and macOS and Windows (only Linux with WebKitGTK has been run).
 - The browser test suites on a desktop webview engine.
 
 Building any part of the workspace natively (`cargo test --workspace` and `cargo clippy --workspace`) now needs the desktop system libraries: on Linux, webkit2gtk-4.1, GTK 3 and libxdo. To avoid them, run `cargo test -p atelier-ui -p gallery` (and `cargo clippy -p atelier-ui -p gallery --all-targets`), which leave the smoke crate out. `cargo check --workspace --target wasm32-unknown-unknown` still passes. On wasm32 the crate leaves out the desktop renderer, and its `main` does nothing.

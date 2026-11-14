@@ -49,28 +49,50 @@ pub(crate) fn report_close(want_open: bool) -> bool {
     want_open
 }
 
-/// The dialog with the key `key` (its `data-dialog`), as a JS expression. Keys are `dialog-<scope>`; anything else
-/// that could end the selector or the string is dropped.
+/// The dialog with the key `key` (its `data-dialog`), as a JS expression. Keys are `atelier-dialog-<n>`; anything
+/// else that could end the selector or the string is dropped.
+#[cfg_attr(all(target_arch = "wasm32", feature = "web"), allow(dead_code))]
 fn find_dialog(key: &str) -> String {
     let key: String = key.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_').collect();
     format!(r#"document.querySelector('dialog[data-dialog="{key}"]')"#)
 }
 
-/// Off the web renderer (desktop): the script that makes the dialog `key` match `open` in the webview, waiting up to
-/// 30 frames for it to be in the page (the script can arrive before the edits that add it).
+/// Off the web renderer (desktop): the script that makes the dialog `key` match `open` in the webview. It is sent
+/// only once the dialog's `onmounted` has arrived, so the dialog is in the page.
 #[cfg_attr(all(target_arch = "wasm32", feature = "web"), allow(dead_code))]
 pub(crate) fn sync_script(key: &str, open: bool) -> String {
     let act = if open { "if (!d.open) d.showModal();" } else { "if (d.open) d.close();" };
-    format!("(() => {{ let n = 30; const go = () => {{ const d = {}; if (d) {{ {act} }} else if (n-- > 0) requestAnimationFrame(go); }}; go(); }})()", find_dialog(key))
+    format!("(() => {{ const d = {}; if (d) {{ {act} }} }})()", find_dialog(key))
 }
 
-/// Off the web renderer (desktop): the script that reports each native `close` of the dialog `key`.
+/// Off the web renderer (desktop): the script, sent from `onmounted`, that reports each native `close` of the dialog
+/// `key`. The listener is kept on the dialog, so [`unmount_script`] can remove it.
 #[cfg_attr(all(target_arch = "wasm32", feature = "web"), allow(dead_code))]
 pub(crate) fn close_listener_script(key: &str) -> String {
     format!(
-        "(() => {{ let n = 30; const go = () => {{ const d = {}; if (d) d.addEventListener('close', () => dioxus.send(true)); else if (n-- > 0) requestAnimationFrame(go); }}; go(); }})()",
+        "(() => {{ const d = {}; if (!d) return; if (d.__atelierClose) d.removeEventListener('close', d.__atelierClose); \
+         d.__atelierClose = () => dioxus.send(true); d.addEventListener('close', d.__atelierClose); }})()",
         find_dialog(key)
     )
+}
+
+/// Off the web renderer (desktop): on unmount, remove the `close` listener first (this close is not news to the
+/// owner), then close the dialog if it is still open, so focus goes back to the opener.
+#[cfg_attr(all(target_arch = "wasm32", feature = "web"), allow(dead_code))]
+pub(crate) fn unmount_script(key: &str) -> String {
+    format!(
+        "(() => {{ const d = {}; if (!d) return; if (d.__atelierClose) d.removeEventListener('close', d.__atelierClose); \
+         delete d.__atelierClose; if (d.open) d.close(); }})()",
+        find_dialog(key)
+    )
+}
+
+/// A key no other dialog has had in this process. Scope ids are reused once a scope is dropped, so they are not
+/// used: a script for a dialog that is going could otherwise land on its successor.
+#[cfg_attr(all(target_arch = "wasm32", feature = "web"), allow(dead_code))]
+fn next_dialog_key() -> usize {
+    static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
 }
 
 /// Focusable controls inside a dialog, in document order.
@@ -118,29 +140,49 @@ pub(crate) fn trap_tab(dialog: &web_sys::HtmlDialogElement, shift: bool) -> bool
 /// `onmounted` event and its `onkeydown` events.
 #[derive(Clone, Copy)]
 pub(crate) struct NativeDialog {
-    /// The scope that owns the dialog, for its `data-dialog` key.
-    scope: usize,
+    /// Off the web renderer: the dialog's key (see [`next_dialog_key`]), and whether its `onmounted` has arrived.
+    #[cfg(not(all(target_arch = "wasm32", feature = "web")))]
+    key: usize,
+    #[cfg(not(all(target_arch = "wasm32", feature = "web")))]
+    mounted: Signal<bool>,
     #[cfg(all(target_arch = "wasm32", feature = "web"))]
     element: Signal<Option<web_sys::HtmlDialogElement>>,
     /// What `open` last said, read by the native `close` listener.
-    #[cfg(all(target_arch = "wasm32", feature = "web"))]
     wanted: CopyValue<bool>,
     /// The native `close` listener, kept alive as long as the dialog.
     #[cfg(all(target_arch = "wasm32", feature = "web"))]
     listener: CopyValue<Option<wasm_bindgen::closure::Closure<dyn FnMut()>>>,
-    #[cfg(all(target_arch = "wasm32", feature = "web"))]
     on_closed: EventHandler<()>,
 }
 
 impl NativeDialog {
-    /// The dialog's `data-dialog` key, unique on the page: put it on the `<dialog>`, so the desktop scripts find it.
-    pub(crate) fn key(self) -> String {
-        format!("dialog-{}", self.scope)
+    /// The dialog's `data-dialog`: put it on the `<dialog>`. Only off the web renderer, where the desktop scripts
+    /// find the dialog by it; the web renderer holds the element itself and renders no attribute.
+    pub(crate) fn key(self) -> Option<String> {
+        #[cfg(not(all(target_arch = "wasm32", feature = "web")))]
+        return Some(format!("atelier-dialog-{}", self.key));
+        #[cfg(all(target_arch = "wasm32", feature = "web"))]
+        None
     }
 
     /// Call from the `<dialog>`'s `onmounted`. It also listens for a native `close` the owner did not ask for
     /// (see [`report_close`]) and sends it to the hook's `on_closed`.
     pub(crate) fn mounted(self, _e: &MountedEvent) {
+        // Off the web renderer, the dialog is now in the webview's page: listen there, then let the open effect run.
+        #[cfg(not(all(target_arch = "wasm32", feature = "web")))]
+        if let Some(key) = self.key() {
+            let (wanted, on_closed, mut mounted) = (self.wanted, self.on_closed, self.mounted);
+            let mut closes = document::eval(&close_listener_script(&key));
+            // A task of this component: it ends when the dialog unmounts.
+            spawn(async move {
+                while closes.recv::<bool>().await.is_ok() {
+                    if wanted.try_peek().map(|w| report_close(*w)).unwrap_or(false) {
+                        on_closed.call(());
+                    }
+                }
+            });
+            mounted.set(true);
+        }
         #[cfg(all(target_arch = "wasm32", feature = "web"))]
         {
             use dioxus::web::WebEventExt;
@@ -187,10 +229,10 @@ impl NativeDialog {
 /// there (as for Escape), or the dialog stays shut until `open` goes false and true again. A dialog still open when
 /// it unmounts is closed first, so focus goes back to the opener.
 ///
-/// Off the web renderer (desktop) there is no web-sys: scripts in the webview open and close the dialog and report
-/// its native `close` (the Tab wrap is the webview's own, and a dialog still open when it unmounts is just removed).
+/// Off the web renderer (desktop) there is no web-sys: from the dialog's `onmounted` on, scripts in the webview open
+/// and close it and report its native `close`; on unmount one removes the listener and closes it. The Tab wrap is
+/// the webview's own.
 pub(crate) fn use_native_dialog(open: bool, on_closed: EventHandler<()>) -> NativeDialog {
-    let scope = current_scope_id().0;
     #[cfg(all(target_arch = "wasm32", feature = "web"))]
     {
         let element = use_signal(|| None::<web_sys::HtmlDialogElement>);
@@ -223,32 +265,32 @@ pub(crate) fn use_native_dialog(open: bool, on_closed: EventHandler<()>) -> Nati
                 }
             }
         }));
-        NativeDialog { scope, element, wanted, listener, on_closed }
+        NativeDialog { element, wanted, listener, on_closed }
     }
     #[cfg(not(all(target_arch = "wasm32", feature = "web")))]
     {
-        let key = NativeDialog { scope }.key();
+        let key = use_hook(next_dialog_key);
+        let mounted = use_signal(|| false);
         let wanted = use_hook(|| CopyValue::new(open));
-        // Effects never run on a server, so only a webview gets these scripts. This one runs once.
-        use_effect({
-            let key = key.clone();
-            move || {
-                let mut closes = document::eval(&close_listener_script(&key));
-                spawn(async move {
-                    while closes.recv::<bool>().await.is_ok() {
-                        if report_close(*wanted.peek()) {
-                            on_closed.call(());
-                        }
-                    }
-                });
+        let dialog = NativeDialog { key, mounted, wanted, on_closed };
+        // Only a mounted dialog (in a webview; a server never mounts) gets scripts, so none is sent for nothing.
+        use_drop(move || {
+            if mounted.try_peek().is_ok_and(|m| *m) {
+                if let Some(key) = dialog.key() {
+                    document::eval(&unmount_script(&key));
+                }
             }
         });
         use_effect(use_reactive!(|open| {
             let mut wanted = wanted;
             wanted.set(open);
-            document::eval(&sync_script(&key, open));
+            if mounted() {
+                if let Some(key) = dialog.key() {
+                    document::eval(&sync_script(&key, open));
+                }
+            }
         }));
-        NativeDialog { scope }
+        dialog
     }
 }
 
@@ -374,24 +416,50 @@ mod tests {
 
     #[test]
     fn off_the_web_renderer_the_webview_opens_and_closes_the_dialog() {
-        // Desktop has no web-sys: the scripts find the dialog by its key, waiting for it to be in the page.
-        let open = sync_script("dialog-7", true);
-        assert!(open.contains(r#"dialog[data-dialog="dialog-7"]"#) && open.contains("requestAnimationFrame"), "{open}");
+        // Desktop has no web-sys: the scripts find the dialog by its key (sent once its onmounted has arrived).
+        let open = sync_script("atelier-dialog-7", true);
+        assert!(open.contains(r#"dialog[data-dialog="atelier-dialog-7"]"#), "{open}");
         assert!(open.contains("if (!d.open) d.showModal()") && !open.contains("d.close()"), "{open}");
-        let close = sync_script("dialog-7", false);
+        let close = sync_script("atelier-dialog-7", false);
         assert!(close.contains("if (d.open) d.close()") && !close.contains("showModal"), "{close}");
-        let listen = close_listener_script("dialog-7");
-        assert!(listen.contains(r#"dialog[data-dialog="dialog-7"]"#) && listen.contains("addEventListener('close', () => dioxus.send(true))"), "{listen}");
+        let listen = close_listener_script("atelier-dialog-7");
+        assert!(listen.contains("d.__atelierClose = () => dioxus.send(true); d.addEventListener('close', d.__atelierClose)"), "{listen}");
+        assert!(listen.find("removeEventListener") < listen.find("addEventListener"), "a second mount does not listen twice: {listen}");
         assert!(sync_script("a\"b']", true).contains(r#"data-dialog="ab""#), "nothing can end the selector");
     }
 
     #[test]
-    fn every_native_dialog_carries_the_key_the_scripts_find_it_by() {
+    fn on_unmount_the_listener_goes_before_the_dialog_closes() {
+        let gone = unmount_script("atelier-dialog-7");
+        let (remove, close) = (gone.find("removeEventListener('close', d.__atelierClose)"), gone.find("if (d.open) d.close()"));
+        assert!(remove.is_some() && close.is_some() && remove < close, "{gone}");
+    }
+
+    #[test]
+    fn dialog_keys_are_never_reused() {
+        let (a, b) = (next_dialog_key(), next_dialog_key());
+        assert!(b > a, "scope ids are reused once a scope drops; these keys are not");
+    }
+
+    #[test]
+    fn a_dialog_that_never_mounted_unmounts_quietly() {
+        // A server (or SSR) never mounts it: dropping the tree sends no script and does not panic.
+        fn app() -> Element {
+            let open = use_signal(|| true);
+            rsx! { Modal { open, title: "T", "x" } }
+        }
+        let mut vdom = VirtualDom::new(app);
+        vdom.rebuild_in_place();
+        drop(vdom);
+    }
+
+    #[test]
+    fn off_the_web_renderer_every_native_dialog_carries_the_key_the_scripts_find_it_by() {
         fn app() -> Element {
             let open = use_signal(|| false);
             rsx! { Modal { open, title: "T", "x" } }
         }
-        assert!(render(app).contains(r#"data-dialog="dialog-"#), "{}", render(app));
+        assert!(render(app).contains(r#"data-dialog="atelier-dialog-"#), "{}", render(app));
         for (name, code) in [("drawer", include_str!("../elements/drawer.rs")), ("alert_dialog", include_str!("../elements/alert_dialog.rs"))] {
             assert!(code.contains(r#""data-dialog": dialog.key()"#), "{name}.rs: the dialog has no key");
         }

@@ -52,15 +52,17 @@ pub const END_STATES: &[(&str, &str)] = &[
     ("modal-opens", "q('modal-open', 'dialog.modal')?.open === true"),
     // ThemeProvider's stored-preference and matchMedia scripts run in the webview.
     ("theme-applied", "['light', 'dark'].includes(document.documentElement.dataset.theme)"),
-    // Natively the clock gives the UTC date: the marked day must be the webview's local today (when it is shown).
+    // Natively the clock gives the UTC date. The Calendar has no value, so it opens on today: the local day's cell
+    // must be drawn and be the one marked today. Only meaningful when the two dates differ (`utc-differs`).
     ("calendar-local-today", "(() => { const n = new Date(), p = (v) => String(v).padStart(2, '0'); \
         const t = document.getElementById(`smoke-calendar-${n.getFullYear()}-${p(n.getMonth() + 1)}-${p(n.getDate())}`); \
-        const c = q('calendar', '[aria-current=date]'); return c ? c === t : !t; })()"),
+        return !!t && q('calendar', '[aria-current=date]') === t; })()"),
 ];
 
 /// The script the binary runs in the webview once the page is up: how many sections hold their marker, whether
-/// the tokens stylesheet applies (a token resolves on `<html>`), and how many [`END_STATES`] hold. Returns
-/// `"found/total styled held/total missing"`, where `missing` lists the end states that do not hold (or `-`).
+/// the tokens stylesheet applies (a token resolves on `<html>`), how many [`END_STATES`] hold, and whether the
+/// webview's local date differs from the UTC date. Returns `"found/total styled held/total missing utc-differs"`,
+/// where `missing` lists the end states that do not hold (or `-`).
 pub fn check_script() -> String {
     let sections: Vec<String> = SECTIONS.iter().map(|(name, marker)| format!("[{name:?}, {marker:?}]")).collect();
     let ends: Vec<String> = END_STATES.iter().map(|(name, test)| format!("[{name:?}, () => {test}]")).collect();
@@ -71,7 +73,8 @@ pub fn check_script() -> String {
          const q = (n, sel) => document.querySelector(`[data-smoke=\"${{n}}\"] ${{sel}}`);\n\
          const ends = [{}];\n\
          const missing = ends.filter(([, t]) => {{ try {{ return !t(); }} catch (e) {{ return true; }} }}).map(([n]) => n);\n\
-         return `${{found.length}}/${{all.length}} ${{styled}} ${{ends.length - missing.length}}/${{ends.length}} ${{missing.join(',') || '-'}}`;",
+         const now = new Date(), differs = now.getUTCDate() !== now.getDate();\n\
+         return `${{found.length}}/${{all.length}} ${{styled}} ${{ends.length - missing.length}}/${{ends.length}} ${{missing.join(',') || '-'}} ${{differs}}`;",
         sections.join(", "),
         ends.join(", ")
     )
@@ -205,7 +208,8 @@ fn ToastButton() -> Element {
 
 #[component]
 fn Data() -> Element {
-    let mut visit = use_signal(|| Some(CivilDate::today()));
+    // No value, so it opens on today (on desktop, the webview's local date): see `calendar-local-today`.
+    let mut visit = use_signal(|| None::<CivilDate>);
     let mut departure = use_signal(|| None::<CivilDate>);
     rsx! {
         Smoke { name: "data-table",

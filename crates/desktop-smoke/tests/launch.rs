@@ -36,11 +36,27 @@ fn kill_group(child: &mut Child) {
     child.kill().ok();
 }
 
-/// A time zone whose date differs from the UTC date right now (UTC+14 from 10:00 UTC, else UTC-12), so the
-/// `calendar-local-today` end state tells the webview's local date from the native clock's UTC one.
-fn local_date_is_not_utc() -> &'static str {
+/// A time zone whose date differs from the UTC date at `minute` of the UTC day, so the `calendar-local-today` end
+/// state tells the webview's local date from the native clock's UTC one. UTC+14 differs from 10:00 to 24:00 UTC and
+/// UTC-12 from 00:00 to 12:00; each is picked at least an hour clear of its 10:00 or 12:00 flip. Near midnight UTC
+/// the pick can still straddle the change, so the window reports `utc-differs` and the test relaunches once.
+fn local_date_is_not_utc(minute: u64) -> &'static str {
+    if minute >= 11 * 60 { "Etc/GMT-14" } else { "Etc/GMT+12" }
+}
+
+/// The minute of the UTC day now.
+fn utc_minute() -> u64 {
     let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
-    if (secs % 86_400) / 3_600 >= 10 { "Etc/GMT-14" } else { "Etc/GMT+12" }
+    (secs % 86_400) / 60
+}
+
+#[test]
+fn the_time_zone_always_has_another_date_than_utc() {
+    for minute in 0..24 * 60 {
+        let (tz, hour) = (local_date_is_not_utc(minute), minute / 60);
+        let differs = if tz == "Etc/GMT-14" { hour >= 10 } else { hour < 12 };
+        assert!(differs, "{tz} at {hour}h");
+    }
 }
 
 #[test]
@@ -52,10 +68,18 @@ fn the_desktop_window_opens_renders_and_closes() {
     }
     let has_display = ["DISPLAY", "WAYLAND_DISPLAY"].iter().any(|v| std::env::var_os(v).is_some_and(|s| !s.is_empty()));
     assert!(has_display, "no DISPLAY or WAYLAND_DISPLAY: {NEEDS_DISPLAY}");
+    let first = launch();
+    // A run that straddled midnight UTC saw the same date in both clocks; the next pick is hours clear of it.
+    let stdout = if first.contains(" utc-differs=false") { launch() } else { first };
+    assert!(stdout.contains(" utc-differs=true"), "the local date was the UTC date, so the calendar check proved nothing:\n{stdout}");
+}
 
+/// Opens the window in a time zone picked now, checks it closed itself cleanly with a complete report, and returns
+/// its stdout.
+fn launch() -> String {
     let mut child = Command::new(env!("CARGO_BIN_EXE_desktop-smoke"))
         .env("ATELIER_SMOKE_EXIT_AFTER_MS", "20000")
-        .env("TZ", local_date_is_not_utc())
+        .env("TZ", local_date_is_not_utc(utc_minute()))
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .process_group(0)
@@ -89,4 +113,5 @@ fn the_desktop_window_opens_renders_and_closes() {
     // The desktop fallbacks reached their end states in the real window (docs/desktop-fallbacks.md).
     let ends = desktop_smoke::END_STATES.len();
     assert!(stdout.contains(&format!(" ends={ends}/{ends} missing=-")), "an end state does not hold:\n{stdout}\nstderr:\n{stderr}");
+    stdout
 }

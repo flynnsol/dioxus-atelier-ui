@@ -2,8 +2,10 @@
 //!
 //! With `ATELIER_SMOKE_EXIT_AFTER_MS=<ms>` (or `--smoke`, which allows 10000ms) it checks the page in the webview
 //! until every section holds its component, the tokens apply and every end state holds (`END_STATES`), or until
-//! `<ms>` has passed. Then it prints `atelier-smoke: ok sections=N/N styled=true ends=E/E missing=-` and closes
-//! itself, or prints `FAILED ...` (naming the end states that do not hold) and exits 1. A watchdog exits 2 if the check itself has not answered 10s after that deadline, so the app cannot hang.
+//! `<ms>` has passed. Then it prints `atelier-smoke: ok sections=N/N styled=true ends=E/E missing=- utc-differs=B`
+//! (whether the local date was not the UTC date) and closes itself, or prints `FAILED ...` (naming the end states
+//! that do not hold) and exits 1. A watchdog exits 2 if the check itself has not answered 10s after that deadline,
+//! so the app cannot hang.
 
 #[cfg(not(target_arch = "wasm32"))]
 fn main() {
@@ -39,10 +41,10 @@ mod app {
         });
     }
 
-    /// `"found/total styled held/total missing"` from the page, split into its four fields.
-    fn fields(report: &str) -> [&str; 4] {
+    /// `"found/total styled held/total missing utc-differs"` from the page, split into its five fields.
+    fn fields(report: &str) -> [&str; 5] {
         let mut f = report.split(' ');
-        [(); 4].map(|_| f.next().unwrap_or("?"))
+        [(); 5].map(|_| f.next().unwrap_or("?"))
     }
 
     /// Whether every one of `n/m` is there.
@@ -52,7 +54,7 @@ mod app {
 
     /// The report read as whether the page is complete: every section, the tokens and every end state.
     fn complete(report: &str) -> bool {
-        let [sections, styled, ends, _] = fields(report);
+        let [sections, styled, ends, _, _] = fields(report);
         styled == "true" && all_of(sections) && all_of(ends)
     }
 
@@ -72,9 +74,9 @@ mod app {
                         }
                         tokio::time::sleep(Duration::from_millis(100)).await;
                     };
-                    let [sections, styled, ends, missing] = fields(&report);
+                    let [sections, styled, ends, missing, differs] = fields(&report);
                     let status = if complete(&report) { "ok" } else { "FAILED" };
-                    println!("atelier-smoke: {status} sections={sections} styled={styled} ends={ends} missing={missing}");
+                    println!("atelier-smoke: {status} sections={sections} styled={styled} ends={ends} missing={missing} utc-differs={differs}");
                     if status != "ok" {
                         std::process::exit(1);
                     }

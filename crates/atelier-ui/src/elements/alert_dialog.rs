@@ -122,7 +122,7 @@ mod tests {
         }
         let html = render(app);
         assert!(
-            html.starts_with(r#"<dialog class="alert-dialog" id="del" role="alertdialog" aria-modal="true" aria-labelledby="del-title" aria-describedby="del-description" data-dialog="dialog-"#),
+            html.starts_with(r#"<dialog class="alert-dialog" id="del" role="alertdialog" aria-modal="true" aria-labelledby="del-title" aria-describedby="del-description" data-dialog="atelier-dialog-"#),
             "{html}"
         );
         assert!(html.contains(r#"<h2 class="alert-dialog-title" id="del-title">Delete this project?</h2>"#), "{html}");

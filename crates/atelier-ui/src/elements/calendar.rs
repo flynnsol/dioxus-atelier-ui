@@ -185,6 +185,21 @@ fn use_today(given: Option<CivilDate>) -> CivilDate {
     given.or(local()).unwrap_or_else(CivilDate::today)
 }
 
+/// Where the focused day goes when today changes from `first_today` (the date the Calendar opened on) to `today`
+/// (the webview's local date, on desktop): to today, kept within `min` and `max`, but only with no `value` and
+/// while the focus is still where `first_today` put it. `None` leaves the focus alone.
+pub(crate) fn reseed_focus(
+    value: Option<CivilDate>,
+    focus: CivilDate,
+    first_today: CivilDate,
+    today: CivilDate,
+    min: Option<CivilDate>,
+    max: Option<CivilDate>,
+) -> Option<CivilDate> {
+    let next = clamp_date(today, min, max);
+    (value.is_none() && today != first_today && focus == clamp_date(first_today, min, max) && next != focus).then_some(next)
+}
+
 /// The browser's clock, for [`CivilDate::today`], through the global `Date` (no js-sys dependency).
 #[cfg(target_arch = "wasm32")]
 mod clock {
@@ -343,6 +358,18 @@ pub fn Calendar(
     // Open ends are the first and last dates there are, so the month buttons stop at 0000-01 and 9999-12.
     let (min, max) = (Some(min.unwrap_or(CivilDate::MIN)), Some(max.unwrap_or(CivilDate::MAX)));
     let mut focus = use_signal(|| clamp_date(value.unwrap_or(today), min, max));
+    // On desktop the local date arrives after the first render: move to it once, unless something set the focus.
+    let first_today = use_hook(|| today);
+    let mut reseeded = use_hook(|| CopyValue::new(false));
+    use_effect(use_reactive!(|today, value| {
+        if !reseeded() && today != first_today {
+            reseeded.set(true);
+            let now = *focus.peek();
+            if let Some(day) = reseed_focus(value, now, first_today, today, min, max) {
+                focus.set(day);
+            }
+        }
+    }));
     // Set by a key that moved the focused day: once that day is drawn, focus goes to it.
     let mut pending = use_signal(|| false);
     // A new value from the owner (a typed date, say) shows its month.
@@ -470,6 +497,20 @@ mod tests {
         assert_eq!(LOCAL_DATE_JS, "const d = new Date(); return [d.getFullYear(), d.getMonth() + 1, d.getDate()];");
         assert_eq!(local_date([2026, 3, 9]), CivilDate::new(2026, 3, 9));
         assert_eq!(local_date([2026, 13, 9]), None, "nonsense from the webview is ignored");
+    }
+
+    #[test]
+    fn the_local_date_moves_the_grid_only_if_nothing_else_set_the_focus() {
+        let d = |y, m, day| CivilDate::new(y, m, day).unwrap();
+        let (utc, local) = (d(2026, 11, 30), d(2026, 12, 1));
+        let (min, max) = (Some(CivilDate::MIN), Some(CivilDate::MAX));
+        // Opened on the UTC day, untouched: go to the local day, so the grid shows its month and today's ring.
+        assert_eq!(reseed_focus(None, utc, utc, local, min, max), Some(local));
+        assert_eq!(reseed_focus(Some(d(2026, 11, 2)), d(2026, 11, 2), utc, local, min, max), None, "the owner's value wins");
+        assert_eq!(reseed_focus(None, d(2026, 10, 30), utc, local, min, max), None, "the reader moved: leave it");
+        assert_eq!(reseed_focus(None, utc, utc, utc, min, max), None, "the same day: nothing to do");
+        let max = Some(d(2026, 11, 30));
+        assert_eq!(reseed_focus(None, utc, utc, local, min, max), None, "kept within max, so already there");
     }
 
     fn d(y: i32, m: u8, day: u8) -> CivilDate {
