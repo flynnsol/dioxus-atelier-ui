@@ -65,9 +65,11 @@ pub fn nav() -> Vec<(&'static str, Route)> {
 }
 
 /// Whether a click is a plain left click, which the router takes; one with a modifier key or another button (a new
-/// tab, a new window) is left to the browser, as the router's own `Link` leaves it.
+/// tab, a new window) is left to the browser, as the router's own `Link` leaves it. Lock keys (Caps Lock, Num Lock)
+/// are not modifiers here.
 fn plain_click(button: Option<dioxus::html::input_data::MouseButton>, modifiers: Modifiers) -> bool {
-    button.is_none_or(|b| b == dioxus::html::input_data::MouseButton::Primary) && modifiers.is_empty()
+    let held = Modifiers::CONTROL | Modifiers::SHIFT | Modifiers::ALT | Modifiers::META;
+    button.is_none_or(|b| b == dioxus::html::input_data::MouseButton::Primary) && !modifiers.intersects(held)
 }
 
 /// The click handler of a library `Button` link to `to` (its `href`), so it opens `to` through the router, without a
@@ -151,6 +153,10 @@ mod tests {
         assert!(!super::plain_click(Some(MouseButton::Auxiliary), Modifiers::empty()));
         assert!(!super::plain_click(Some(MouseButton::Primary), Modifiers::CONTROL));
         assert!(!super::plain_click(Some(MouseButton::Primary), Modifiers::META));
+        assert!(!super::plain_click(Some(MouseButton::Primary), Modifiers::SHIFT), "Shift opens a new window");
+        assert!(!super::plain_click(Some(MouseButton::Primary), Modifiers::ALT), "Alt downloads");
+        assert!(super::plain_click(Some(MouseButton::Primary), Modifiers::CAPS_LOCK | Modifiers::NUM_LOCK), "a lock key is not held");
+        assert!(!super::plain_click(Some(MouseButton::Primary), Modifiers::CAPS_LOCK | Modifiers::CONTROL));
     }
 
     #[test]

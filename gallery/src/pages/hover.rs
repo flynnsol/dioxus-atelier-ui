@@ -189,8 +189,7 @@ mod tests {
             let demo = html.split(r#"class="component-page-demo""#).nth(1).unwrap_or_else(|| panic!("{} has no demo", entry.name));
             let (demo, rest) = demo.split_once(r#"class="component-page-code""#).unwrap_or_else(|| panic!("{} has no code", entry.name));
             assert!(demo.contains(r#"class="component-page-demo-fill""#), "{}: the demo does not fill its slot: {demo}", entry.name);
-            let pre = crate::testing::CODE_EXAMPLE;
-            let code = rest.split_once(pre).unwrap_or_else(|| panic!("{}: the code is not a keyboard-scrollable region", entry.name)).1;
+            let code = *crate::testing::code_examples(rest).first().unwrap_or_else(|| panic!("{}: the code is not a keyboard-scrollable region", entry.name));
             let code = code.split_once("</pre>").unwrap_or_else(|| panic!("{}: the code block is not closed", entry.name)).0;
             let (_, specific) = EXPECTED.iter().find(|(s, _)| *s == entry.slug).unwrap_or_else(|| panic!("{} is not in EXPECTED", entry.slug));
             // Every class of the effect, and its effect-specific one above all, is in the demo and the code.

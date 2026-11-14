@@ -52,7 +52,7 @@ mod tests {
             let own = snippets::snippet(slug).unwrap();
             assert_ne!(Some(own), snippets::snippet(pair), "{slug} and {pair} share a snippet");
             assert!(code.contains(&format!("<code>{}</code>", crate::testing::ssr_escaped(own))), "{slug}: the code is not its own snippet: {code}");
-            assert!(!demo.contains(crate::testing::CODE_EXAMPLE), "{slug}: code inside the demo");
+            assert!(crate::testing::code_examples(&demo).is_empty(), "{slug}: code inside the demo");
         }
     }
 

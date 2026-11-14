@@ -123,7 +123,7 @@ mod tests {
         assert_eq!(html.matches("<h1").count(), 1, "{html}");
         assert!(html.contains(">Button</h1>") && html.contains("A button in several variants."), "{html}");
         assert!(html.contains("Live demo"), "{html}");
-        assert!(html.contains(crate::testing::CODE_EXAMPLE), "{html}");
+        assert_eq!(crate::testing::code_examples(&html).len(), 1, "{html}");
         assert!(html.contains("<table") && html.contains("<caption") && html.contains(">variant<") && html.contains("ButtonVariant"), "{html}");
         assert!(html.contains("<li>Reachable with Tab.</li>") && html.contains("<li>Activates on Enter or Space.</li>"), "{html}");
         let order = MARKERS;

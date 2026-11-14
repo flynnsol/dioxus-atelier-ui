@@ -70,7 +70,7 @@ mod tests {
             assert_eq!(html.matches(live).count(), 1, "{live}");
         }
         // One example for all three, in the page's Code section.
-        assert_eq!(html.matches(crate::testing::CODE_EXAMPLE).count(), 1, "{html}");
+        assert_eq!(crate::testing::code_examples(&html).len(), 1, "{html}");
     }
 
     #[test]

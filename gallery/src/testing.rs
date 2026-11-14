@@ -23,8 +23,18 @@ pub fn render_at(path: &str) -> String {
     dioxus_ssr::render(&vdom)
 }
 
-/// The opening tag of a component page's code example: the library `CodeBlock`'s scrollable region (DAU-189).
-pub const CODE_EXAMPLE: &str = r#"<pre class="code-block-pre" role="region" aria-label="Code example" tabindex="0">"#;
+/// Each code example in `html` (a component page's: the library `CodeBlock` named "Code example", DAU-189), as the
+/// text after its `<pre …>` tag. The tag is matched by its class and name in any attribute order.
+pub fn code_examples(html: &str) -> Vec<&str> {
+    html.match_indices("<pre ")
+        .filter_map(|(at, _)| {
+            let rest = &html[at..];
+            let end = rest.find('>')?;
+            let tag = &rest[..end];
+            (tag.contains(r#" class="code-block-pre""#) && tag.contains(r#" aria-label="Code example""#)).then(|| &rest[end + 1..])
+        })
+        .collect()
+}
 
 /// `text` as the server renderer writes it into the HTML (text and attribute values alike): `&`, `<`, `>`, `"` and
 /// `'` as numeric references. The one helper for every test that looks for a snippet or a summary in a page.
@@ -354,7 +364,7 @@ mod tests {
         for entry in crate::registry::all() {
             let (path, at_least) = (entry.route().to_string(), 1);
             let html = render_at(&path);
-            let found = count(&html, crate::testing::CODE_EXAMPLE);
+            let found = code_examples(&html).len();
             assert!(found >= at_least, "{path} has {found} code examples, expected at least {at_least}");
         }
     }
@@ -370,7 +380,7 @@ mod tests {
     }
 
     fn code_blocks(html: &str) -> usize {
-        count(html, crate::testing::CODE_EXAMPLE)
+        code_examples(html).len()
     }
 
     #[test]
@@ -402,7 +412,7 @@ mod tests {
             let html = render_at(&entry.route().to_string());
             let demo = html.split(r#"class="component-page-demo""#).nth(1).unwrap_or_else(|| panic!("{} has no demo slot", entry.name));
             let demo = demo.split(r#"class="component-page-code""#).next().unwrap();
-            assert!(!demo.contains(crate::testing::CODE_EXAMPLE), "{}: the demo has a code example inside it", entry.name);
+            assert!(code_examples(demo).is_empty(), "{}: the demo has a code example inside it", entry.name);
         }
     }
 
@@ -554,83 +564,284 @@ mod tests {
         }
     }
 
-    /// Library markup written by hand in rsx, and the component that draws it (DAU-189).
-    const HAND_ROLLED: [(&str, &str); 16] = [
-        (r#"class: "btn""#, "Button"),
-        (r#"class: "btn "#, "Button"),
-        (r#"span { class: "arrow""#, "Arrow"),
-        (r#"class: "card"#, "Card"),
-        (r#"class: "hero""#, "Hero"),
-        (r#"class: "hero "#, "Hero"),
-        (r#"class: "pill"#, "Badge"),
-        (r#"class: "section "#, "Section"),
-        (r#"class: "kbd"#, "Kbd"),
-        ("pre {", "CodeBlock"),
-        ("header {", "Nav"),
-        ("footer {", "Footer"),
-        (r#"class: "nav""#, "Nav"),
-        (r#"class: "nav "#, "Nav"),
-        (r#"class: "sidebar-nav"#, "Sidebar"),
-        (r#"class: "dropdown"#, "DropdownMenu or PalettePicker"),
-    ];
-
-    /// Hand-rolled library markup the site keeps on purpose, as (file, pattern, why). See docs/gallery-dogfood-audit.md.
-    const CHROME_ALLOWED: [(&str, &str, &str); 2] = [
-        ("search.rs", r#"class: "btn "#, "Button cannot pass aria-haspopup, aria-expanded or aria-keyshortcuts"),
-        ("component_page.rs", r#"class: "section "#, "Section's title is an h2; a component page's title is its h1"),
-    ];
-
-    /// Each use of a `HAND_ROLLED` pattern in `code` (the file `name`) that `allowed` does not list.
-    fn hand_rolled(name: &str, code: &str, allowed: &[(&str, &str, &str)]) -> Vec<String> {
-        let code = code.split("#[cfg(test)]").next().unwrap();
-        HAND_ROLLED
-            .iter()
-            .filter(|(pattern, _)| code.contains(pattern) && !allowed.iter().any(|(f, p, _)| *f == name && p == pattern))
-            .map(|(pattern, use_instead)| format!("{name}: `{pattern}` is hand-written; use the library {use_instead}"))
-            .collect()
+    /// What a `HAND_ROLLED` pattern looks for: a whole class in a `class:` string, or an rsx element opening (`pre {`).
+    #[derive(Clone, Copy, PartialEq, Debug)]
+    enum Markup {
+        Class(&'static str),
+        Tag(&'static str),
     }
 
-    /// The site's own sources, outside the component demos: every file in src/ and the Home, not-found and page list
-    /// modules, as (name relative to src/, text). A new file in src/ is scanned without being listed.
+    use Markup::{Class, Tag};
+
+    /// Library markup written by hand in rsx, and what to use instead (DAU-189).
+    const HAND_ROLLED: [(Markup, &str); 20] = [
+        (Class("btn"), "Button"),
+        (Class("arrow"), "Arrow"),
+        (Class("card"), "Card"),
+        (Class("hero"), "Hero"),
+        (Class("pill"), "Badge"),
+        (Class("kbd"), "Kbd"),
+        (Class("nav"), "Nav"),
+        (Class("sidebar"), "Sidebar"),
+        (Class("sidebar-nav"), "Sidebar"),
+        (Class("dropdown"), "DropdownMenu or PalettePicker"),
+        (Class("brand"), "the Nav and Footer brand slots"),
+        (Class("muted"), "a library text component"),
+        (Tag("pre"), "CodeBlock"),
+        (Tag("header"), "Nav"),
+        (Tag("footer"), "Footer"),
+        (Tag("section"), "Section or Hero"),
+        (Tag("nav"), "Nav, Sidebar or Pagination"),
+        (Tag("button"), "Button"),
+        (Tag("a"), "Link or Button"),
+        (Tag("ul"), "SidebarSection or a library list"),
+    ];
+
+    /// Hand-written library markup the site keeps on purpose: (file, markup, how many times, why). The same list, with
+    /// the same reasons, is in docs/gallery-dogfood-audit.md. Each count is exact: one more use, or one fewer, fails.
+    const CHROME_ALLOWED: [(&str, Markup, usize, &str); 13] = [
+        ("search.rs", Tag("button"), 1, "Search button: Button cannot pass aria-haspopup, aria-expanded or aria-keyshortcuts"),
+        ("search.rs", Class("btn"), 1, "Search button: Button cannot pass aria-haspopup, aria-expanded or aria-keyshortcuts"),
+        ("layout.rs", Tag("a"), 1, "Skip link: the library styles .skip-link but has no component"),
+        ("layout.rs", Tag("nav"), 1, "Components sidebar: the library Sidebar is a column from 48rem, not 64rem, and cuts long names short"),
+        ("layout.rs", Class("sidebar"), 1, "Components sidebar: the library Sidebar is a column from 48rem, not 64rem, and cuts long names short"),
+        ("layout.rs", Tag("button"), 1, "Components sidebar: its phone menu button"),
+        ("layout.rs", Tag("ul"), 1, "Components sidebar: its lists"),
+        ("layout.rs", Class("brand"), 2, "Header and footer brand: Nav and Footer take the brand as markup; the library has no brand text component"),
+        ("layout.rs", Class("muted"), 1, "Footer line: the library has no muted text component; .muted is its text helper"),
+        ("pages/home.rs", Class("muted"), 1, "Home card counts: the library has no muted text component; .muted is its text helper"),
+        ("component_page.rs", Tag("section"), 1, "Component page: Section's title is an h2; the page's title is its h1"),
+        ("component_page.rs", Tag("nav"), 1, "Previous and next pager: Pagination is numbered pages, not named neighbours"),
+        ("component_page.rs", Tag("ul"), 1, "Accessibility notes: the library has no list component"),
+    ];
+
+    /// The demo modules, which show components on purpose and are not scanned.
+    const DEMOS: [&str; 5] = ["pages/elements", "pages/foundations", "pages/hover.rs", "pages/motion", "pages/widgets"];
+
+    /// `code` without its unit tests (from `#[cfg(test)] mod tests`) and line comments, each brace a word of its own
+    /// and every whitespace run one space, so `pre{`, `pre {` and `class:"btn"` read alike.
+    fn normalised_source(code: &str) -> String {
+        let code = code.split("\n#[cfg(test)]\nmod tests").next().unwrap();
+        let lines: Vec<&str> = code.lines().filter(|l| !l.trim_start().starts_with("//")).collect();
+        lines.join(" ").replace('{', " { ").replace('}', " } ").split_whitespace().collect::<Vec<_>>().join(" ")
+    }
+
+    /// How many times `markup` is in normalised `code`. A class counts once per `class:` value that has it as a whole
+    /// class (`btn`, not `btn--arrow`); an element counts where it opens (`pre {`), not as part of a longer name.
+    fn uses(code: &str, markup: Markup) -> usize {
+        match markup {
+            Class(class) => code
+                .split("class:")
+                .skip(1)
+                .filter(|value| {
+                    // The value runs to the next attribute (a comma) or the element's end (its closing brace): its
+                    // string literals, several in an `if`, are the classes.
+                    let (mut in_str, mut depth) = (false, 0);
+                    let end = value
+                        .char_indices()
+                        .find(|&(_, c)| match c {
+                            '"' => {
+                                in_str = !in_str;
+                                false
+                            }
+                            _ if in_str => false,
+                            '{' => {
+                                depth += 1;
+                                false
+                            }
+                            '}' if depth == 0 => true,
+                            '}' => {
+                                depth -= 1;
+                                false
+                            }
+                            ',' => depth == 0,
+                            _ => false,
+                        })
+                        .map_or(value.len(), |(i, _)| i);
+                    value[..end].split('"').skip(1).step_by(2).any(|s| s.split_whitespace().any(|c| c == class))
+                })
+                .count(),
+            Tag(tag) => code
+                .match_indices(&format!("{tag} {{"))
+                .filter(|&(at, _)| {
+                    // A whole word, not after a keyword (`match a {`) or inside a path (`x::a {`).
+                    let before = code[..at].trim_end();
+                    let word = before.rsplit(' ').next().unwrap_or("");
+                    let keyword = ["match", "if", "in", "while", "for", "struct", "enum", "impl", "fn", "mod", "=", "let"].contains(&word);
+                    (at == 0 || code[..at].ends_with(' ')) && !keyword && !before.ends_with([':', '.', '&'])
+                })
+                .count(),
+        }
+    }
+
+    /// Every way `code` (the file `name`) differs from `allowed`: markup used more often than allowed, and allowed
+    /// entries used less often than listed or naming markup the scan does not look for.
+    fn hand_rolled(name: &str, code: &str, allowed: &[(&str, Markup, usize, &str)]) -> Vec<String> {
+        let code = normalised_source(code);
+        let mut found = vec![];
+        for (markup, use_instead) in HAND_ROLLED {
+            let (n, ok) = (uses(&code, markup), allowed.iter().filter(|a| a.0 == name && a.1 == markup).map(|a| a.2).sum::<usize>());
+            if n > ok {
+                found.push(format!("{name}: {markup:?} is hand-written {n} times ({ok} allowed); use the library {use_instead}"));
+            } else if n < ok {
+                found.push(format!("{name}: {markup:?} is allowed {ok} times but used {n}: update CHROME_ALLOWED"));
+            }
+        }
+        for (_, markup, _, _) in allowed.iter().filter(|a| a.0 == name && !HAND_ROLLED.iter().any(|h| h.0 == a.1)) {
+            found.push(format!("{name}: {markup:?} is allowed but never looked for: drop it from CHROME_ALLOWED"));
+        }
+        found
+    }
+
+    /// The site's own sources outside the demos, found recursively in src/, as (path relative to src/, text).
     fn chrome_sources() -> Vec<(String, String)> {
+        fn walk(root: &std::path::Path, dir: &std::path::Path, out: &mut Vec<(String, String)>) {
+            for entry in std::fs::read_dir(dir).unwrap().flatten() {
+                let path = entry.path();
+                let rel = path.strip_prefix(root).unwrap().to_string_lossy().replace('\\', "/");
+                if DEMOS.contains(&rel.as_str()) {
+                    continue;
+                }
+                if path.is_dir() {
+                    walk(root, &path, out);
+                } else if rel.ends_with(".rs") {
+                    out.push((rel, std::fs::read_to_string(&path).unwrap()));
+                }
+            }
+        }
         let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
-        let mut names: Vec<String> = std::fs::read_dir(&src).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).filter(|n| n.ends_with(".rs")).collect();
-        names.extend(["pages/mod.rs", "pages/home.rs", "pages/not_found.rs"].map(String::from));
-        names.sort();
-        names.into_iter().map(|n| (n.clone(), std::fs::read_to_string(src.join(&n)).unwrap())).collect()
+        for demo in DEMOS {
+            assert!(src.join(demo).exists(), "{demo} is gone: drop it from DEMOS");
+        }
+        let mut out = vec![];
+        walk(&src, &src, &mut out);
+        out.sort();
+        out
+    }
+
+    #[test]
+    fn a_code_example_is_found_by_its_class_and_name_in_any_attribute_order() {
+        let html = r#"<pre tabindex="0" aria-label="Code example" role="region" class="code-block-pre"><code>a</code></pre><pre class="code-block-pre" aria-label="Rust code">"#;
+        assert_eq!(code_examples(html), [r#"<code>a</code></pre><pre class="code-block-pre" aria-label="Rust code">"#], "another CodeBlock is not the page's example");
     }
 
     #[test]
     fn the_site_chrome_is_built_from_library_components() {
         let sources = chrome_sources();
-        assert!(sources.iter().any(|(n, _)| n == "layout.rs") && sources.len() >= 10, "the scan missed files: {:?}", sources.iter().map(|s| &s.0).collect::<Vec<_>>());
-        let found: Vec<String> = sources.iter().flat_map(|(name, code)| hand_rolled(name, code, &CHROME_ALLOWED)).collect();
-        assert!(found.is_empty(), "{}", found.join("\n"));
-        for (file, pattern, why) in CHROME_ALLOWED {
-            let code = &sources.iter().find(|(n, _)| n == file).unwrap_or_else(|| panic!("{file} is gone: drop it from CHROME_ALLOWED")).1;
-            assert!(code.split("#[cfg(test)]").next().unwrap().contains(pattern), "{file} no longer writes {pattern}: drop it from CHROME_ALLOWED");
-            assert!(!why.trim().is_empty(), "{file}: {pattern} is allowed with no reason");
+        let names: Vec<&str> = sources.iter().map(|s| s.0.as_str()).collect();
+        for file in ["layout.rs", "search.rs", "component_page.rs", "pages/home.rs", "pages/not_found.rs", "pages/mod.rs"] {
+            assert!(names.contains(&file), "the scan missed {file}: {names:?}");
         }
+        assert!(!names.iter().any(|n| n.starts_with("pages/elements/")), "a demo was scanned: {names:?}");
+        let mut found: Vec<String> = sources.iter().flat_map(|(name, code)| hand_rolled(name, code, &CHROME_ALLOWED)).collect();
+        found.extend(CHROME_ALLOWED.iter().filter(|a| !names.contains(&a.0)).map(|a| format!("{} is not scanned: drop it from CHROME_ALLOWED", a.0)));
+        found.extend(CHROME_ALLOWED.iter().filter(|a| a.3.trim().is_empty()).map(|a| format!("{}: {:?} is allowed with no reason", a.0, a.1)));
+        assert!(found.is_empty(), "{}", found.join("\n"));
     }
 
     #[test]
     fn the_chrome_check_catches_hand_written_library_markup() {
-        let code = "rsx! { button { class: \"btn btn--primary\" } pre { class: \"x\" } }\n#[cfg(test)]\nfooter {}";
-        assert_eq!(hand_rolled("a.rs", code, &[]), ["a.rs: `class: \"btn ` is hand-written; use the library Button", "a.rs: `pre {` is hand-written; use the library CodeBlock"]);
-        assert_eq!(hand_rolled("a.rs", code, &[("a.rs", "pre {", "a reason")]).len(), 1, "an allowed pattern is let through");
-        assert_eq!(hand_rolled("b.rs", code, &[("a.rs", "pre {", "a reason")]).len(), 2, "only in its own file");
-    }
-
-    /// The selectors that open a rule at the start of a line, comments and at-rules aside.
-    fn selectors(css: &str) -> Vec<&str> {
-        css.lines().map(str::trim).filter(|l| !l.starts_with(['@', '/', '}', '*'])).filter_map(|l| l.split_once(" {").map(|(s, _)| s.trim())).collect()
+        let code = "rsx! {\n    button {class:\"btn btn--primary\"}\n    div { class: \"btn-x card-grid\", \"card\" }\n    span { class: \"x\" } \"muted\"\n    // pre { a comment }\n    Link { class: if a { \"x\" } else { \"btn\" }, to: \"/\" }\n    precode {}\n}\n#[cfg(test)]\nmod tests { footer {} }";
+        let code = normalised_source(code);
+        assert_eq!(uses(&code, Class("btn")), 2, "spacing, and an `if` value: {code}");
+        assert_eq!(uses(&code, Class("card")), 0, "card-grid is not card, and text after the class is not a class");
+        assert_eq!(uses(&code, Class("muted")), 0, "text after the element is not a class");
+        assert_eq!(uses(&code, Tag("button")), 1);
+        assert_eq!(uses(&code, Tag("pre")), 0, "not in a comment, not inside precode");
+        assert_eq!(uses(&code, Tag("footer")), 0, "the tests are cut");
+        assert_eq!(uses("match a { x }", Tag("a")), 0, "a Rust keyword, not an element");
+        let src = "rsx! { button { class: \"btn\" } }";
+        assert!(hand_rolled("a.rs", src, &[("a.rs", Tag("button"), 1, "r"), ("a.rs", Class("btn"), 1, "r")]).is_empty());
+        assert_eq!(hand_rolled("b.rs", src, &[("a.rs", Tag("button"), 1, "r"), ("a.rs", Class("btn"), 1, "r")]).len(), 2, "only in its own file");
+        let twice = "rsx! { button { class: \"btn\" } button { class: \"btn\" } }";
+        assert_eq!(hand_rolled("a.rs", twice, &[("a.rs", Tag("button"), 1, "r"), ("a.rs", Class("btn"), 1, "r")]).len(), 2, "one more than allowed");
     }
 
     #[test]
+    fn the_chrome_check_fails_on_an_unused_allow_list_entry() {
+        let found = hand_rolled("a.rs", "rsx! { div {} }", &[("a.rs", Tag("pre"), 1, "r"), ("a.rs", Tag("div"), 1, "r")]);
+        assert_eq!(found, ["a.rs: Tag(\"pre\") is allowed 1 times but used 0: update CHROME_ALLOWED", "a.rs: Tag(\"div\") is allowed but never looked for: drop it from CHROME_ALLOWED"]);
+    }
+
+    /// Every style rule in `css` as (the at-rules around it, one selector), comments dropped, comma lists split and
+    /// whitespace normalised; brace-aware, so `.a{` and one-line or multi-line rules read alike. `@keyframes` and other
+    /// at-rules without style rules inside are skipped.
+    fn css_rules(css: &str) -> Vec<(String, String)> {
+        let mut text = String::new();
+        let mut rest = css;
+        while let Some(at) = rest.find("/*") {
+            text.push_str(&rest[..at]);
+            rest = rest[at..].find("*/").map_or("", |end| &rest[at + end + 2..]);
+        }
+        text.push_str(rest);
+        let squash = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
+        let mut rules = vec![];
+        let mut context: Vec<Option<String>> = vec![];
+        let mut start = 0;
+        for (i, c) in text.char_indices() {
+            match c {
+                '{' => {
+                    let mut prelude = squash(&text[start..i]);
+                    let group = ["@media", "@supports", "@container", "@layer"].iter().any(|p| prelude.starts_with(p));
+                    if group {
+                        // `(min-width:48rem)` and `(min-width: 48rem)` are one query.
+                        prelude = prelude.replace(": ", ":");
+                    }
+                    let skipping = context.iter().any(|c| c.as_deref() == Some(""));
+                    if !skipping && !group && !prelude.starts_with('@') {
+                        let at = context.iter().flatten().cloned().collect::<Vec<_>>().join(" ");
+                        let mut depth = 0;
+                        let mut from = 0;
+                        for (j, ch) in prelude.char_indices() {
+                            match ch {
+                                '(' => depth += 1,
+                                ')' => depth -= 1,
+                                ',' if depth == 0 => {
+                                    rules.push((at.clone(), prelude[from..j].trim().to_string()));
+                                    from = j + 1;
+                                }
+                                _ => {}
+                            }
+                        }
+                        rules.push((at, prelude[from..].trim().to_string()));
+                    }
+                    // A group's prelude names its rules; a style rule's body and any other at-rule hold none.
+                    context.push(if group { Some(prelude) } else { Some(String::new()) });
+                    start = i + 1;
+                }
+                '}' => {
+                    context.pop();
+                    start = i + 1;
+                }
+                ';' => start = i + 1,
+                _ => {}
+            }
+        }
+        rules.into_iter().filter(|r| !r.1.is_empty()).collect()
+    }
+
+    /// gallery.css rules that override a library rule on purpose: (at-rules, selector, why). Empty: none do.
+    const CSS_OVERRIDES: [(&str, &str, &str); 0] = [];
+
+    #[test]
     fn gallery_css_repeats_no_library_rule() {
-        let library = selectors(atelier_ui::styles::COMPONENTS_SRC);
-        assert!(library.contains(&".hero-lede") && library.contains(&".muted"), "the scan found {} library rules", library.len());
-        let repeated: Vec<&str> = selectors(include_str!("../assets/gallery.css")).into_iter().filter(|s| library.contains(s)).collect();
+        let library = css_rules(atelier_ui::styles::COMPONENTS_SRC);
+        assert!(library.iter().any(|r| r.1 == ".muted") && library.len() > 1000, "the scan found {} library rules", library.len());
+        let repeated: Vec<(String, String)> = css_rules(include_str!("../assets/gallery.css"))
+            .into_iter()
+            .filter(|r| library.contains(r) && !CSS_OVERRIDES.iter().any(|o| o.0 == r.0 && o.1 == r.1))
+            .collect();
         assert!(repeated.is_empty(), "gallery.css repeats library rules (atelier-ui.css draws them): {repeated:?}");
+        for (at, selector, why) in CSS_OVERRIDES {
+            assert!(!why.trim().is_empty(), "{at} {selector} is allowed with no reason");
+        }
+    }
+
+    #[test]
+    fn the_css_rule_reader_splits_lists_and_keeps_at_rules() {
+        let css = "/* c { } */\n.a{color:red}\n.b, .c:is(.d, .e) { x: y; }\n@media (min-width:  48rem) {\n  .a { x: y; }\n}\n@keyframes k { from { x: y; } }\n.f\n{ x: y }";
+        let rules = css_rules(css);
+        let at = "@media (min-width:48rem)".to_string();
+        assert_eq!(rules, [("".into(), ".a".into()), ("".into(), ".b".into()), ("".into(), ".c:is(.d, .e)".into()), (at, ".a".into()), ("".into(), ".f".into())]);
     }
 }
