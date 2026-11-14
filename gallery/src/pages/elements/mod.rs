@@ -26,6 +26,7 @@ pub mod code_block;
 pub mod combobox;
 pub mod command_palette;
 pub mod confirmation;
+pub mod data_table;
 pub mod date_picker;
 pub mod drawer;
 pub mod email_capture;
@@ -118,6 +119,7 @@ pub const PAGES: &[Page] = &[
     page!("button-group", button_group),
     page!("scroll-area", scroll_area),
     page!("table", table),
+    page!("data-table", data_table),
     page!("bar-chart", bar_chart),
     page!("line-chart", line_chart),
     page!("area-chart", area_chart),

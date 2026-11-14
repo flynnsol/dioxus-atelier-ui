@@ -3841,3 +3841,72 @@ a.item-main[href], button.item-main:not(:disabled) { cursor: pointer; }
   .flow-item { transition: none !important; }
 }
 /* end FlowChart */
+
+/* DataTable: the Table's markup and styles (.table-scroll, .table, .table-row) with sort buttons in the headers, a
+   column of 44px checkboxes and a polite count under the region. Cells keep the Table's padding round the 44px
+   controls, so neighbouring rows' boxes stay apart. The box is drawn like the Checkbox's, and on a selected (accent)
+   row it turns to the accent's contrast colour so it still shows. The empty state's text wraps in its wide cell. */
+.data-table-wrap { display: grid; gap: var(--space-2); min-width: 0; }
+.data-table .data-table-check-cell { width: 0; padding-inline: var(--space-2); }
+.data-table-check {
+  display: inline-grid;
+  place-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--color-accent-contrast);
+  cursor: pointer;
+}
+.data-table-check:disabled { cursor: not-allowed; opacity: 0.6; }
+.data-table-check:focus-visible { outline: 2px solid var(--color-accent-text); outline-offset: -2px; }
+.data-table-box {
+  display: grid;
+  place-items: center;
+  width: calc(var(--space-4) + var(--space-1));
+  height: calc(var(--space-4) + var(--space-1));
+  border: 2px solid var(--color-text-muted);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
+}
+.data-table-check[aria-checked="true"] .data-table-box,
+.data-table-check[aria-checked="mixed"] .data-table-box { background: var(--color-accent); border-color: var(--color-accent); }
+/* The tick and the dash, drawn as in .checkbox-mark. */
+.data-table-check[aria-checked="true"] .data-table-box::after { content: ""; width: 6px; height: 11px; border: solid currentColor; border-width: 0 2px 2px 0; transform: translateY(-10%) rotate(45deg); }
+.data-table-check[aria-checked="mixed"] .data-table-box::after { content: ""; width: 10px; border-top: 2px solid currentColor; }
+.table-row[aria-selected="true"] .data-table-box { background: var(--color-accent-contrast); border-color: var(--color-accent-contrast); color: var(--color-accent); }
+.data-table-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  margin-inline: calc(-1 * var(--space-2));
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+.data-table-sort:focus-visible { outline: 2px solid var(--color-accent-text); outline-offset: -2px; }
+@media (hover: hover) and (pointer: fine) {
+  .data-table-sort:hover { background: var(--color-surface); }
+}
+.data-table-sort-icon { color: var(--color-text-muted); }
+.data-table-sort-icon::before { content: "\2195"; }
+.data-table-sort[data-direction="ascending"] .data-table-sort-icon::before { content: "\2191"; }
+.data-table-sort[data-direction="descending"] .data-table-sort-icon::before { content: "\2193"; }
+.data-table-sort[data-direction="ascending"] .data-table-sort-icon,
+.data-table-sort[data-direction="descending"] .data-table-sort-icon { color: var(--color-accent-text); }
+.data-table .data-table-empty td { height: auto; white-space: normal; }
+.data-table-count { margin: 0; color: var(--color-text-muted); font-size: var(--text-small); }
+@media (prefers-reduced-motion: reduce) {
+  .data-table-box, .data-table-sort { transition: none !important; }
+}
+/* end DataTable */

@@ -123,6 +123,7 @@ pub fn all() -> &'static [Entry] {
         e("ButtonGroup", Elements, "button-group", "A named set of related buttons in a row or column, optionally attached."),
         e("ScrollArea", Elements, "scroll-area", "A named, focusable scroll box with soft shadows at the edges that have more."),
         e("Table", Elements, "table", "A data table with a caption, a sticky header and selected or disabled rows."),
+        e("DataTable", Elements, "data-table", "A table with sortable columns, row checkboxes with select all and a polite count, and an empty state."),
         e("BarChart", Elements, "bar-chart", "Grouped or stacked bars in SVG with a value axis, a legend, patterned series, a tooltip, arrow keys and a data table."),
         e("LineChart", Elements, "line-chart", "A line through the values of each series, broken at gaps, with a marker shape and dash per series, arrow keys and a data table."),
         e("AreaChart", Elements, "area-chart", "Filled areas down to zero or stacked on each other, with markers, a tooltip, arrow keys and a data table."),
