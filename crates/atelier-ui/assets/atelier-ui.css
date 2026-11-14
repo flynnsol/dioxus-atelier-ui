@@ -2874,6 +2874,9 @@ html:has(dialog.modal[open]) { overflow: hidden; scrollbar-gutter: stable; }
 }
 /* A bridge over the gap, so the pointer can move onto the breakdown without it closing. */
 .context-meter-breakdown::before { content: ""; position: absolute; inset: calc(-1 * var(--space-2)) 0 auto; height: var(--space-2); }
+/* For a meter at the end of a row (align: End): the breakdown ends at the meter's end edge and opens towards the
+   start, so it stays on screen. */
+.context-meter--end .context-meter-breakdown { inset-inline-start: auto; inset-inline-end: 0; }
 .context-meter[data-state="open"] .context-meter-breakdown { opacity: 1; visibility: visible; transition: opacity var(--dur-fast) var(--ease-out), visibility 0s linear; }
 .context-meter-total { font-weight: 600; }
 .context-meter-stack {

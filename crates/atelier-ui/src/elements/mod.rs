@@ -106,7 +106,7 @@ pub use combobox::Combobox;
 pub use command_palette::{command_composing, command_key, command_results, command_score, command_status, CommandGroup, CommandItem, CommandKey, CommandPalette, CommandShortcut, COMMAND_PALETTE_MAX};
 pub use confirmation::{Confirmation, ConfirmationDecision};
 pub use context_menu::{context_menu_place, ContextMenu};
-pub use context_meter::{context_percent, format_tokens, segment_shares, ContextLevel, ContextMeter, ContextSegment};
+pub use context_meter::{context_percent, format_tokens, segment_shares, ContextLevel, ContextMeter, ContextMeterAlign, ContextSegment};
 pub use copy_button::{copy_button_texts, CopyButton, COPY_FAILED};
 pub use data_table::{id_part, next_sort, parse_number, select_all_state, select_rows, selection_count, sort_key, sort_rows, toggle_all, DataColumn, DataSort, DataTable, SelectAll, SortDirection, SortKey, SortKind};
 pub use date_picker::{check_typed_date, DatePicker, DateProblem};

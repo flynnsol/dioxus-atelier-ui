@@ -20,6 +20,16 @@ impl ContextSegment {
     }
 }
 
+/// Which edge of the meter its breakdown lines up with, so it stays on screen wherever the meter sits.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ContextMeterAlign {
+    /// The breakdown starts at the meter's start edge and runs towards the end: for a meter at the start of a row.
+    #[default]
+    Start,
+    /// The breakdown ends at the meter's end edge and runs towards the start: for a meter at the end of a row.
+    End,
+}
+
 /// How full the window is, by the thresholds: below 80%, from 80% and from 95%.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ContextLevel {
@@ -116,7 +126,9 @@ pub(crate) fn meter_text(used: u64, max: u64) -> String {
 ///
 /// Hovering or focusing the meter (a tap on a phone) shows the breakdown, which describes it: a stacked bar of the
 /// segments on the window's scale ([`segment_shares`]), each in a chart colour (`--chart-1` to `--chart-6`) and its
-/// own pattern, and a list of the segments with their counts and the tokens left. Escape hides it wherever focus is
+/// own pattern, and a list of the segments with their counts and the tokens left. It lines up with the meter's start
+/// edge; for a meter at the end of a row set `align: ContextMeterAlign::End`, so it lines up with the end edge and
+/// opens towards the start, staying on screen. Escape hides it wherever focus is
 /// (the Tooltip's document listener). Colours come from tokens.
 #[component]
 pub fn ContextMeter(
@@ -124,6 +136,7 @@ pub fn ContextMeter(
     max: u64,
     #[props(default)] used: Option<u64>,
     #[props(into, default = "Context".to_string())] label: String,
+    #[props(default)] align: ContextMeterAlign,
     #[props(default)] id: String,
 ) -> Element {
     let base = if id.is_empty() { format!("context-meter-{}", dioxus::core::current_scope_id().0) } else { id };
@@ -143,7 +156,7 @@ pub fn ContextMeter(
     let free = max.saturating_sub(used.max(sum));
     rsx! {
         span {
-            class: "context-meter",
+            class: if align == ContextMeterAlign::End { "context-meter context-meter--end" } else { "context-meter" },
             id: "{base}",
             "data-state": if open { "open" } else { "closed" },
             "data-level": level.key(),
@@ -293,6 +306,18 @@ mod tests {
         assert!(html.contains(r#"aria-label="Context window""#) && html.contains(r#"aria-valuenow="990""#), "{html}");
         assert!(html.contains(r#"<span class="context-meter-segment context-meter-segment--1" style="width: 100%;"></span>"#), "{html}");
         assert!(!html.contains(">Free<"), "nothing is free: {html}");
+    }
+
+    #[test]
+    fn at_the_end_of_a_row_the_breakdown_anchors_to_the_end_edge() {
+        fn end() -> Element {
+            rsx! { ContextMeter { id: "e", max: 100, align: ContextMeterAlign::End, segments: vec![ContextSegment::new("Messages", 10)] } }
+        }
+        let html = render(end);
+        assert!(html.contains(r#"<span class="context-meter context-meter--end" id="e""#), "{html}");
+        let css = crate::styles::css_section("ContextMeter");
+        let rule = crate::styles::css::rule(css, ".context-meter--end .context-meter-breakdown");
+        assert!(rule.contains("inset-inline-start: auto") && rule.contains("inset-inline-end: 0"), "{rule}");
     }
 
     /// The lengths the meter may write itself, each with its reason; everything else comes from a token.

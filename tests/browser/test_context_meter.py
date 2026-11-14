@@ -84,6 +84,23 @@ class ContextMeter(harness.BrowserCase):
         self.assertEqual(pg.errs, [])
 
     @per_browser
+    def test_at_the_end_of_a_row_on_a_360px_phone_the_breakdown_stays_on_screen(self, name, br):
+        pg = self.open(br, PAGE, width=360, height=800)
+        expect(pg.locator(BOX)).to_have_class("context-meter context-meter--end")
+        meter = pg.locator(METER)
+        meter.focus()
+        tip = pg.locator(TIP)
+        expect(tip).to_be_visible()
+        vw = pg.evaluate("document.documentElement.clientWidth")
+        m, t = meter.bounding_box(), tip.bounding_box()
+        self.assertGreater(m["x"] + m["width"], vw / 2, f"the meter sits at the end of its row: {m}")
+        self.assertGreaterEqual(t["x"], 0, f"{name}: {t}")
+        self.assertLessEqual(t["x"] + t["width"], vw + 0.5, f"{name}: {t} in {vw}")
+        self.assertAlmostEqual(t["x"] + t["width"], m["x"] + m["width"], delta=1, msg="it ends at the meter's end edge")
+        self.assertEqual(pg.evaluate("document.documentElement.scrollWidth"), vw, "no sideways scroll")
+        self.assertEqual(pg.errs, [])
+
+    @per_browser
     def test_it_fits_a_phone_open_and_a_tap_opens_it(self, name, br):
         for width in (390, 320):
             pg = self.open(br, PAGE, width=width, height=800, touch=True)
