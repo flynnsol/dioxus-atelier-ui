@@ -645,22 +645,32 @@ mod tests {
     fn muted_and_accent_text_stay_readable_on_the_alternate_surface_and_the_soft_accent_fill() {
         // DAU-162: in some light palettes muted text on the alternate surface (a soft badge, an input group's addon) and
         // accent text on a soft accent badge fell to 4.1-4.49:1. The soft fill is the accent mixed into a surface, where
-        // the badges sit. (On the bare page background Emerald Lab's default accent text is 4.26:1; not covered here.)
+        // the badges sit, or into the page itself, where Emerald Lab's plain accent text was 4.26:1 (DAU-185); so the
+        // badge's text is the accent text with a share of the text colour mixed in, which moves it away from any fill.
         let soft = declarations(COMPONENTS_SRC, ".pill--soft.pill--accent");
-        assert!(soft.contains("color-mix(in srgb, var(--color-accent) 16%, transparent)"), "the fill below assumes 16%: {soft}");
+        let percent = |head: &str, tail: &str| -> f64 {
+            let p = soft.split(head).nth(1).and_then(|s| s.split(tail).next()).and_then(|p| p.parse::<f64>().ok());
+            p.unwrap_or_else(|| panic!("{head}N{tail} in {soft}")) / 100.0
+        };
+        let (fill, ink) = (percent("color-mix(in srgb, var(--color-accent) ", "%, transparent)"), percent("var(--color-accent-text) ", "%, var(--color-text))"));
+        let mix = |a: (f64, f64, f64), b: (f64, f64, f64), share: f64| {
+            (a.0 * share + b.0 * (1.0 - share), a.1 * share + b.1 * (1.0 - share), a.2 * share + b.2 * (1.0 - share))
+        };
         for (slug, label) in PALETTES {
             for dark in [false, true] {
                 let mode = if dark { "dark" } else { "light" };
                 let v = block_vars(PALETTES_SRC, &palette_selector(slug, dark));
                 let (bg, surface, alt, accent) = (get(&v, "--color-bg"), get(&v, "--color-surface"), get(&v, "--color-surface-alt"), get(&v, "--color-accent"));
-                let fill = (accent.0 * 0.16 + surface.0 * 0.84, accent.1 * 0.16 + surface.1 * 0.84, accent.2 * 0.16 + surface.2 * 0.84);
+                let badge = mix(get(&v, "--color-accent-text"), get(&v, "--color-text"), ink);
                 let checks = [
                     ("muted text", "the page", get(&v, "--color-text-muted"), bg),
                     ("muted text", "a surface", get(&v, "--color-text-muted"), surface),
                     ("muted text", "the alternate surface", get(&v, "--color-text-muted"), alt),
                     ("accent text", "the page", get(&v, "--color-accent-text"), bg),
                     ("accent text", "a surface", get(&v, "--color-accent-text"), surface),
-                    ("accent text", "the soft accent fill", get(&v, "--color-accent-text"), fill),
+                    ("soft badge text", "the soft accent fill on a surface", badge, mix(accent, surface, fill)),
+                    ("soft badge text", "the soft accent fill on the page", badge, mix(accent, bg, fill)),
+                    ("soft badge text", "the soft accent fill on the alternate surface", badge, mix(accent, alt, fill)),
                 ];
                 for (what, on_name, fg, on) in checks {
                     let c = contrast(fg, on);

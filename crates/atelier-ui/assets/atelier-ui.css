@@ -1042,7 +1042,7 @@ html:has(dialog.modal[open]) { overflow: hidden; scrollbar-gutter: stable; }
 .pill--solid { background: var(--color-text); border-color: var(--color-text); color: var(--color-bg); }
 .pill--solid.pill--accent { background: var(--color-accent); border-color: var(--color-accent); color: var(--color-accent-contrast); }
 .pill--soft { background: var(--color-surface-alt); border-color: transparent; color: var(--color-text-muted); }
-.pill--soft.pill--accent { background: color-mix(in srgb, var(--color-accent) 16%, transparent); border-color: transparent; color: var(--color-accent-text); }
+.pill--soft.pill--accent { background: color-mix(in srgb, var(--color-accent) 16%, transparent); border-color: transparent; color: color-mix(in srgb, var(--color-accent-text) 85%, var(--color-text)); }
 /* Status tones: text, solid and soft (a 12% tint) from the status tokens; tests keep each 4.5:1 in every palette. */
 .pill--success { color: var(--color-success); border-color: currentColor; }
 .pill--solid.pill--success { background: var(--color-success); border-color: var(--color-success); color: var(--color-bg); }

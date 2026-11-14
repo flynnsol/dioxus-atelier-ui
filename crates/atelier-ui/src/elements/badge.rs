@@ -199,7 +199,7 @@ mod tests {
             (".pill--solid", &["background: var(--color-text)", "color: var(--color-bg)"][..]),
             (".pill--solid.pill--accent", &["background: var(--color-accent)", "color: var(--color-accent-contrast)"][..]),
             (".pill--soft", &["background: var(--color-surface-alt)", "border-color: transparent"][..]),
-            (".pill--soft.pill--accent", &["var(--color-accent)", "color: var(--color-accent-text)"][..]),
+            (".pill--soft.pill--accent", &["var(--color-accent)", "color: color-mix(in srgb, var(--color-accent-text) 85%, var(--color-text))"][..]),
         ] {
             let rule = declarations(sel);
             for needle in needles {
