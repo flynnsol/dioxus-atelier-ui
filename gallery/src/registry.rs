@@ -41,6 +41,9 @@ pub enum EntryKind {
     HoverEffect,
     /// A set of CSS classes, not a component; the example uses each of these classes.
     CssClasses(&'static [&'static str]),
+    /// A page that composes these library components into one example, such as a whole chat; it is not a component
+    /// itself, and the example uses each of them.
+    Composition(&'static [&'static str]),
 }
 
 /// One component in the gallery.
@@ -177,6 +180,16 @@ pub fn all() -> &'static [Entry] {
         e("ModelSelector", Elements, "model-selector", "Two labelled menus in a row: one picks the model, the other how hard it thinks, each option with a line on what it is for."),
         e("ToastRegion", Elements, "toast-region", "A polite live region of queued toasts that go by themselves, pause on hover or focus and can carry an action."),
         e("MessageScroller", Elements, "message-scroller", "A transcript that stays pinned to the newest text while it streams and lets go when the reader scrolls up."),
+        Entry {
+            name: "Chat",
+            category: Elements,
+            slug: "chat",
+            summary: "A whole conversation built from the conversation components: a reply that thinks, calls a tool, cites and streams, under a prompt box.",
+            kind: EntryKind::Composition(&[
+                "MessageScroller", "Message", "Attachments", "Attachment", "Reasoning", "ToolCall", "InlineCitation", "CodeBlock", "Sources",
+                "Streaming", "Suggestions", "PromptInput",
+            ]),
+        },
         e("Drawer", Elements, "drawer", "A modal panel that slides in from any edge, keeps focus inside and closes on Escape, the backdrop or a drag."),
         e("Sheet", Elements, "sheet", "A bottom drawer with rounded top corners and a 44px handle that drags it closed on touch."),
         e("AlertDialog", Elements, "alert-dialog", "A confirm dialog that interrupts until it is answered, with focus on the safe answer; Escape cancels and a press outside does not."),
@@ -297,8 +310,22 @@ mod tests {
                         assert!(code.contains(&format!(r#"class: "{class}""#)), "{}: the example does not use {class}", entry.name);
                     }
                 }
+                EntryKind::Composition(parts) => {
+                    let code = crate::snippets::snippet(entry.slug).unwrap_or_else(|| panic!("{} has no example", entry.name));
+                    for part in parts {
+                        assert!(library.contains(*part), "{}: {part} is not a library component", entry.name);
+                        assert!(code.contains(&format!("{part} {{")), "{}: the example does not use {part}", entry.name);
+                    }
+                }
             }
         }
+    }
+
+    #[test]
+    fn the_chat_page_composes_the_conversation_components() {
+        let chat = find("elements", "chat").expect("a Chat entry");
+        let EntryKind::Composition(parts) = chat.kind else { panic!("Chat is a composition: {:?}", chat.kind) };
+        assert!(parts.len() >= 10, "{parts:?}");
     }
 
     #[test]

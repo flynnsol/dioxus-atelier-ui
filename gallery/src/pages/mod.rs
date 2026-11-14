@@ -97,6 +97,7 @@ mod tests {
                     effect.class().split_whitespace().map(String::from).collect()
                 }
                 EntryKind::Component => vec![format!("{} {{", entry.name)],
+                EntryKind::Composition(parts) => parts.iter().map(|p| format!("{p} {{")).collect(),
             };
             for u in uses {
                 assert!(code.contains(&u), "{slug}: the code does not use {u}: {code}");

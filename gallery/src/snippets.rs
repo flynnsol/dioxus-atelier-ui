@@ -57,6 +57,12 @@ mod tests {
                     assert!(code.contains(effect.class()), "{}: the snippet does not use {:?}: {code}", entry.name, effect.class());
                 }
                 EntryKind::Component => assert!(uses(code, entry.name), "{}: the snippet does not use it: {code}", entry.name),
+                // A page built from several components: its example uses each of them.
+                EntryKind::Composition(parts) => {
+                    for part in parts {
+                        assert!(uses(code, part), "{}: the snippet does not use {part}: {code}", entry.name);
+                    }
+                }
             }
         }
     }

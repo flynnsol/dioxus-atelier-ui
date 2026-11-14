@@ -22,6 +22,7 @@ pub mod calendar;
 pub mod card;
 pub mod chain_of_thought;
 pub mod chain_of_thought_step;
+pub mod chat;
 pub mod checkbox;
 pub mod checkpoint;
 pub mod code_block;
@@ -199,6 +200,7 @@ pub const PAGES: &[Page] = &[
     page!("model-selector", model_selector),
     page!("toast-region", toast_region),
     page!("message-scroller", message_scroller),
+    page!("chat", chat),
     page!("drawer", drawer),
     page!("sheet", sheet),
     page!("alert-dialog", alert_dialog),

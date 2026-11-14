@@ -164,7 +164,7 @@ Each gallery page lives in one file, so a new component touches only its own fil
    - `pub const MARKER: &str`, markup that only this page's demo renders;
    - a `#[cfg(test)] mod tests` for anything specific to this page.
 3. In `gallery/src/pages/<category>/mod.rs`, add `pub mod <slug>;` and a `page!("<slug>", <slug>),` row to `PAGES`. The route, `snippets::snippet`, `snippets::all` and the shared page tests all read `PAGES`, so the new page's marker, snippet and code checks run without further edits. (Hover effects share one demo and are rows in the `effects!` list in `gallery/src/pages/hover.rs` instead.)
-4. Add the registry line (name, category, slug, summary) to `gallery/src/registry.rs`, where it decides the sidebar, the URL and the previous and next links.
+4. Add the registry line (name, category, slug, summary) to `gallery/src/registry.rs`, where it decides the sidebar, the URL and the previous and next links. A page that composes several components instead of showing one, such as Elements' Chat (a whole conversation), is an `Entry` of kind `EntryKind::Composition` listing them; its example must use each.
 5. Run `cargo test -p gallery`.
 
 ## License
