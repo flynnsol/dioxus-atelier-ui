@@ -58,6 +58,7 @@ pub mod item_group;
 pub mod kbd;
 pub mod line_chart;
 pub mod logo_strip;
+pub mod marquee;
 pub mod menubar;
 pub mod message;
 pub mod message_scroller;
@@ -213,6 +214,7 @@ pub const PAGES: &[Page] = &[
     page!("hero", hero),
     page!("hero-stats", hero_stats),
     page!("logo-strip", logo_strip),
+    page!("marquee", marquee),
     page!("email-capture", email_capture),
     page!("stat-tile", stat_tile),
     page!("pricing-card", pricing_card),

@@ -194,6 +194,7 @@ pub fn all() -> &'static [Entry] {
         e("Hero", Elements, "hero", "The opening block of a page, with media beside, above, below or behind the text, or none."),
         e("HeroStats", Elements, "hero-stats", "A named row of key figures for a hero, each a value and a label, that can count up."),
         e("LogoStrip", Elements, "logo-strip", "A named row of logos or names, muted until hovered or focused."),
+        e("Marquee", Elements, "marquee", "A looping row of items that scrolls by itself, pauses on hover, on focus and with its Pause button, and holds still for reduced motion."),
         e("EmailCapture", Elements, "email-capture", "A labelled email field and button that checks the address and announces any problem."),
         e("StatTile", Elements, "stat-tile", "A key figure that counts up, with its label, a trend read as an arrow and words, coloured by whether the move is good, and helper text."),
         e("PricingCard", Elements, "pricing-card", "A plan card with a price, features marked included or not in words, a full-width call to action and a highlighted variant with a badge."),
