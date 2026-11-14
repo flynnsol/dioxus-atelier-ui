@@ -94,6 +94,7 @@ pub mod slider;
 pub mod sources;
 pub mod spinner;
 pub mod stack_trace;
+pub mod stat_tile;
 pub mod streaming;
 pub mod subagent_run;
 pub mod suggestion;
@@ -207,6 +208,7 @@ pub const PAGES: &[Page] = &[
     page!("hero-stats", hero_stats),
     page!("logo-strip", logo_strip),
     page!("email-capture", email_capture),
+    page!("stat-tile", stat_tile),
     page!("card", card),
     page!("section", section),
     page!("nav", nav),
