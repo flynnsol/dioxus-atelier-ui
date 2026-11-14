@@ -70,6 +70,12 @@ pub fn RadioGroup(
     #[props(default, into)] value: String,
     #[props(default)] disabled: bool,
     #[props(default)] id: String,
+    /// Ids of elements that describe the group, such as an error message.
+    #[props(default, into)]
+    describedby: String,
+    /// Marks the group `aria-invalid` (say why in the element `describedby` names).
+    #[props(default)]
+    invalid: bool,
     #[props(default)] onchange: EventHandler<String>,
 ) -> Element {
     let checked = options.iter().position(|o| o.value == value);
@@ -78,7 +84,13 @@ pub fn RadioGroup(
     let mut mounted: Signal<HashMap<String, Rc<MountedData>>> = use_signal(HashMap::new);
     let values: Vec<String> = options.iter().map(|o| o.value.clone()).collect();
     rsx! {
-        div { class: "radio-group", role: "radiogroup", aria_label: "{label}", id: non_empty(&id),
+        div {
+            class: "radio-group",
+            role: "radiogroup",
+            aria_label: "{label}",
+            id: non_empty(&id),
+            aria_describedby: non_empty(&describedby),
+            aria_invalid: if invalid { Some("true") } else { None },
             for (i, option) in options.into_iter().enumerate() {
                 button {
                     key: "{option.value}",

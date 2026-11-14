@@ -44,6 +44,12 @@ pub fn Field(
     #[props(default)] error: String,
     #[props(default)] required: bool,
     #[props(default)] disabled: bool,
+    /// Ids of more elements that describe the control, after the hint and error (such as an error shown elsewhere).
+    #[props(default)]
+    describedby: String,
+    /// Marks the control `aria-invalid` without an error of its own (one shown elsewhere, named in `describedby`).
+    #[props(default)]
+    invalid: bool,
     #[props(default)] oninput: EventHandler<String>,
 ) -> Element {
     let base = if id.is_empty() { format!("field-{}", current_scope_id().0) } else { id };
@@ -56,7 +62,8 @@ pub fn Field(
     if !error.is_empty() {
         described.push(error_id.clone());
     }
-    let invalid = !error.is_empty();
+    described.extend(describedby.split_whitespace().map(String::from));
+    let invalid = invalid || !error.is_empty();
     rsx! {
         div { class: "field",
             label { class: "field-label", r#for: "{base}", id: "{base}-label",

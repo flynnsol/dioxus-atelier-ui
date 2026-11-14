@@ -297,7 +297,7 @@ mod tests {
             assert_eq!(path.parse::<Route>().ok(), Some(entry.route()), "{path} does not parse to its route");
             let html = render_at(&path);
             assert!(!html.contains("Page not found"), "{path} is not found");
-            assert!(html.contains(&format!(">{}<", entry.name)) && html.contains(entry.summary), "{path}: {html}");
+            assert!(html.contains(&format!(">{}<", entry.name)) && html.contains(&crate::testing::ssr_escaped(entry.summary)), "{path}: {html}");
         }
     }
 

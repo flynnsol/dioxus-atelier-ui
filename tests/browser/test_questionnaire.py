@@ -118,6 +118,57 @@ class Questionnaire(harness.BrowserCase):
         self.assertEqual(pg.errs, [])
 
     @per_browser
+    def test_each_failure_is_announced_and_tied_to_its_control_and_back_ends_an_edit(self, name, br):
+        pg = self.open(br, PAGE)
+        error = pg.locator(FORM + " .questionnaire-error")
+        # Count the nodes put into the live region: one per failed attempt, even with the same message.
+        pg.evaluate("""() => { window.__errs = 0; new MutationObserver(m => m.forEach(r => window.__errs += r.addedNodes.length))
+            .observe(document.querySelector('#questionnaire-demo .questionnaire-error'), { childList: true }) }""")
+        # Enter on a radio chooses nothing and does not go on.
+        pg.locator(FORM + " [role=radio]").first.focus()
+        pg.keyboard.press("Enter")
+        expect(pg.locator(FORM + " .questionnaire-step")).to_have_text("Step 1 of 4")
+        for n in (1, 2):
+            self.next(pg).click()
+            expect(error).to_have_text("Choose an answer to go on.")
+            pg.wait_for_function("n => window.__errs === n", arg=n)
+        group = pg.locator(FORM + " [role=radiogroup]")
+        expect(group).to_have_attribute("aria-invalid", "true")
+        expect(group).to_have_attribute("aria-describedby", "questionnaire-demo-error")
+        # Other left blank: the box is marked and described; its draft survives choosing away and back.
+        pg.locator(FORM + " [role=radio]", has_text="Something else").click()
+        expect(group).not_to_have_attribute("aria-invalid", "true")
+        self.next(pg).click()
+        other = pg.locator("#questionnaire-demo-other")
+        expect(other).to_have_attribute("aria-invalid", "true")
+        expect(other).to_have_attribute("aria-describedby", "questionnaire-demo-error")
+        other.fill("  Zig  ")
+        pg.locator(FORM + " [role=radio]").first.click()
+        expect(other).to_have_count(0)
+        pg.locator(FORM + " [role=radio]", has_text="Something else").click()
+        expect(other).to_have_value("  Zig  ")
+        self.next(pg).click()
+        self.focused_heading(pg, "Which checks should run?")
+        pg.locator(FORM + " [role=checkbox]").first.click(); self.next(pg).click()
+        self.focused_heading(pg, "Which licence?")
+        pg.locator(FORM + " [role=radio]").first.click(); self.next(pg).click()
+        self.focused_heading(pg, "Review your answers")
+        # Edit the licence, then Back: the edit shortcut ends, so Next walks on step by step.
+        pg.get_by_role("button", name="Edit: Which licence?").click()
+        self.focused_heading(pg, "Which licence?")
+        expect(self.next(pg)).to_have_text("Back to the review")
+        pg.locator(FORM + " .questionnaire-actions").get_by_role("button", name="Back", exact=True).click()
+        self.focused_heading(pg, "Which checks should run?")
+        expect(self.next(pg)).to_have_text("Next")
+        self.next(pg).click()
+        self.focused_heading(pg, "Which licence?")
+        self.next(pg).click()
+        self.focused_heading(pg, "Review your answers")
+        self.next(pg).click()
+        expect(pg.locator("#questionnaire-sent")).to_have_text("Sent: language=other:Zig; checks=tests; licence=mit")
+        self.assertEqual(pg.errs, [])
+
+    @per_browser
     def test_each_step_fits_a_phone_with_44px_buttons(self, name, br):
         for width in (390, 320):
             pg = self.open(br, PAGE, width=width, height=800)

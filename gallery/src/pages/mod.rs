@@ -72,10 +72,6 @@ mod tests {
         assert!(find(Category::Elements, "nope").is_none());
     }
 
-    /// The snippet as the code block writes it into the HTML.
-    fn escaped(snippet: &str) -> String {
-        snippet.replace('&', "&amp;").replace('<', "&#60;").replace('>', "&#62;").replace('"', "&#34;").replace('\'', "&#39;")
-    }
 
     /// Built from every category's PAGES, so a new component's page is checked as soon as it is listed.
     #[test]
@@ -105,7 +101,7 @@ mod tests {
             for u in uses {
                 assert!(code.contains(&u), "{slug}: the code does not use {u}: {code}");
             }
-            assert!(code.contains(&format!("<code>{}</code>", escaped(own.snippet))), "{slug}: the code is not its own snippet: {code}");
+            assert!(code.contains(&format!("<code>{}</code>", crate::testing::ssr_escaped(own.snippet))), "{slug}: the code is not its own snippet: {code}");
         }
     }
 

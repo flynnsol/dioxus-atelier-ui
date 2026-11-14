@@ -41,7 +41,7 @@ pub(crate) fn sent_line(answers: &[Answer]) -> String {
         .iter()
         .map(|a| {
             let mut values = a.choices.clone();
-            values.extend(a.other.iter().map(|t| format!("other:{}", t.trim())));
+            values.extend(a.other.iter().map(|t| format!("other:{t}")));   // already trimmed by the Questionnaire
             format!("{}={}", a.question, values.join("+"))
         })
         .collect::<Vec<_>>()
@@ -74,7 +74,7 @@ mod tests {
     #[test]
     fn the_sent_line_lists_each_answer_and_its_other_text() {
         let answers = vec![
-            Answer { question: "language".into(), choices: vec![], other: Some(" Zig ".into()) },
+            Answer { question: "language".into(), choices: vec![], other: Some("Zig".into()) },
             Answer { question: "checks".into(), choices: vec!["tests".into(), "lint".into()], other: None },
         ];
         assert_eq!(sent_line(&answers), "language=other:Zig; checks=tests+lint");

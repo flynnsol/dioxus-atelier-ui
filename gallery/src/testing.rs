@@ -23,9 +23,27 @@ pub fn render_at(path: &str) -> String {
     dioxus_ssr::render(&vdom)
 }
 
+/// `text` as the server renderer writes it into the HTML (text and attribute values alike): `&`, `<`, `>`, `"` and
+/// `'` as numeric references. The one helper for every test that looks for a snippet or a summary in a page.
+pub fn ssr_escaped(text: &str) -> String {
+    text.replace('&', "&#38;").replace('<', "&#60;").replace('>', "&#62;").replace('"', "&#34;").replace('\'', "&#39;")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ssr_escaped_matches_what_the_renderer_writes() {
+        fn app() -> Element {
+            rsx! { p { title: "a & b < c > d ' e \" f", "a & b < c > d ' e \" f" } }
+        }
+        let mut vdom = VirtualDom::new(app);
+        vdom.rebuild_in_place();
+        let html = dioxus_ssr::render(&vdom);
+        let text = ssr_escaped("a & b < c > d ' e \" f");
+        assert_eq!(html, format!(r#"<p title="{text}">{text}</p>"#));
+    }
 
     fn count(html: &str, needle: &str) -> usize {
         html.matches(needle).count()

@@ -41,9 +41,6 @@ mod tests {
         (demo.to_string(), code.to_string())
     }
 
-    fn escaped(snippet: &str) -> String {
-        snippet.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&#34;").replace('\'', "&#39;")
-    }
 
     #[test]
     fn each_paired_widget_page_has_its_own_demo_marker_and_its_own_snippet() {
@@ -54,7 +51,7 @@ mod tests {
             assert!(!pair_demo.contains(marker), "{pair}: shows {slug}'s marker {marker}, so the two demos are the same");
             let own = snippets::snippet(slug).unwrap();
             assert_ne!(Some(own), snippets::snippet(pair), "{slug} and {pair} share a snippet");
-            assert!(code.contains(&format!("<code>{}</code>", escaped(own))), "{slug}: the code is not its own snippet: {code}");
+            assert!(code.contains(&format!("<code>{}</code>", crate::testing::ssr_escaped(own))), "{slug}: the code is not its own snippet: {code}");
             assert!(!demo.contains(r#"<pre class="code""#), "{slug}: code inside the demo");
         }
     }
