@@ -551,6 +551,7 @@ fn TextareaDemo() -> Element {
                     oninput: move |v: String| message.set(v),
                 }
                 p { class: "field-hint", id: "message-count", "{count} of {MESSAGE_LIMIT} characters" }
+                div { Button { id: "message-clear", disabled: count == 0, onclick: move |_| message.set(String::new()), "Clear" } }
                 span { class: "sr-only", id: "message-limit", aria_live: "polite", "{limit_notice(count)}" }
                 p { class: "field-error", id: "message-error", aria_live: "polite",
                     if over {

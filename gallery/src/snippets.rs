@@ -579,6 +579,7 @@ Textarea {
     oninput: move |v: String| message.set(v),
 }
 p { id: "message-count", "{count} of {LIMIT} characters" }   // no aria-live: it changes on every key
+Button { disabled: count == 0, onclick: move |_| message.set(String::new()), "Clear" }   // clears the box, typed or not
 span { class: "sr-only", aria_live: "polite", "{notice}" }
 p { id: "message-error", aria_live: "polite", if over { "Keep it to {LIMIT} characters." } }
 label { r#for: "summary", "Summary" }   // 4 rows by default, and a 7rem floor: fewer rows look the same

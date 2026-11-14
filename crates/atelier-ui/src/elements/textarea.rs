@@ -28,6 +28,9 @@ pub fn Textarea(
             disabled: if disabled { Some("true") } else { None },
             aria_invalid: if invalid { Some("true") } else { None },
             aria_describedby: non_empty(&describedby),
+            // A property, so a parent that changes `value` updates the box even once the user has typed; the
+            // text is for server rendering.
+            value: "{value}",
             oninput: move |e: FormEvent| oninput.call(e.value()),
             "{value}"
         }
@@ -51,6 +54,18 @@ mod tests {
         for attr in ["disabled", "required", "aria-invalid", "aria-describedby", "name="] {
             assert!(!html.contains(attr), "{attr} must be absent: {html}");
         }
+    }
+
+    #[test]
+    fn the_value_is_bound_as_a_property_and_kept_as_text_for_server_rendering() {
+        // The web renderer assigns `value` as the `.value` property, so a parent that changes `value` (a Clear
+        // button, a limit) updates the box even after the user has typed; text content alone stops counting then.
+        fn app() -> Element {
+            rsx! { Textarea { id: "msg", value: "Hi there" } }
+        }
+        let html = render(app);
+        assert!(html.contains(r#"value="Hi there""#), "the value property: {html}");
+        assert!(html.contains(">Hi there</textarea>"), "the text for server rendering: {html}");
     }
 
     #[test]
