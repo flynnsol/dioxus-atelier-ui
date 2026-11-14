@@ -127,12 +127,18 @@ fn ChatDemo() -> Element {
         let this = *run.peek();
         spawn(async move {
             loop {
-                let _ = document::eval("await new Promise((r) => setTimeout(r, 50)); dioxus.send(true);").recv::<bool>().await;
+                let ticked = document::eval("await new Promise((r) => setTimeout(r, 50)); dioxus.send(true);").recv::<bool>().await.is_ok();
                 if *run.peek() != this {
                     break;
                 }
                 let mut list = turns.write();
                 let Some(last) = list.last_mut() else { break };
+                // No timer (the script failed or the page is going away): show the whole reply and stop, rather than
+                // spin through the words with no wait.
+                if !ticked {
+                    last.shown = word_count(last.reply);
+                    break;
+                }
                 last.shown += 1;
                 if !last.streaming() {
                     break;

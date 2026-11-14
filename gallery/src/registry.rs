@@ -314,7 +314,7 @@ mod tests {
                     let code = crate::snippets::snippet(entry.slug).unwrap_or_else(|| panic!("{} has no example", entry.name));
                     for part in parts {
                         assert!(library.contains(*part), "{}: {part} is not a library component", entry.name);
-                        assert!(code.contains(&format!("{part} {{")), "{}: the example does not use {part}", entry.name);
+                        assert!(crate::snippets::uses(code, part), "{}: the example does not use {part} as a whole name", entry.name);
                     }
                 }
             }
@@ -325,7 +325,13 @@ mod tests {
     fn the_chat_page_composes_the_conversation_components() {
         let chat = find("elements", "chat").expect("a Chat entry");
         let EntryKind::Composition(parts) = chat.kind else { panic!("Chat is a composition: {:?}", chat.kind) };
-        assert!(parts.len() >= 10, "{parts:?}");
+        assert_eq!(
+            parts,
+            [
+                "MessageScroller", "Message", "Attachments", "Attachment", "Reasoning", "ToolCall", "InlineCitation", "CodeBlock", "Sources",
+                "Streaming", "Suggestions", "PromptInput",
+            ]
+        );
     }
 
     #[test]

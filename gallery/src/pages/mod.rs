@@ -97,7 +97,13 @@ mod tests {
                     effect.class().split_whitespace().map(String::from).collect()
                 }
                 EntryKind::Component => vec![format!("{} {{", entry.name)],
-                EntryKind::Composition(parts) => parts.iter().map(|p| format!("{p} {{")).collect(),
+                // Each part as a whole name, so `Message {` is not found in `Message` only as part of `MessageScroller`.
+                EntryKind::Composition(parts) => {
+                    for part in parts {
+                        assert!(crate::snippets::uses(code, part), "{slug}: the code does not use {part}: {code}");
+                    }
+                    vec![]
+                }
             };
             for u in uses {
                 assert!(code.contains(&u), "{slug}: the code does not use {u}: {code}");

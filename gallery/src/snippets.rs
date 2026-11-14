@@ -17,6 +17,14 @@ pub fn all() -> Vec<&'static str> {
     Category::ALL.iter().flat_map(|c| pages(*c)).map(|p| p.snippet).collect()
 }
 
+/// Whether `code` writes `name {` as a whole name: `Input {` is not found in `PromptInput {`. For the tests that
+/// check an example uses a component.
+#[cfg(test)]
+pub(crate) fn uses(code: &str, name: &str) -> bool {
+    let call = format!("{name} {{");
+    code.match_indices(&call).any(|(i, _)| code[..i].chars().next_back().is_none_or(|c| !c.is_alphanumeric() && c != '_'))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -24,12 +32,6 @@ mod tests {
     use crate::pages::{elements, foundations, hover};
     use crate::registry::EntryKind;
     use atelier_ui::prelude::Hover;
-
-    /// Whether `code` writes `name {` as a whole name: `Input {` is not found in `PromptInput {`.
-    fn uses(code: &str, name: &str) -> bool {
-        let call = format!("{name} {{");
-        code.match_indices(&call).any(|(i, _)| code[..i].chars().next_back().is_none_or(|c| !c.is_alphanumeric() && c != '_'))
-    }
 
     #[test]
     fn a_name_is_only_found_whole() {
