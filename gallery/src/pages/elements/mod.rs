@@ -4,6 +4,7 @@ use super::{page, Page};
 use dioxus::prelude::*;
 
 pub mod alert;
+pub mod alert_dialog;
 pub mod aspect_ratio;
 pub mod attachment;
 pub mod attachments;
@@ -135,6 +136,7 @@ pub const PAGES: &[Page] = &[
     page!("message-scroller", message_scroller),
     page!("drawer", drawer),
     page!("sheet", sheet),
+    page!("alert-dialog", alert_dialog),
     page!("aspect-ratio", aspect_ratio),
     page!("kbd", kbd),
     page!("field", field),

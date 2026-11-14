@@ -1,6 +1,7 @@
 //! Core elements: the everyday building blocks, driven by tokens.
 
 mod alert;
+mod alert_dialog;
 mod aspect_ratio;
 mod attachment;
 mod avatar;
@@ -61,6 +62,7 @@ mod tooltip;
 mod trace;
 
 pub use alert::{Alert, AlertTone};
+pub use alert_dialog::AlertDialog;
 pub use aspect_ratio::AspectRatio;
 pub use attachment::{format_size, Attachment, AttachmentKind, Attachments};
 pub use avatar::{Avatar, AvatarGroup, AvatarPerson, AvatarSize};

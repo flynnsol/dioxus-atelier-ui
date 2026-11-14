@@ -153,6 +153,7 @@ pub fn all() -> &'static [Entry] {
         e("MessageScroller", Elements, "message-scroller", "A transcript that stays pinned to the newest text while it streams and lets go when the reader scrolls up."),
         e("Drawer", Elements, "drawer", "A modal panel that slides in from any edge, keeps focus inside and closes on Escape, the backdrop or a drag."),
         e("Sheet", Elements, "sheet", "A bottom drawer with rounded top corners and a 44px handle that drags it closed on touch."),
+        e("AlertDialog", Elements, "alert-dialog", "A confirm dialog that interrupts until it is answered, with focus on the safe answer; Escape cancels and a press outside does not."),
         e("AspectRatio", Elements, "aspect-ratio", "Keeps its children at a fixed shape as the width changes."),
         e("Kbd", Elements, "kbd", "A keyboard key or shortcut."),
         e("Field", Elements, "field", "A labelled form control with a hint and an error message."),
