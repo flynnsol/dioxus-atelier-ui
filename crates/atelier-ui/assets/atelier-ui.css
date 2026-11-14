@@ -2556,6 +2556,7 @@ html:has(dialog.modal[open]) { overflow: hidden; scrollbar-gutter: stable; }
 .terminal-line + .terminal-line--command { margin-block-start: var(--space-2); }
 .terminal-prompt { color: var(--color-accent-text); user-select: none; }
 .terminal-line--error { color: var(--color-danger); }
+.terminal-line--trimmed { color: var(--color-text-muted); font-style: italic; }
 .ansi-bold { font-weight: 700; }
 .ansi-dim { color: var(--color-text-muted); }
 .ansi-black { color: var(--color-text-muted); }

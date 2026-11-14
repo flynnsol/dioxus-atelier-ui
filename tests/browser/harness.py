@@ -3,7 +3,9 @@
 By default it builds a release gallery (`dx build --release --web`) and serves it with a fallback to
 index.html, so deep links like /elements/kbd work. To reuse a running `dx serve`, set
 GALLERY_URL=http://localhost:8080. Other settings: ATELIER_UI_TARGET_DIR (build output, outside the repo),
-ATELIER_CHROME (a Chromium binary), ATELIER_FIREFOX (a Firefox binary).
+ATELIER_CHROME (a Chromium binary), ATELIER_FIREFOX (a Firefox binary), and ATELIER_DEBUG_BUILD=1, which builds
+and serves a debug gallery (`dx build --web`) instead, so the debug-only checks in Dioxus (such as the one that a
+list does not mix keyed and unkeyed nodes) run: `ATELIER_DEBUG_BUILD=1 .venv/bin/python tests/browser/test_terminal.py`.
 
 Each test module calls `start()` from its setUpModule and `stop()` from its tearDownModule. The build, server
 and browsers start once per process, however many modules use them, and close once, when the process exits, so
@@ -33,10 +35,12 @@ def _find(patterns):
 def _serve():
     """Builds the gallery and serves it on a free port; returns its URL."""
     target = Path(os.environ.get("ATELIER_UI_TARGET_DIR", Path(tempfile.gettempdir()) / "atelier-ui-target"))
-    subprocess.run(["dx", "build", "--release", "--web"], cwd=ROOT / "gallery", check=True,
+    debug = os.environ.get("ATELIER_DEBUG_BUILD") == "1"
+    profile = "debug" if debug else "release"
+    subprocess.run(["dx", "build", "--web"] + ([] if debug else ["--release"]), cwd=ROOT / "gallery", check=True,
                    env={**os.environ, "CARGO_TARGET_DIR": str(target)},
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    public = next(target.glob("dx/gallery/release/web/public"))
+    public = next(target.glob(f"dx/gallery/{profile}/web/public"))
 
     class SpaHandler(http.server.SimpleHTTPRequestHandler):
         def __init__(self, *a, **k):
@@ -118,6 +122,12 @@ FIT_JS = """() => { const fill = document.querySelector('.component-page-demo-fi
   return { right, width: document.documentElement.clientWidth, scroll: document.documentElement.scrollWidth, shortest: Math.min(...heights) } }"""
 
 
+# A clipboard that keeps what is written to it in window.__copied (Firefox's driver cannot read the real one, and
+# Chromium's needs permissions granted before the page opens).
+CLIPBOARD_STUB = """Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+  writeText: text => { window.__copied = text; return Promise.resolve() }, readText: () => Promise.resolve(window.__copied || '') } })"""
+
+
 class BrowserCase(unittest.TestCase):
     REDUCED = "no-preference"
 
@@ -130,12 +140,15 @@ class BrowserCase(unittest.TestCase):
         self.assertLessEqual(fit["scroll"], fit["width"], where)
         self.assertGreaterEqual(fit["shortest"], 43.99, where)
 
-    def open(self, browser, path, width=1280, height=900, reduced=None, touch=False):
+    def open(self, browser, path, width=1280, height=900, reduced=None, touch=False, clipboard=False):
         """A new page at `path` in its own context (closed after the test), with page errors in `pg.errs`. `touch`
-        makes it a phone: a touch screen, and a mobile viewport in Chromium (Firefox's driver has no is_mobile)."""
+        makes it a phone: a touch screen, and a mobile viewport in Chromium (Firefox's driver has no is_mobile).
+        `clipboard` installs CLIPBOARD_STUB before the page loads, so a test reads what was copied in either browser."""
         kw = {"has_touch": True, **({"is_mobile": True} if browser.browser_type.name == "chromium" else {})} if touch else {}
         ctx = browser.new_context(viewport={"width": width, "height": height}, reduced_motion=reduced or self.REDUCED, **kw)
         self.addCleanup(ctx.close)
+        if clipboard:
+            ctx.add_init_script(CLIPBOARD_STUB)
         pg = ctx.new_page()
         pg.errs = []
         pg.on("pageerror", lambda e: pg.errs.append(str(e)))

@@ -6,13 +6,15 @@ pub const MARKER: &str = r#"aria-label="Shell output""#;
 
 pub const SNIPPET: &str = r#"let mut lines = use_signal(|| vec![TerminalLine::command("cargo test")]);
 // As output arrives, add each chunk; an escape cut off at a chunk's end is finished by the next.
-// lines.with_mut(|l| terminal_push(l, "test parse ... \x1b[32mok\x1b[0m\n"));
+// terminal_push(&mut lines.write(), "test parse ... \x1b[32mok\x1b[0m\n");
 
 Terminal {
     label: "Shell",      // the header, and "Shell output" names the log
     prompt: "$",         // before each command
     running: true,       // "Running" and a caret after the last line
     max_height: "14rem", // then it scrolls, sticking to the bottom until you scroll up
+    max_lines: 5_000,    // the scrollback kept; older lines are trimmed with a note
+    announce: true,      // new lines are read politely; false for a stream too busy to read
     lines: lines(),
 }
 // TerminalLine::output and ::error take ANSI colours, drawn from the tokens; Copy copies the plain text."#;
@@ -82,7 +84,7 @@ mod tests {
 
     #[test]
     fn the_chunks_add_up_to_the_whole_run_even_with_escapes_cut_in_two() {
-        let text = terminal_text(&lines_after(CHUNKS.len()), "$");
+        let text = terminal_text(&lines_after(CHUNKS.len()), "$", 10_000);
         assert!(text.contains("test ansi::strips_unknown ... ok\n") && text.contains("copies_plain_text ... ok\n"), "{text}");
         assert!(text.ends_with("test result: ok. 5 passed; 0 failed (finished in 0.04s)"), "{text}");
         assert!(!text.contains('\x1b'), "{text}");

@@ -1,5 +1,8 @@
 //! A terminal: a command and its streaming output, with ANSI colours mapped to the tokens.
 
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use dioxus::prelude::*;
 
 use super::clipboard::{copy_texts, use_copy};
@@ -122,10 +125,14 @@ fn escape_at(s: &str) -> Escape {
             }
             Escape::Unfinished
         }
-        // A character set choice takes one more byte.
-        Some(b'(' | b')' | b'*' | b'+') => {
-            if bytes.len() > 2 { Escape::Whole(2 + s[2..].chars().next().map_or(1, char::len_utf8), None) } else { Escape::Unfinished }
-        }
+        // A lone ESC before another escape, a line break or any control: drop the ESC alone and read on from there.
+        Some(&b) if b.is_ascii_control() => Escape::Whole(1, None),
+        // A character set choice takes one more byte (unless that is a control, which is read on its own).
+        Some(b'(' | b')' | b'*' | b'+') => match bytes.get(2) {
+            None => Escape::Unfinished,
+            Some(b) if b.is_ascii_control() => Escape::Whole(2, None),
+            Some(_) => Escape::Whole(2 + s[2..].chars().next().map_or(1, char::len_utf8), None),
+        },
         Some(_) => Escape::Whole(1 + s[1..].chars().next().map_or(1, char::len_utf8), None),
     }
 }
@@ -160,17 +167,48 @@ fn apply_sgr(style: &mut AnsiStyle, params: &str) {
 /// A streaming ANSI parser: feed it chunks as they arrive and it returns the styled text so far. The style carries
 /// from chunk to chunk, and an escape sequence cut off at the end of a chunk is held until the next one completes
 /// it (or dropped once it passes 512 bytes). Only SGR (colours, bold, dim, reset) is drawn; every other escape
-/// sequence is removed, as are carriage returns and control characters other than newline and tab.
-#[derive(Clone, Debug, Default)]
+/// sequence is removed, as are control characters other than newline and tab.
+///
+/// A carriage return followed by a newline is a newline. A lone carriage return goes back to the start of the line,
+/// as a progress bar uses it: the text of that line before it is dropped and the text after it kept. That reaches
+/// back only within one call to `feed` (what an earlier call returned is not taken back); a carriage return at the
+/// very end of a chunk waits for the next one, to see whether a newline follows.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct AnsiParser {
     style: AnsiStyle,
     pending: String,
+}
+
+/// A lone carriage return: drops the text of the current line so far, in `text` and back through `out`.
+fn carriage_return(out: &mut Vec<AnsiSpan>, text: &mut String) {
+    if let Some(at) = text.rfind('\n') {
+        text.truncate(at + 1);
+        return;
+    }
+    text.clear();
+    while let Some(last) = out.last_mut() {
+        match last.text.rfind('\n') {
+            Some(at) => {
+                last.text.truncate(at + 1);
+                return;
+            }
+            None => {
+                out.pop();
+            }
+        }
+    }
 }
 
 impl AnsiParser {
     /// A parser in the default style.
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Ends a line: an escape or carriage return left unfinished at its end is dropped, so it cannot run on into the
+    /// next line. The style carries on.
+    pub fn end_line(&mut self) {
+        self.pending.clear();
     }
 
     /// Parses the next chunk, returning its text in styled runs (adjacent runs of one style joined, none empty).
@@ -180,6 +218,21 @@ impl AnsiParser {
         let mut text = String::new();
         let mut rest = input.as_str();
         while let Some(c) = rest.chars().next() {
+            if c == '\r' {
+                match rest.as_bytes().get(1) {
+                    None => {
+                        self.pending = "\r".to_string();
+                        break;
+                    }
+                    Some(b'\n') => {}
+                    Some(_) => {
+                        push_span(&mut out, std::mem::take(&mut text), self.style);
+                        carriage_return(&mut out, &mut text);
+                    }
+                }
+                rest = &rest[1..];
+                continue;
+            }
             if c == ESC {
                 match escape_at(rest) {
                     Escape::Whole(len, sgr) => {
@@ -281,26 +334,64 @@ impl TerminalLine {
 }
 
 /// Adds a chunk of streamed output to `lines`: the text up to the first newline joins the last line if that is an
-/// output line still open, and each newline opens a new one. An escape cut off at the end of a chunk is completed by
-/// the next, since a line is parsed whole when it is drawn. An open, empty last line is not drawn.
+/// output line still open, and each newline opens a new one (a `\r\n` closes a line like a `\n`). An escape cut off at
+/// the end of a chunk is completed by the next, since a line is parsed whole when it is drawn. An open, empty last
+/// line is not drawn.
 pub fn terminal_push(lines: &mut Vec<TerminalLine>, chunk: &str) {
     let mut parts = chunk.split('\n');
     let first = parts.next().unwrap_or_default();
     match lines.last_mut() {
         Some(last) if last.kind == TerminalLineKind::Output => last.text.push_str(first),
-        _ if first.is_empty() && chunk.is_empty() => {}
+        _ if chunk.is_empty() => {}
         _ => lines.push(TerminalLine::output(first)),
     }
-    lines.extend(parts.map(TerminalLine::output));
+    for part in parts {
+        if let Some(last) = lines.last_mut().filter(|l| l.text.ends_with('\r')) {
+            last.text.pop();
+        }
+        lines.push(TerminalLine::output(part));
+    }
 }
 
-/// The lines as plain text, as the copy button copies them: commands after `prompt` and a space, escapes removed.
-pub fn terminal_text(lines: &[TerminalLine], prompt: &str) -> String {
+/// The lines to show with at most `max_lines` (at least one): how many of the oldest are dropped, and the rest.
+pub(crate) fn kept_lines(lines: &[TerminalLine], max_lines: usize) -> (usize, &[TerminalLine]) {
+    let dropped = lines.len().saturating_sub(max_lines.max(1));
+    (dropped, &lines[dropped..])
+}
+
+/// The marker shown in place of the dropped lines: "… 3 earlier lines trimmed".
+pub(crate) fn trimmed_marker(dropped: usize) -> String {
+    format!("\u{2026} {dropped} earlier {} trimmed", if dropped == 1 { "line" } else { "lines" })
+}
+
+/// `spans` cut to at most `max_chars` characters, with "…" after them when anything was cut.
+pub(crate) fn cap_spans(mut spans: Vec<AnsiSpan>, max_chars: usize) -> Vec<AnsiSpan> {
+    let mut left = max_chars;
+    for (i, span) in spans.iter_mut().enumerate() {
+        let n = span.text.chars().count();
+        if n > left {
+            let end = span.text.char_indices().nth(left).map_or(span.text.len(), |(at, _)| at);
+            span.text.truncate(end);
+            span.text.push('\u{2026}');
+            spans.truncate(i + 1);
+            return spans;
+        }
+        left -= n;
+    }
+    spans
+}
+
+/// The lines as plain text, as the copy button copies them: commands after `prompt` and a space, escapes removed, a
+/// line longer than `max_chars` cut with "…".
+pub fn terminal_text(lines: &[TerminalLine], prompt: &str, max_chars: usize) -> String {
     let mut text: Vec<String> = lines
         .iter()
-        .map(|l| match l.kind {
-            TerminalLineKind::Command => format!("{prompt} {}", l.text),
-            _ => strip_ansi(&l.text),
+        .map(|l| {
+            let plain = match l.kind {
+                TerminalLineKind::Command => format!("{prompt} {}", l.text),
+                _ => strip_ansi(&l.text),
+            };
+            cap_spans(vec![AnsiSpan { text: plain, style: AnsiStyle::default() }], max_chars).remove(0).text
         })
         .collect();
     if text.last().is_some_and(String::is_empty) {
@@ -309,46 +400,76 @@ pub fn terminal_text(lines: &[TerminalLine], prompt: &str) -> String {
     text.join("\n")
 }
 
+/// The lines parsed so far and the parser after each (a line ended), so a render parses only the lines that changed:
+/// the new ones, and the open last one that grew.
+#[derive(Default)]
+pub(crate) struct LineCache {
+    lines: Vec<TerminalLine>,
+    parsed: Vec<(Vec<AnsiSpan>, AnsiParser)>,
+}
+
 /// The styled runs of every line, with one parser running through the output and reset at each command, so a colour
-/// left on at the end of a line carries on into the next, as in a real terminal.
-fn styled_lines(lines: &[TerminalLine]) -> Vec<(TerminalLineKind, Vec<AnsiSpan>)> {
-    let mut parser = AnsiParser::new();
-    let mut out = Vec::with_capacity(lines.len());
-    for line in lines {
-        if line.kind == TerminalLineKind::Command {
+/// left on at the end of a line carries on into the next, as in a real terminal; an unfinished escape does not. Lines
+/// the cache already holds, unchanged, are not parsed again. An open, empty last output line is left out.
+pub(crate) fn styled_lines(cache: &mut LineCache, lines: &[TerminalLine]) -> Vec<(TerminalLineKind, Vec<AnsiSpan>)> {
+    let same = cache.lines.iter().zip(lines).take_while(|(a, b)| a == b).count();
+    cache.lines.truncate(same);
+    cache.parsed.truncate(same);
+    let mut parser = cache.parsed.last().map(|(_, p)| p.clone()).unwrap_or_default();
+    for line in &lines[same..] {
+        let spans = if line.kind == TerminalLineKind::Command {
             parser = AnsiParser::new();
-            out.push((line.kind, vec![AnsiSpan { text: line.text.clone(), style: AnsiStyle::default() }]));
+            vec![AnsiSpan { text: line.text.clone(), style: AnsiStyle::default() }]
         } else {
-            out.push((line.kind, parser.feed(&line.text)));
-        }
+            let spans = parser.feed(&line.text);
+            parser.end_line();
+            spans
+        };
+        cache.lines.push(line.clone());
+        cache.parsed.push((spans, parser.clone()));
     }
+    let mut out: Vec<_> = lines.iter().zip(&cache.parsed).map(|(l, (spans, _))| (l.kind, spans.clone())).collect();
     if out.last().is_some_and(|(kind, spans)| *kind != TerminalLineKind::Command && spans.is_empty()) {
         out.pop();
     }
     out
 }
 
+/// `value` when it is safe to write into a style attribute as a length (`14rem`, `calc(50vh - 2rem)`): only
+/// lowercase letters, digits, `.`, `%`, `(`, `)`, `+`, `-` and spaces, so nothing can end the declaration.
+pub(crate) fn safe_css_length(value: &str) -> Option<&str> {
+    let ok = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || ".%()+- ".contains(c);
+    (!value.trim().is_empty() && value.chars().all(ok)).then_some(value)
+}
+
 /// A command line and its streaming output with scrollback, such as `Terminal { running: true, lines: vec![
 /// TerminalLine::command("cargo test"), TerminalLine::output("\x1b[32mok\x1b[0m")] }`.
 ///
 /// A header with the `label` ("Terminal"), "Running" while `running`, and a 44px copy button; under it the output, a
-/// monospace `role="log"` (so new lines are read politely) that is a tab stop named "{label} output", so the
-/// keyboard can scroll it. It grows to `--terminal-max-height` (20rem by default; set `max_height` or the variable)
-/// and then scrolls. Long lines wrap, so a phone never scrolls sideways. Commands follow the `prompt` ("$"); output
-/// may carry ANSI SGR colours, bold and dim, each drawn from a token (see [`AnsiColor::class`]); other escapes are
-/// removed. While `running`, a caret (the [`Streaming`](super::Streaming) caret, still for reduced motion) follows
-/// the last line.
+/// monospace `role="log"` that is a tab stop named "{label} output", so the keyboard can scroll it. New lines are read
+/// politely; set `announce: false` for a stream too busy to read (`aria-live="off"`). It grows to
+/// `--terminal-max-height` (20rem by default; set `max_height`, a CSS length, or the variable) and then scrolls. Long
+/// lines wrap, so a phone never scrolls sideways. Commands follow the `prompt` ("$"); output may carry ANSI SGR
+/// colours, bold and dim, each drawn from a token (see [`AnsiColor::class`]); other escapes are removed, and a lone
+/// carriage return rewrites its line, as a progress bar does. Error lines start with a visually hidden "error:".
+/// While `running`, a caret (the [`Streaming`](super::Streaming) caret, still for reduced motion) follows the last
+/// line.
 ///
-/// It sticks to the bottom: as lines arrive it stays scrolled to the newest, until the reader scrolls up; scrolling
-/// back to the bottom sticks it again. The copy button copies the plain text (see [`terminal_text`]), then reads
-/// "Copied" for two seconds and a polite live region says so, as [`CodeBlock`](super::CodeBlock) does. Add streamed
-/// chunks with [`terminal_push`]. Colours come from tokens.
+/// The scrollback keeps the newest `max_lines` (5,000) and says how many earlier lines were trimmed; a line longer
+/// than `max_line_chars` (10,000) is cut with "…". Lines are parsed once and kept, so a render parses only the lines
+/// that changed. It sticks to the bottom: as lines arrive it stays scrolled to the newest, until the reader scrolls
+/// up; scrolling back to the bottom sticks it again. The copy button copies the plain text of the kept lines (see
+/// [`terminal_text`]), then reads "Copied" for two seconds and a polite live region says so, as
+/// [`CodeBlock`](super::CodeBlock) does. Add streamed chunks with [`terminal_push`]. Colours come from tokens.
 #[component]
 pub fn Terminal(
     lines: Vec<TerminalLine>,
     #[props(into, default = "Terminal".to_string())] label: String,
     #[props(into, default = "$".to_string())] prompt: String,
     #[props(default)] running: bool,
+    #[props(default = true)] announce: bool,
+    #[props(default = 5_000)] max_lines: usize,
+    #[props(default = 10_000)] max_line_chars: usize,
     #[props(default, into)] max_height: String,
     #[props(default)] id: String,
 ) -> Element {
@@ -357,12 +478,24 @@ pub fn Terminal(
     let (result, copy_text) = use_copy();
     let mut pinned = use_signal(|| true);
     let mut last_top = use_signal(|| 0.0_f64);
+    let cache = use_hook(|| Rc::new(RefCell::new(LineCache::default())));
     let (button_text, announcement, state) = copy_texts(result());
-    let text = terminal_text(&lines, &prompt);
-    let styled = styled_lines(&lines);
+    let (dropped, kept) = kept_lines(&lines, max_lines);
+    let styled = styled_lines(&mut cache.borrow_mut(), kept);
     let count = styled.len();
-    let style = (!max_height.is_empty()).then(|| format!("--terminal-max-height: {max_height};"));
+    let kept: Rc<Vec<TerminalLine>> = Rc::new(kept.to_vec());
+    let style = safe_css_length(&max_height).map(|h| format!("--terminal-max-height: {h};"));
     let follow = follow_script(&output_id);
+    let copy = {
+        let prompt = prompt.clone();
+        move |_| {
+            let mut text = terminal_text(&kept, &prompt, max_line_chars);
+            if dropped > 0 {
+                text = format!("{}\n{text}", trimmed_marker(dropped));
+            }
+            copy_text.call(text);
+        }
+    };
     rsx! {
         div { class: "terminal", id: "{base}",
             div { class: "terminal-header",
@@ -375,7 +508,7 @@ pub fn Terminal(
                     r#type: "button",
                     aria_label: "{button_text} {label} output",
                     "data-state": state,
-                    onclick: move |_| copy_text.call(text.clone()),
+                    onclick: copy,
                     "{button_text}"
                 }
             }
@@ -383,6 +516,7 @@ pub fn Terminal(
                 class: "terminal-output",
                 id: "{output_id}",
                 role: "log",
+                aria_live: if announce { None } else { Some("off") },
                 aria_label: "{label} output",
                 tabindex: "0",
                 "data-pinned": "{pinned}",
@@ -399,9 +533,12 @@ pub fn Terminal(
                         pinned.set(next);
                     }
                 },
+                if dropped > 0 {
+                    div { class: "terminal-line terminal-line--trimmed", "{trimmed_marker(dropped)}" }
+                }
                 for (i, (kind, spans)) in styled.into_iter().enumerate() {
                     div {
-                        key: "{i}",
+                        key: "{dropped + i}",
                         class: match kind {
                             TerminalLineKind::Command => "terminal-line terminal-line--command",
                             TerminalLineKind::Output => "terminal-line",
@@ -411,12 +548,12 @@ pub fn Terminal(
                             span { class: "terminal-prompt", "{prompt}" }
                             " "
                         }
-                        for (j, s) in spans.into_iter().enumerate() {
-                            if s.style == AnsiStyle::default() {
-                                "{s.text}"
-                            } else {
-                                span { key: "{j}", class: span_class(&s.style), "{s.text}" }
-                            }
+                        if kind == TerminalLineKind::Error {
+                            span { class: "sr-only", "error: " }
+                        }
+                        // Every run is a keyed span, plain text included: a list must not mix keyed and unkeyed nodes.
+                        for (j, s) in cap_spans(spans, max_line_chars).into_iter().enumerate() {
+                            span { key: "{j}", class: Some(span_class(&s.style)).filter(|c| !c.is_empty()), "{s.text}" }
                         }
                         if running && i + 1 == count {
                             span { class: "streaming-marker streaming-marker--caret", aria_hidden: "true" }
@@ -492,19 +629,143 @@ mod tests {
         assert_eq!(p.feed("\x1b[0"), []);
         assert_eq!(p.feed("m\x1b]0;ti"), []);
         assert_eq!(p.feed("tle\x07end"), [plain("end")]);
-        // Every split of one string parses the same as the whole.
-        let whole = "a\x1b[1;31mb\x1b]0;t\x07c\x1b[0md\x1b[2Ke";
-        for at in 0..=whole.len() {
-            let mut p = AnsiParser::new();
-            let mut got = p.feed(&whole[..at]);
-            got.extend(p.feed(&whole[at..]));
-            assert_eq!(strip_text(&got), "abcde", "split at {at}");
-            assert_eq!(got.iter().filter(|s| s.style.fg == Some(Red)).map(|s| s.text.as_str()).collect::<String>(), "bc", "split at {at}");
-        }
     }
 
-    fn strip_text(spans: &[AnsiSpan]) -> String {
-        spans.iter().map(|s| s.text.as_str()).collect()
+    /// Joins adjacent runs of one style, so two chunks' spans compare with one whole parse.
+    fn joined(spans: Vec<AnsiSpan>) -> Vec<AnsiSpan> {
+        let mut out = Vec::new();
+        for s in spans {
+            push_span(&mut out, s.text, s.style);
+        }
+        out
+    }
+
+    #[test]
+    fn every_split_of_every_input_parses_as_the_whole() {
+        let inputs = [
+            "a\x1b[1;31mb\x1b]0;t\x07c\x1b[0md\x1b[2Ke",
+            "x\x1b]8;;http://a\x1b\\link\x1b]8;;\x1b\\y",       // OSC ended by ST, which a split can cut between ESC and \
+            "\x1b[38;5;196mred?\x1b[32mgreen",                  // a 256-colour code and its argument
+            "\x1b[38;2;10;20;30;1mbold\x1b[0m",                 // a true colour and its three
+            "\x1b(Bcharset\x1b)0x",                             // charset choices
+            "caf\u{e9} \u{1f980} \x1b[35mna\u{ef}ve\x1b[0m \u{4e2d}", // non-ASCII, wide and four-byte characters
+            "a\r\nb\r\n", // CR LF, which a split can cut in two (a lone CR only rewrites within one chunk: tested below)
+            "\x1b\x1b[31mred\x1b\nnext",                        // a lone ESC before an escape and before a newline
+        ];
+        for whole in inputs {
+            let expected = parse_ansi(whole);
+            for (at, _) in whole.char_indices().chain([(whole.len(), ' ')]) {
+                let mut p = AnsiParser::new();
+                let mut got = p.feed(&whole[..at]);
+                got.extend(p.feed(&whole[at..]));
+                assert_eq!(joined(got), expected, "{whole:?} split at {at}");
+            }
+        }
+        assert_eq!(parse_ansi("x\x1b]8;;http://a\x1b\\link\x1b]8;;\x1b\\y"), [plain("xlinky")]);
+        assert_eq!(parse_ansi("\x1b[38;2;10;20;30;1mbold\x1b[0m"), [span("bold", None, true, false)]);
+    }
+
+    #[test]
+    fn a_lone_carriage_return_rewrites_its_line_and_crlf_is_a_newline() {
+        assert_eq!(parse_ansi("50%\r75%\r100%"), [plain("100%")]);
+        assert_eq!(parse_ansi("keep\n50%\r100%"), [plain("keep\n100%")], "only the current line is rewritten");
+        assert_eq!(parse_ansi("a\r\nb"), [plain("a\nb")]);
+        assert_eq!(parse_ansi("\x1b[31mred\x1b[0m wait\rdone"), [plain("done")], "styled runs of the line go too");
+        assert_eq!(parse_ansi("x\n\x1b[32mok\x1b[0m\r\x1b[31mno"), [plain("x\n"), span("no", Some(Red), false, false)]);
+        assert_eq!(parse_ansi("trailing\r"), [plain("trailing")], "a final CR waits for the next chunk");
+        let mut p = AnsiParser::new();
+        assert_eq!(p.feed("10%\r"), [plain("10%")]);
+        assert_eq!(p.feed("\nnext"), [plain("\nnext")], "CR then LF across chunks is one newline");
+        assert_eq!(strip_ansi("a\r\nb\r\n"), "a\nb\n");
+        assert_eq!(terminal_text(&[TerminalLine::output("10%\r20%\r30%")], "$", 100), "30%", "the copy text too");
+    }
+
+    #[test]
+    fn a_lone_esc_never_swallows_a_newline_or_the_next_escape() {
+        assert_eq!(parse_ansi("a\x1b\nb"), [plain("a\nb")]);
+        assert_eq!(parse_ansi("\x1b\x1b[31mr"), [span("r", Some(Red), false, false)]);
+        assert_eq!(parse_ansi("\x1b(\nx"), [plain("\nx")], "nor does a charset choice");
+    }
+
+    #[test]
+    fn an_unfinished_escape_at_a_line_end_does_not_run_into_the_next_line() {
+        let lines = [TerminalLine::output("one\x1b[3"), TerminalLine::output("1mtwo")];
+        let styled = styled_lines(&mut LineCache::default(), &lines);
+        assert_eq!(styled[0].1, [plain("one")]);
+        assert_eq!(styled[1].1, [plain("1mtwo")], "the cut escape is dropped, not finished by the next line");
+        let carried = styled_lines(&mut LineCache::default(), &[TerminalLine::output("\x1b[31mred"), TerminalLine::output("still")]);
+        assert_eq!(carried[1].1, [span("still", Some(Red), false, false)], "a style still carries on");
+    }
+
+    #[test]
+    fn the_cache_parses_only_what_changed() {
+        let mut cache = LineCache::default();
+        let mut lines = vec![TerminalLine::command("ls"), TerminalLine::output("\x1b[32ma")];
+        let first = styled_lines(&mut cache, &lines);
+        terminal_push(&mut lines, "b\nc");
+        let second = styled_lines(&mut cache, &lines);
+        assert_eq!(second[1].1, [span("ab", Some(Green), false, false)], "the open line grew and was parsed again");
+        assert_eq!(second[2].1, [span("c", Some(Green), false, false)]);
+        assert_eq!(first[0], second[0]);
+        assert_eq!(styled_lines(&mut cache, &lines), styled_lines(&mut LineCache::default(), &lines), "a cached parse equals a fresh one");
+        lines[0] = TerminalLine::command("pwd");
+        assert_eq!(styled_lines(&mut cache, &lines), styled_lines(&mut LineCache::default(), &lines), "and after an edit to an early line");
+    }
+
+    #[test]
+    fn the_scrollback_keeps_the_newest_lines_and_cuts_long_ones() {
+        let lines: Vec<_> = (0..5).map(|i| TerminalLine::output(format!("{i}"))).collect();
+        let (dropped, kept) = kept_lines(&lines, 3);
+        assert_eq!((dropped, kept.len(), kept[0].text.as_str()), (2, 3, "2"));
+        assert_eq!(kept_lines(&lines, 0).0, 4, "at least one line is kept");
+        assert_eq!(kept_lines(&lines, 99).0, 0);
+        assert_eq!(trimmed_marker(1), "\u{2026} 1 earlier line trimmed");
+        assert_eq!(trimmed_marker(2), "\u{2026} 2 earlier lines trimmed");
+        let cut = cap_spans(vec![plain("ab"), span("cdef", Some(Red), false, false), plain("gh")], 4);
+        assert_eq!(cut, [plain("ab"), span("cd\u{2026}", Some(Red), false, false)]);
+        assert_eq!(cap_spans(vec![plain("\u{e9}\u{e9}\u{e9}")], 2), [plain("\u{e9}\u{e9}\u{2026}")], "cut on characters, not bytes");
+        assert_eq!(cap_spans(vec![plain("abc")], 3), [plain("abc")]);
+    }
+
+    #[test]
+    fn a_max_height_that_could_break_out_of_the_style_is_ignored() {
+        assert_eq!(safe_css_length("14rem"), Some("14rem"));
+        assert_eq!(safe_css_length("calc(50vh - 2rem)"), Some("calc(50vh - 2rem)"));
+        for bad in ["", " ", "1rem; color: red", "1rem}body{x:y", "url(x)\"", "10REM"] {
+            assert_eq!(safe_css_length(bad), None, "{bad:?}");
+        }
+        fn app() -> Element {
+            rsx! { Terminal { max_height: "1rem; background: red", lines: vec![] } }
+        }
+        assert!(!render(app).contains("background: red"));
+    }
+
+    /// Dioxus checks in debug builds (as these tests run) that a list does not mix keyed and unkeyed nodes; a list is
+    /// only diffed on a second render, so this renders twice, with changed lines in between.
+    #[test]
+    fn it_renders_and_rerenders_in_a_debug_build() {
+        use std::cell::Cell;
+        thread_local!(static STEP: Cell<usize> = const { Cell::new(0) });
+        fn app() -> Element {
+            let step = STEP.with(Cell::get);
+            // The first output line changes its runs every render (plain and coloured), so its list is diffed.
+            let first = if step.is_multiple_of(2) { "plain \x1b[31mred\x1b[0m plain".to_string() } else { format!("\x1b[32m{step}\x1b[0m plain") };
+            let mut lines = vec![TerminalLine::command("ls"), TerminalLine::output(first)];
+            for i in 0..step {
+                terminal_push(&mut lines, &format!("\n\x1b[3{i}mline {i}\x1b[0m and text"));
+            }
+            lines.push(TerminalLine::error("oops"));
+            rsx! { Terminal { running: step.is_multiple_of(2), max_lines: if step < 4 { 100 } else { 4 }, lines } }
+        }
+        let mut vdom = VirtualDom::new(app);
+        vdom.rebuild_in_place();
+        for step in 1..5 {
+            STEP.with(|s| s.set(step));
+            vdom.mark_dirty(ScopeId::APP);
+            vdom.render_immediate(&mut dioxus::core::NoOpMutations);
+        }
+        let html = dioxus_ssr::render(&vdom);
+        assert!(html.contains("earlier lines trimmed") && html.contains(r#"<span class="sr-only">error: </span>"#), "{html}");
     }
 
     #[test]
@@ -529,7 +790,8 @@ mod tests {
         assert_eq!(span_class(&AnsiStyle { fg: Some(Blue), bold: true, dim: true }), "ansi-blue ansi-bold ansi-dim");
         assert_eq!(span_class(&AnsiStyle::default()), "");
         let lines = vec![TerminalLine::command("cargo test"), TerminalLine::output("\x1b[32mok\x1b[0m"), TerminalLine::error("boom")];
-        assert_eq!(terminal_text(&lines, "$"), "$ cargo test\nok\nboom");
+        assert_eq!(terminal_text(&lines, "$", 100), "$ cargo test\nok\nboom");
+        assert_eq!(terminal_text(&[TerminalLine::output("abcdef")], "$", 3), "abc\u{2026}", "a long line is cut");
     }
 
     #[test]
@@ -564,9 +826,9 @@ mod tests {
         assert!(html.contains(r#"<span class="terminal-title">Terminal</span>"#), "{html}");
         assert!(html.contains(r#"<button class="terminal-copy" type="button" aria-label="Copy Terminal output" data-state="idle">Copy</button>"#), "{html}");
         assert!(html.contains(r#"<div class="terminal-output" id="t-output" role="log" aria-label="Terminal output" tabindex="0" data-pinned="true">"#), "{html}");
-        assert!(html.contains(r#"<div class="terminal-line terminal-line--command"><span class="terminal-prompt">$</span> cargo test</div>"#), "{html}");
-        assert!(html.contains(r#"<div class="terminal-line"><span class="ansi-green">ok</span> done</div>"#), "{html}");
-        assert!(html.contains(r#"<div class="terminal-line terminal-line--error">warning: unused</div>"#), "{html}");
+        assert!(html.contains(r#"<div class="terminal-line terminal-line--command"><span class="terminal-prompt">$</span> <span>cargo test</span></div>"#), "{html}");
+        assert!(html.contains(r#"<div class="terminal-line"><span class="ansi-green">ok</span><span> done</span></div>"#), "{html}");
+        assert!(html.contains(r#"<div class="terminal-line terminal-line--error"><span class="sr-only">error: </span><span>warning: unused</span></div>"#), "{html}");
         assert_eq!(html.matches(r#"<div class="terminal-line"#).count(), 3, "the open, empty last line is not drawn: {html}");
         assert!(html.contains(r#"<p class="sr-only" aria-live="polite"></p>"#), "{html}");
         assert!(!html.contains("streaming-marker") && !html.contains("terminal-status"), "{html}");
@@ -580,7 +842,15 @@ mod tests {
         let html = render(running);
         assert!(html.contains(r#"<span class="terminal-status">Running</span>"#), "{html}");
         assert!(html.contains(r#"<span class="streaming-marker streaming-marker--caret" aria-hidden="true"></span>"#), "{html}");
-        assert!(html.contains(r#"aria-label="Build output""#) && html.contains(">%</span> make"), "{html}");
+        assert!(html.contains(r#"aria-label="Build output""#) && html.contains(">%</span> <span>make</span>"), "{html}");
+    }
+
+    #[test]
+    fn announce_false_turns_the_log_quiet() {
+        fn quiet() -> Element {
+            rsx! { Terminal { id: "q", announce: false, lines: vec![] } }
+        }
+        assert!(render(quiet).contains(r#"id="q-output" role="log" aria-live="off""#));
     }
 
     /// The lengths the terminal may write itself, each with its reason; everything else comes from a token.

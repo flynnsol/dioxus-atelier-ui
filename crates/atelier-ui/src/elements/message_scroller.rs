@@ -29,8 +29,25 @@ pub fn scroller_jump_behavior(reduced_motion: bool) -> &'static str {
     if reduced_motion { "instant" } else { "smooth" }
 }
 
+/// `s` made safe inside a single-quoted JavaScript string: backslashes, quotes and the line terminators (`\n`, `\r`,
+/// U+2028 and U+2029, which would end the string) are escaped.
 pub(crate) fn js_str(s: &str) -> String {
-    s.replace('\\', "\\\\").replace('\'', "\\'")
+    s.replace('\\', "\\\\")
+        .replace('\'', "\\'")
+        .replace('\n', "\\n")
+        .replace('\r', "\\r")
+        .replace('\u{2028}', "\\u2028")
+        .replace('\u{2029}', "\\u2029")
+}
+
+#[cfg(test)]
+mod js_str_tests {
+    #[test]
+    fn js_str_escapes_quotes_backslashes_and_every_line_terminator() {
+        assert_eq!(super::js_str(r"a'b\c"), r"a\'b\\c");
+        assert_eq!(super::js_str("a\nb\rc\u{2028}d\u{2029}e"), "a\\nb\\rc\\u2028d\\u2029e");
+        assert_eq!(super::js_str("plain-id_1"), "plain-id_1");
+    }
 }
 
 /// Watches the region and, while it is pinned, keeps it at the bottom as content arrives. Installed once.

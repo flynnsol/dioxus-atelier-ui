@@ -79,9 +79,12 @@ class Terminal(harness.BrowserCase):
         pg.wait_for_function("([sel, n]) => document.querySelectorAll(sel + ' .terminal-line').length > n", arg=[LOG, before])
         self.at_bottom(pg)
         # The run finishes: "Running" and the caret go; the escapes cut across chunks were put back together.
-        for _ in range(3):
-            if pg.locator("#terminal-more").is_enabled():
-                pg.click("#terminal-more")
+        # Stream the rest: each click waits for its lines before the next, until the button turns itself off.
+        while pg.locator("#terminal-more").is_enabled():
+            before = self.lines(pg)
+            pg.click("#terminal-more")
+            pg.wait_for_function("([sel, n]) => document.querySelectorAll(sel + ' .terminal-line').length > n || document.querySelector('#terminal-more').disabled", arg=[LOG, before])
+        expect(pg.locator("#terminal-more")).to_be_disabled()
         expect(pg.locator("#terminal-demo .terminal-status")).to_have_count(0)
         expect(pg.locator(LOG + " .streaming-marker")).to_have_count(0)
         expect(pg.locator(LOG)).to_contain_text("test ansi::strips_unknown ... ok")
@@ -90,9 +93,7 @@ class Terminal(harness.BrowserCase):
 
     @per_browser
     def test_copy_copies_the_plain_text_and_says_so(self, name, br):
-        pg = self.open(br, PAGE)
-        if name == "chromium":
-            pg.context.grant_permissions(["clipboard-read", "clipboard-write"])
+        pg = self.open(br, PAGE, clipboard=True)
         copy = pg.locator("#terminal-demo .terminal-copy")
         expect(copy).to_have_attribute("aria-label", "Copy Shell output")
         copy.focus()
@@ -100,11 +101,10 @@ class Terminal(harness.BrowserCase):
         expect(copy).to_have_text("Copied")
         expect(copy).to_have_attribute("aria-label", "Copied Shell output")
         expect(pg.locator("#terminal-demo p.sr-only[aria-live=polite]")).to_have_text("Copied to the clipboard")
-        if name == "chromium":
-            text = pg.evaluate("navigator.clipboard.readText()")
-            self.assertTrue(text.startswith("$ ./colours.sh\nblack red green"), text)
-            self.assertIn("$ cargo test\n   Compiling atelier-ui", text)
-            self.assertNotIn("\x1b", text)
+        text = pg.evaluate("window.__copied")
+        self.assertTrue(text.startswith("$ ./colours.sh\nblack red green"), text)
+        self.assertIn("$ cargo test\n   Compiling atelier-ui", text)
+        self.assertNotIn("\x1b", text)
         expect(copy).to_have_text("Copy", timeout=5000)
         expect(pg.locator("#terminal-demo p.sr-only[aria-live=polite]")).to_have_text("")
         self.assertEqual(pg.errs, [])

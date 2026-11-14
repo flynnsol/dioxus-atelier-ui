@@ -4,10 +4,20 @@
 
 use dioxus::prelude::*;
 
-/// Writes the text it is sent to the clipboard, reports whether that worked, then (2s later) that the
-/// confirmation can go.
+/// Writes the text it is sent to the clipboard and reports whether that worked, then (2s later) that the
+/// confirmation can go. Where `navigator.clipboard` is missing or refuses (a page served over plain http, say), it
+/// falls back to selecting the text in a hidden textarea and `document.execCommand('copy')`.
 const COPY_SCRIPT: &str = r#"const text = await dioxus.recv();
-try { await navigator.clipboard.writeText(text); dioxus.send(true); } catch (e) { dioxus.send(false); }
+const fallback = () => {
+  const area = document.createElement('textarea');
+  area.value = text; area.setAttribute('readonly', ''); area.style.position = 'fixed'; area.style.opacity = '0';
+  document.body.appendChild(area); area.select();
+  let ok = false; try { ok = document.execCommand('copy'); } catch (e) {}
+  area.remove(); return ok;
+};
+let ok = false;
+try { await navigator.clipboard.writeText(text); ok = true; } catch (e) { ok = fallback(); }
+dioxus.send(ok);
 await new Promise((r) => setTimeout(r, 2000));
 dioxus.send(true);"#;
 
@@ -21,18 +31,34 @@ pub(crate) fn copy_texts(result: Option<bool>) -> (&'static str, &'static str, &
     }
 }
 
-/// The last copy's result (see [`copy_texts`]) and a callback that copies its text.
+/// Whether a copy's two-second reset still applies: only the latest copy's does, so a second click is not cut short
+/// by the first one's timer.
+pub(crate) fn copy_reset_applies(generation: u64, latest: u64) -> bool {
+    generation == latest
+}
+
+/// The last copy's result (see [`copy_texts`]) and a callback that copies its text. When the script cannot run or
+/// answer (no `eval`), the copy reports failure.
 pub(crate) fn use_copy() -> (Signal<Option<bool>>, Callback<String>) {
     let mut result = use_signal(|| None::<bool>);
+    let mut latest = use_signal(|| 0u64);
     let copy = use_callback(move |text: String| {
+        let generation = *latest.peek() + 1;
+        latest.set(generation);
         spawn(async move {
             let mut eval = document::eval(COPY_SCRIPT);
-            let _ = eval.send(text);
-            if let Ok(ok) = eval.recv::<bool>().await {
+            let sent = eval.send(text).is_ok();
+            let ok = match eval.recv::<bool>().await {
+                Ok(ok) => sent && ok,
+                Err(_) => false,
+            };
+            if copy_reset_applies(generation, *latest.peek()) {
                 result.set(Some(ok));
             }
             let _ = eval.recv::<bool>().await;
-            result.set(None);
+            if copy_reset_applies(generation, *latest.peek()) {
+                result.set(None);
+            }
         });
     });
     (result, copy)
@@ -49,5 +75,17 @@ mod tests {
         let (text, said, state) = copy_texts(Some(false));
         assert_eq!((text, state), ("Copy failed", "failed"));
         assert!(said.contains("by hand"), "{said}");
+    }
+
+    #[test]
+    fn only_the_latest_copy_resets_the_confirmation() {
+        assert!(copy_reset_applies(3, 3));
+        assert!(!copy_reset_applies(2, 3), "an earlier click's timer leaves a later click's Copied alone");
+    }
+
+    #[test]
+    fn the_script_falls_back_to_a_textarea_and_reports_failure() {
+        assert!(COPY_SCRIPT.contains("navigator.clipboard.writeText(text)") && COPY_SCRIPT.contains("execCommand('copy')"));
+        assert!(COPY_SCRIPT.contains("dioxus.send(ok)"));
     }
 }
