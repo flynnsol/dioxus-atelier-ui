@@ -22,7 +22,7 @@ const SPEEDS: [(RevealSpeed, &str); 3] = [
 ];
 
 const CARDS: [(&str, &str); 3] = [
-    ("Reveal", "Fades and rises once when scrolled into view."),
+    ("Once on scroll", "Fades and rises the first time it scrolls into view."),
     (
         "Stagger",
         "Siblings enter one after another through an index.",

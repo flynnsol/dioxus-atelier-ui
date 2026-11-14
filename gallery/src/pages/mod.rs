@@ -122,10 +122,6 @@ mod tests {
         }
     }
 
-    /// Categories whose demos are not checked yet. The Motion demos keep their headings on purpose: their rows (such
-    /// as Spotlight, Tilt and Reveal) add information rather than repeat the page title.
-    const DEMO_HEADING_CHECK_SKIPS: [Category; 1] = [Category::Motion];
-
     /// The text of every `<h1>`..`<h6>` in `html`, in order, tags stripped.
     fn headings(html: &str) -> Vec<String> {
         let mut out = Vec::new();
@@ -165,7 +161,8 @@ mod tests {
 
     #[test]
     fn no_demo_heading_repeats_its_page_title_or_summary() {
-        for entry in registry::all().iter().filter(|e| !DEMO_HEADING_CHECK_SKIPS.contains(&e.category)) {
+        // Every category, Motion included (DAU-186).
+        for entry in registry::all() {
             assert!(find(entry.category, entry.slug).is_some(), "{} has no demo", entry.slug);
             let html = render_at(&entry.route().to_string());
             let demo = html.split(r#"class="component-page-demo""#).nth(1).unwrap_or_else(|| panic!("{} has no demo", entry.slug));
