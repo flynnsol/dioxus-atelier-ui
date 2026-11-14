@@ -4553,3 +4553,35 @@ a.item-main[href], button.item-main:not(:disabled) { cursor: pointer; }
 .pricing-card-cta { margin-top: auto; padding-top: var(--space-2); }
 .pricing-card-cta > * { width: 100%; justify-content: center; text-align: center; }
 /* end PricingCard */
+
+/* Testimonial: a figure on a surface. A decorative quote mark, the quote (wrapping however long its words), then the
+   caption: the avatar beside the name and role. Large is for one quote on its own (--text-quote, the quote's own size,
+   from the body size); compact is body-size text for a grid. The caption sits at the foot, so cards side by side line
+   their captions up. Tokens only; nothing moves. */
+.testimonial {
+  --text-quote: calc(var(--text-body) * 1.375);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+  margin: 0;
+  padding: var(--space-6);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+.testimonial-mark { width: var(--space-8); height: var(--space-6); color: var(--color-accent-text); }
+.testimonial-quote { display: grid; gap: var(--space-3); margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.testimonial-quote p { margin: 0; }
+.testimonial--large .testimonial-quote { font-family: var(--font-display); font-size: var(--text-quote); line-height: 1.4; }
+.testimonial-caption { display: flex; align-items: center; margin-top: auto; gap: var(--space-3); min-width: 0; }
+.testimonial-avatar { flex: none; display: grid; }
+.testimonial-person { display: grid; gap: var(--space-1); min-width: 0; overflow-wrap: anywhere; }
+.testimonial-name { font-weight: 600; }
+.testimonial-role { color: var(--color-text-muted); font-size: var(--text-small); }
+@media (min-width: 48rem) {
+  .testimonial--large { gap: var(--space-6); padding: var(--space-8); }
+  .testimonial--large .testimonial-mark { width: var(--space-12); height: var(--space-8); }
+}
+/* end Testimonial */

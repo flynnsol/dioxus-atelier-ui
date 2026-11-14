@@ -105,6 +105,7 @@ pub mod table;
 pub mod task;
 pub mod terminal;
 pub mod test_results;
+pub mod testimonial;
 pub mod textarea;
 pub mod theme_toggle;
 pub mod toast_region;
@@ -211,6 +212,7 @@ pub const PAGES: &[Page] = &[
     page!("email-capture", email_capture),
     page!("stat-tile", stat_tile),
     page!("pricing-card", pricing_card),
+    page!("testimonial", testimonial),
     page!("card", card),
     page!("section", section),
     page!("nav", nav),

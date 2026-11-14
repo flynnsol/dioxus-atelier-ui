@@ -196,6 +196,7 @@ pub fn all() -> &'static [Entry] {
         e("EmailCapture", Elements, "email-capture", "A labelled email field and button that checks the address and announces any problem."),
         e("StatTile", Elements, "stat-tile", "A key figure that counts up, with its label, a trend read as an arrow and words, coloured by whether the move is good, and helper text."),
         e("PricingCard", Elements, "pricing-card", "A plan card with a price, features marked included or not in words, a full-width call to action and a highlighted variant with a badge."),
+        e("Testimonial", Elements, "testimonial", "A quote in a figure with the person's avatar, name and role in its caption, large or compact, with a decorative quote mark."),
         e("Card", Elements, "card", "A surface that groups related content."),
         e("Section", Elements, "section", "A full-width page band in a base, surface or accent tone."),
         e("Nav", Elements, "nav", "The site header with brand, links and actions, collapsing on a phone: a bar, centred, floating or minimal."),
