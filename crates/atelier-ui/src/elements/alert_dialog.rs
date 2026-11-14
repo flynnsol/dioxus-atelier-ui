@@ -59,6 +59,7 @@ pub fn AlertDialog(
             aria_modal: "true",
             aria_labelledby: "{base}-title",
             aria_describedby: "{base}-description",
+            "data-dialog": dialog.key(),
             onmounted: move |e| dialog.mounted(&e),
             onkeydown: move |e: KeyboardEvent| dialog.trap_tab(&e),
             // Escape: keep `open` in charge and let the owner close it.
@@ -121,7 +122,7 @@ mod tests {
         }
         let html = render(app);
         assert!(
-            html.starts_with(r#"<dialog class="alert-dialog" id="del" role="alertdialog" aria-modal="true" aria-labelledby="del-title" aria-describedby="del-description">"#),
+            html.starts_with(r#"<dialog class="alert-dialog" id="del" role="alertdialog" aria-modal="true" aria-labelledby="del-title" aria-describedby="del-description" data-dialog="dialog-"#),
             "{html}"
         );
         assert!(html.contains(r#"<h2 class="alert-dialog-title" id="del-title">Delete this project?</h2>"#), "{html}");

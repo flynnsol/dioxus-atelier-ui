@@ -92,8 +92,9 @@ pub(crate) fn type_ahead(labels: &[&str], from: usize, buffer: &str) -> Option<u
         .find(|&i| labels[i].to_lowercase().starts_with(&needle))
 }
 
-/// Milliseconds from a steady clock, for the type-ahead timeout. Only keyboard events need it, and
-/// those only happen in the browser. Shared with DropdownMenu.
+/// Milliseconds from a steady clock, for the type-ahead timeout and a drag's speed: `performance.now()` in wasm, and
+/// natively (desktop, where keys and pointers arrive too) the time since the first call. Shared with DropdownMenu,
+/// TreeView and Drawer.
 pub(crate) fn now_ms() -> f64 {
     #[cfg(target_arch = "wasm32")]
     {
@@ -101,7 +102,8 @@ pub(crate) fn now_ms() -> f64 {
     }
     #[cfg(not(target_arch = "wasm32"))]
     {
-        0.0
+        static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+        START.get_or_init(std::time::Instant::now).elapsed().as_secs_f64() * 1000.0
     }
 }
 
@@ -339,6 +341,15 @@ pub fn Select(
 mod tests {
     use super::*;
     use crate::elements::render;
+
+    #[test]
+    fn off_the_browser_the_clock_still_runs_so_type_ahead_forgets_old_keys() {
+        // Desktop delivers keys too: a stopped clock would keep every key ever typed in the buffer.
+        let start = now_ms();
+        std::thread::sleep(std::time::Duration::from_millis(30));
+        let later = now_ms();
+        assert!(later - start >= 30.0, "{start} then {later}");
+    }
 
     fn plans() -> Vec<SelectOption> {
         vec![SelectOption::new("free", "Free"), SelectOption::new("pro", "Pro"), SelectOption::new("team", "Team")]

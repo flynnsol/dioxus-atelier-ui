@@ -157,6 +157,34 @@ impl CivilDate {
     pub const EPOCH: Self = Self { year: 1970, month: 1, day: 1 };
 }
 
+/// The webview's local date as `[year, month, day]`, for a Calendar off wasm (desktop).
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+const LOCAL_DATE_JS: &str = "const d = new Date(); return [d.getFullYear(), d.getMonth() + 1, d.getDate()];";
+
+/// The date [`LOCAL_DATE_JS`] reports, if it is one.
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+fn local_date([year, month, day]: [i32; 3]) -> Option<CivilDate> {
+    CivilDate::new(year, u8::try_from(month).ok()?, u8::try_from(day).ok()?)
+}
+
+/// `given`, or the clock's date. Natively that is the UTC date, so in a webview (desktop) the Calendar asks the
+/// webview once for the reader's local date and uses it from then on (effects never run on a server).
+fn use_today(given: Option<CivilDate>) -> CivilDate {
+    let local = use_signal(|| None::<CivilDate>);
+    #[cfg(not(target_arch = "wasm32"))]
+    use_effect(move || {
+        let mut local = local;
+        if given.is_none() {
+            spawn(async move {
+                if let Some(day) = document::eval(LOCAL_DATE_JS).join::<[i32; 3]>().await.ok().and_then(local_date) {
+                    local.set(Some(day));
+                }
+            });
+        }
+    });
+    given.or(local()).unwrap_or_else(CivilDate::today)
+}
+
 /// The browser's clock, for [`CivilDate::today`], through the global `Date` (no js-sys dependency).
 #[cfg(target_arch = "wasm32")]
 mod clock {
@@ -311,7 +339,7 @@ pub fn Calendar(
     #[props(default)] id: String,
 ) -> Element {
     let base = if id.is_empty() { format!("calendar-{}", dioxus::core::current_scope_id().0) } else { id };
-    let today = today.unwrap_or_else(CivilDate::today);
+    let today = use_today(today);
     // Open ends are the first and last dates there are, so the month buttons stop at 0000-01 and 9999-12.
     let (min, max) = (Some(min.unwrap_or(CivilDate::MIN)), Some(max.unwrap_or(CivilDate::MAX)));
     let mut focus = use_signal(|| clamp_date(value.unwrap_or(today), min, max));
@@ -435,6 +463,14 @@ mod tests {
     use super::*;
     use crate::elements::render;
     use crate::styles::css;
+
+    #[test]
+    fn off_wasm_today_comes_from_the_webviews_local_clock() {
+        // Natively the clock gives the UTC date; a desktop webview knows the reader's local one.
+        assert_eq!(LOCAL_DATE_JS, "const d = new Date(); return [d.getFullYear(), d.getMonth() + 1, d.getDate()];");
+        assert_eq!(local_date([2026, 3, 9]), CivilDate::new(2026, 3, 9));
+        assert_eq!(local_date([2026, 13, 9]), None, "nonsense from the webview is ignored");
+    }
 
     fn d(y: i32, m: u8, day: u8) -> CivilDate {
         CivilDate::new(y, m, day).unwrap()

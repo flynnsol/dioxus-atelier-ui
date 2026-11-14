@@ -120,4 +120,13 @@ mod tests {
         assert!(html.contains(r#"class="sr-only""#) && html.contains("12,500"));
         assert!(html.contains(r#"aria-hidden="true""#), "animated number hidden from AT");
     }
+
+    #[test]
+    fn off_the_browser_the_visible_number_is_the_final_one_from_the_start() {
+        // Server and desktop have no tween (dioxus-motion is wasm32-only): never a 0 that does not count up.
+        fn app() -> Element {
+            rsx! { CountUp { target: 12500 } }
+        }
+        assert!(render(app).contains(r#"<span aria-hidden="true">12,500</span>"#), "{}", render(app));
+    }
 }

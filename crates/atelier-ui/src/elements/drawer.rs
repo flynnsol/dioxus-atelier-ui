@@ -5,6 +5,7 @@
 use dioxus::core::current_scope_id;
 use dioxus::prelude::*;
 
+use super::select::now_ms;
 use crate::widgets::use_native_dialog;
 
 /// The edge a drawer slides in from. Start and End follow the writing direction.
@@ -36,15 +37,6 @@ pub fn should_close(distance: f64, size: f64, velocity: f64) -> bool {
         return false;
     }
     (size > 0.0 && distance >= size / 3.0) || velocity >= 0.5
-}
-
-/// Milliseconds from a steady clock, for the release speed of a drag.
-fn now_ms() -> f64 {
-    #[cfg(all(target_arch = "wasm32", feature = "web"))]
-    if let Some(p) = web_sys::window().and_then(|w| w.performance()) {
-        return p.now();
-    }
-    0.0
 }
 
 /// A modal panel from one edge: `Drawer { open, onclose, side: DrawerSide::Start, label: "Menu", .. }`.
@@ -97,6 +89,7 @@ pub fn Drawer(
     rsx! {
         dialog {
             class,
+            "data-dialog": dialog.key(),
             aria_labelledby: "{title_id}",
             style: if drag() > 0.0 { "--drawer-drag: {drag}px;" },
             onmounted: move |e| dialog.mounted(&e),
