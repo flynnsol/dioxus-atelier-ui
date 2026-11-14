@@ -31,6 +31,7 @@ pub mod drawer;
 pub mod email_capture;
 pub mod empty_state;
 pub mod field;
+pub mod flow_chart;
 pub mod footer;
 pub mod hero;
 pub mod hero_stats;
@@ -120,6 +121,7 @@ pub const PAGES: &[Page] = &[
     page!("bar-chart", bar_chart),
     page!("line-chart", line_chart),
     page!("area-chart", area_chart),
+    page!("flow-chart", flow_chart),
     page!("calendar", calendar),
     page!("date-picker", date_picker),
     page!("item", item),

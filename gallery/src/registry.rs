@@ -126,6 +126,7 @@ pub fn all() -> &'static [Entry] {
         e("BarChart", Elements, "bar-chart", "Grouped or stacked bars in SVG with a value axis, a legend, patterned series, a tooltip, arrow keys and a data table."),
         e("LineChart", Elements, "line-chart", "A line through the values of each series, broken at gaps, with a marker shape and dash per series, arrow keys and a data table."),
         e("AreaChart", Elements, "area-chart", "Filled areas down to zero or stacked on each other, with markers, a tooltip, arrow keys and a data table."),
+        e("FlowChart", Elements, "flow-chart", "A flow (Sankey) chart: labelled nodes in columns joined by curved bands as wide as their amounts, with lit flows and a table."),
         e("Calendar", Elements, "calendar", "A month grid that picks one date, with arrow, page and Home/End keys and min, max and unavailable days."),
         e("DatePicker", Elements, "date-picker", "A date field that takes a typed YYYY-MM-DD date or opens a calendar beside it, a sheet on a phone."),
         e("Item", Elements, "item", "A 44px list row with leading media, a title, a description and trailing actions, as a link, a button or plain."),
