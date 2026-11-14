@@ -2502,7 +2502,9 @@ html:has(dialog.modal[open]) { overflow: hidden; scrollbar-gutter: stable; }
 .confirmation-body pre code { padding: 0; background: none; }
 .confirmation-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2); }
 .confirmation-button { transition: opacity var(--dur-fast) var(--ease-out); }
+.confirmation-button--danger { border-color: var(--color-danger); color: var(--color-danger); font-weight: 600; }  /* destructive: a warning, not the main action */
 .confirmation-button[aria-disabled="true"] { opacity: 0.55; cursor: not-allowed; }
+.confirmation:focus-visible { outline: 2px solid var(--color-accent-text); outline-offset: var(--space-1); }
 @media (prefers-reduced-motion: reduce) {
   .confirmation-button { transition: none; }
 }

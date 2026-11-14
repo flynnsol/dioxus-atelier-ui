@@ -8,10 +8,11 @@ pub const SNIPPET: &str = r#"Confirmation {
     title: "Run this command?",   // names the group
     heading_level: Some(2),        // and shows it as an h2; a p when left out
     allow_always: true,            // adds "Always allow" between Deny and Approve
-    // default_action: Some(ConfirmationDecision::Deny),   // what Enter does off the buttons; nothing by default
+    // default_action: Some(ConfirmationDecision::Deny),   // what Enter on the group does; nothing by default
+    // destructive: true,   // Approve in the danger colour, and no button filled unless there is a default
     ondecide: move |d: ConfirmationDecision| reply(d),   // once; the buttons then do nothing
     p { "The agent wants to run this in the project folder:" }
-    pre { code { "cargo clean --release" } }
+    pre { code { "cargo clean && cargo build --release" } }
 }
 // Deny comes first from the keyboard and Escape denies; the decision is announced once."#;
 
@@ -45,7 +46,7 @@ fn ConfirmationDemo() -> Element {
                         allow_always: true,
                         ondecide: move |d| decision.set(Some(d)),
                         p { "The agent wants to run this in the project folder:" }
-                        pre { code { "cargo clean --release" } }
+                        pre { code { "cargo clean && cargo build --release" } }
                     }
                 }
             }

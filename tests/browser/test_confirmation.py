@@ -87,6 +87,28 @@ class Confirmation(harness.BrowserCase):
         self.assertEqual(pg.errs, [])
 
     @per_browser
+    def test_keys_in_the_children_are_theirs_and_enter_on_the_group_does_nothing_without_a_default(self, name, br):
+        pg = self.open(br, PAGE)
+        # A field in the children (added here; the demo's are not interactive): Enter and Escape there are its own.
+        pg.locator(BOX + " .confirmation-body").evaluate("e => { const i = document.createElement('input'); i.id = 'confirmation-child'; e.appendChild(i) }")
+        child = pg.locator("#confirmation-child")
+        child.focus()
+        pg.keyboard.press("Enter")
+        pg.keyboard.press("Escape")
+        self.assertFalse(child.evaluate("e => { const ev = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }); e.dispatchEvent(ev); return ev.defaultPrevented }"), "Escape in a child is not swallowed")
+        expect(pg.locator(BOX)).to_have_attribute("data-state", "pending")
+        # Enter on the group itself, with no default, decides nothing.
+        pg.locator(BOX).focus()
+        pg.keyboard.press("Enter")
+        expect(pg.locator(BOX)).to_have_attribute("data-state", "pending")
+        # Escape on the group denies; afterwards keys are no longer caught.
+        pg.keyboard.press("Escape")
+        expect(pg.locator(BOX)).to_have_attribute("data-state", "denied")
+        prevented = pg.locator(BOX).evaluate("e => { const ev = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }); e.dispatchEvent(ev); return ev.defaultPrevented }")
+        self.assertFalse(prevented)
+        self.assertEqual(pg.errs, [])
+
+    @per_browser
     def test_it_fits_a_phone_with_44px_buttons(self, name, br):
         for width in (390, 320):
             pg = self.open(br, PAGE, width=width, height=800)
