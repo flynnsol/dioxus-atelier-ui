@@ -71,6 +71,7 @@ pub mod skeleton;
 pub mod slider;
 pub mod sources;
 pub mod spinner;
+pub mod stack_trace;
 pub mod streaming;
 pub mod subagent_run;
 pub mod suggestion;
@@ -141,6 +142,7 @@ pub const PAGES: &[Page] = &[
     page!("questionnaire", questionnaire),
     page!("confirmation", confirmation),
     page!("terminal", terminal),
+    page!("stack-trace", stack_trace),
     page!("toast-region", toast_region),
     page!("message-scroller", message_scroller),
     page!("drawer", drawer),

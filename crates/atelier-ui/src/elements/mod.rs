@@ -53,6 +53,7 @@ mod sidebar;
 mod skeleton;
 mod slider;
 mod spinner;
+mod stack_trace;
 mod streaming;
 mod subagent_run;
 mod suggestion;
@@ -118,6 +119,7 @@ pub use sidebar::{sidebar_key, sidebar_move, sidebar_step, sidebar_sticky_top, S
 pub use skeleton::{Skeleton, SkeletonShape};
 pub use slider::Slider;
 pub use spinner::Spinner;
+pub use stack_trace::{is_own, parse_stack_trace, stack_trace_text, StackFrame, StackTrace};
 pub use streaming::{Streaming, StreamingMarker};
 pub use subagent_run::SubagentRun;
 pub use suggestion::{Suggestion, Suggestions};

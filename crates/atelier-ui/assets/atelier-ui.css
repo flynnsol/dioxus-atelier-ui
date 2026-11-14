@@ -2577,6 +2577,83 @@ html:has(dialog.modal[open]) { overflow: hidden; scrollbar-gutter: stable; }
 }
 /* end Terminal */
 
+/* StackTrace: a card with the error (its name in the danger colour) and a copy button (a touch target, like
+   Terminal's), then the frames, top first, one a row: the function in monospace and file:line:col muted under it.
+   The reader's own frames have an accent edge on the alternate surface and the words "Your code"; each run of library
+   frames is folded behind a full-width disclosure button. Long names and paths wrap. */
+.stack-trace {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+.stack-trace-head { display: flex; align-items: flex-start; gap: var(--space-2); }
+.stack-trace-title { flex: 1; min-width: 0; margin: 0; font-family: var(--font-display); font-size: var(--text-body); font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
+.stack-trace-name { color: var(--color-danger); }
+.stack-trace-copy {
+  flex: none;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--text-small);
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+.stack-trace-copy[data-state="copied"] { color: var(--color-accent-text); font-weight: 600; }
+.stack-trace-copy[data-state="failed"] { color: var(--color-danger); }
+.stack-trace-frames, .stack-trace-folded { display: grid; margin: 0; padding: 0; list-style: none; }
+.stack-trace-folded { padding-inline-start: var(--space-4); }  /* set in under their button */
+.stack-trace-folded[hidden] { display: none; }
+.stack-trace-frame {
+  display: grid;
+  gap: 0 var(--space-2);
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding: var(--space-2) var(--space-3);
+  border-inline-start: var(--space-1) solid transparent;
+  border-top: 1px solid var(--color-border);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: var(--text-small);
+}
+.stack-trace-frames > .stack-trace-frame:first-child, .stack-trace-frames > .stack-trace-group:first-child { border-top: 0; }
+.stack-trace-frame--own { border-inline-start-color: var(--color-accent); border-radius: var(--radius-sm); background: var(--color-surface-alt); }
+.stack-trace-fn { min-width: 0; font: inherit; font-weight: 600; overflow-wrap: anywhere; }
+.stack-trace-loc { grid-column: 1; min-width: 0; color: var(--color-text-muted); overflow-wrap: anywhere; }
+.stack-trace-tag { grid-column: 2; grid-row: 1; color: var(--color-accent-text); font-family: var(--font-body); font-size: var(--text-label); font-weight: 600; }
+.stack-trace-group { display: grid; border-top: 1px solid var(--color-border); }
+.stack-trace-more {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--color-text-muted);
+  font: inherit;
+  font-size: var(--text-small);
+  text-align: start;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+.stack-trace-folded .stack-trace-frame { color: var(--color-text-muted); }
+.stack-trace-copy:focus-visible, .stack-trace-more:focus-visible { outline: 2px solid var(--color-accent-text); outline-offset: -2px; }
+@media (hover: hover) and (pointer: fine) {
+  .stack-trace-copy:hover, .stack-trace-more:hover { background: var(--color-surface-alt); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .stack-trace-copy, .stack-trace-more { transition: none; }
+}
+/* end StackTrace */
+
 /* Attachment: a file chip with a type icon or image preview, the name, kind and size, and a 44px
    remove button. Colours come from tokens, so it follows the light and dark themes. */
 .attachments { display: flex; flex-wrap: wrap; gap: var(--space-2); }
