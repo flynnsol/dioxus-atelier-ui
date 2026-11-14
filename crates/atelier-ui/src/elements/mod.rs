@@ -97,7 +97,7 @@ pub use skeleton::{Skeleton, SkeletonShape};
 pub use slider::Slider;
 pub use spinner::Spinner;
 pub use streaming::{Streaming, StreamingMarker};
-pub use subagent_run::{subagent_indent, SubagentRun, SUBAGENT_MAX_INDENT};
+pub use subagent_run::SubagentRun;
 pub use suggestion::{Suggestion, Suggestions};
 pub use switch::Switch;
 pub use table::{Table, TableAlign, TableColumn, TableRow, TableRowState};

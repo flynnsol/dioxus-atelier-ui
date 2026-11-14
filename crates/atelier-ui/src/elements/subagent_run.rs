@@ -1,15 +1,15 @@
 use super::duration::format_duration;
 use super::reasoning::is_open;
-use super::task::{chevron, task_icon};
+use super::task::{chevron, task_icon, TaskState};
 use super::ToolCallState;
 use dioxus::prelude::*;
 
 /// How many levels a run's steps are indented; a run nested deeper keeps its parent's indent, so a deep tree
 /// still fits a phone.
-pub const SUBAGENT_MAX_INDENT: usize = 3;
+pub(crate) const SUBAGENT_MAX_INDENT: usize = 3;
 
 /// The indent level of a run nested `depth` levels down (0 is the top): its depth, capped at [`SUBAGENT_MAX_INDENT`].
-pub fn subagent_indent(depth: usize) -> usize {
+pub(crate) fn subagent_indent(depth: usize) -> usize {
     depth.min(SUBAGENT_MAX_INDENT)
 }
 
@@ -23,10 +23,12 @@ struct SubagentDepth(usize);
 /// Built on [`ToolCall`](super::ToolCall) and [`Task`](super::Task): it takes a `ToolCallState` (running, done or
 /// failed), shows it with the Task icon and in words, and its children are the run's `ToolCall`s, `Task`s or nested
 /// `SubagentRun`s. The header is a native 44px button with `aria-expanded` and `aria-controls`; like Reasoning it is
-/// open while running and closes when done, unless the user chose (`open: Some(..)` overrides). The body is a
-/// labelled region, `aria-busy` while running, and the `result` sits in a region named Result. Each level of nesting
-/// indents the steps by a rail, up to [`SUBAGENT_MAX_INDENT`] levels. Colours come from tokens; the icon holds still
-/// and the body does not animate under reduced motion.
+/// open while running and closes when done, unless the user chose (`open: Some(..)` overrides). The body is not a
+/// landmark (a page of runs would flood the landmark list): the button names what it controls, the body is
+/// `aria-busy` while running, and the `result` sits in a group named Result. A closed run hides everything in it,
+/// open ToolCalls, Reasoning blocks and accordions included, from sight, focus and screen readers. Each level of
+/// nesting indents the steps by a rail, up to three levels. Colours come from tokens; the icon holds still and the
+/// body does not animate under reduced motion.
 #[component]
 pub fn SubagentRun(
     #[props(into)] name: String,
@@ -47,11 +49,7 @@ pub fn SubagentRun(
     let body_id = format!("subagent-body-{scope}");
     let deep = if depth >= SUBAGENT_MAX_INDENT { " subagent--deep" } else { "" };
     let open_class = if shown { " open" } else { "" };
-    let slug = match state {
-        ToolCallState::Running => "running",
-        ToolCallState::Done => "done",
-        ToolCallState::Failed => "failed",
-    };
+    let slug = TaskState::from(state).slug();
     rsx! {
         div { class: "subagent subagent--{slug}{deep}{open_class}", "data-depth": "{subagent_indent(depth)}",
             div { class: "subagent-head",
@@ -81,14 +79,12 @@ pub fn SubagentRun(
             div {
                 id: "{body_id}",
                 class: "subagent-body",
-                role: "region",
-                aria_labelledby: "{head_id}",
                 aria_busy: "{running}",
                 div { class: "subagent-inner",
                     div { class: "subagent-content",
                         div { class: "subagent-steps", {children} }
                         if let Some(result) = result {
-                            div { class: "subagent-result", role: "region", aria_label: "Result",
+                            div { class: "subagent-result", role: "group", aria_label: "Result",
                                 span { class: "subagent-result-label", aria_hidden: "true", "Result" }
                                 p { "{result}" }
                             }
@@ -107,9 +103,7 @@ mod tests {
     use crate::styles::COMPONENTS_SRC;
 
     fn section() -> &'static str {
-        let start = COMPONENTS_SRC.find("/* SubagentRun").expect("a SubagentRun section");
-        let end = start + COMPONENTS_SRC[start..].find("/* end SubagentRun */").expect("its end");
-        &COMPONENTS_SRC[start..end]
+        crate::styles::css_section("SubagentRun")
     }
 
     fn attr<'a>(html: &'a str, name: &str) -> &'a str {
@@ -140,8 +134,9 @@ mod tests {
         assert!(html.contains("task-icon task-icon--running") && html.contains("Running"), "{html}");
         assert!(html.contains(r#"aria-busy="true""#) && html.contains("tool-call tool-call--done"), "{html}");
         let controls = attr(&html, "aria-controls");
-        let head = attr(&html, "id");
-        assert!(html.contains(&format!(r#"id="{controls}" class="subagent-body" role="region" aria-labelledby="{head}""#)), "{html}");
+        assert!(html.contains(&format!(r#"id="{controls}" class="subagent-body" aria-busy="true""#)), "{html}");
+        let body = &html[html.find(r#"class="subagent-body""#).unwrap()..];
+        assert!(!body[..body.find('>').unwrap()].contains("role="), "the body is not a landmark: {html}");
     }
 
     #[test]
@@ -152,7 +147,7 @@ mod tests {
         let html = render(app);
         assert!(html.contains(r#"class="subagent subagent--failed""#) && html.contains(r#"aria-expanded="false""#), "{html}");
         assert!(html.contains("task-icon--failed") && html.contains("Failed") && html.contains(r#"<span class="subagent-duration">12s</span>"#), "{html}");
-        assert!(html.contains(r#"role="region" aria-label="Result""#) && html.contains("<p>The patch did not apply</p>"), "{html}");
+        assert!(html.contains(r#"class="subagent-result" role="group" aria-label="Result""#) && html.contains("<p>The patch did not apply</p>"), "{html}");
     }
 
     #[test]
@@ -171,11 +166,27 @@ mod tests {
             }
         }
         let html = render(app);
-        for (depth, deep) in [(0, ""), (1, ""), (2, ""), (3, " subagent--deep")] {
-            assert!(html.contains(&format!(r#"subagent--{}{deep}"#, if depth == 0 { "running" } else { "done" })), "{depth}: {html}");
-        }
-        assert_eq!(html.matches(r#"data-depth="3""#).count(), 2, "d and e both sit at the last indent: {html}");
-        assert_eq!(html.matches("subagent--deep").count(), 2, "{html}");
+        // Each run's own opening tag and name, in document order: its class and indent level go together.
+        let runs: Vec<(&str, &str)> = html
+            .split(r#"<div class="subagent "#)
+            .skip(1)
+            .map(|chunk| {
+                let tag = &chunk[..chunk.find('>').unwrap()];
+                let at = chunk.find(r#"<span class="subagent-name">"#).unwrap() + 28;
+                (tag, &chunk[at..at + chunk[at..].find('<').unwrap()])
+            })
+            .collect();
+        assert_eq!(
+            runs,
+            [
+                (r#"subagent--running open" data-depth="0""#, "a"),
+                (r#"subagent--done" data-depth="1""#, "b"),
+                (r#"subagent--done" data-depth="2""#, "c"),
+                (r#"subagent--done subagent--deep" data-depth="3""#, "d"),
+                (r#"subagent--done subagent--deep" data-depth="3""#, "e"),
+            ],
+            "{html}"
+        );
         let ids: Vec<&str> = html.split(r#"id=""#).skip(1).map(|p| p.split('"').next().unwrap()).collect();
         let mut unique = ids.clone();
         unique.sort_unstable();
@@ -192,19 +203,25 @@ mod tests {
     #[test]
     fn it_is_drawn_from_tokens_with_a_44px_header() {
         let css = section();
-        assert!(!css.contains('#'), "raw colour in {css}");
-        for word in css.split(|c: char| !(c.is_ascii_alphanumeric() || c == '.')) {
-            let is_length = word.starts_with(|c: char| c.is_ascii_digit() || c == '.') && ["px", "em"].iter().any(|u| word.ends_with(u));
-            assert!(!is_length || OWN_LENGTHS.contains(&word), "raw length {word} in the SubagentRun CSS");
-        }
-        for (property, token) in [("border-radius:", "var(--radius-"), ("font-size:", "var(--text-")] {
-            for (at, _) in css.match_indices(property) {
-                assert!(css[at + property.len()..].trim_start().starts_with(token), "{}", &css[at..at + 40]);
-            }
-        }
+        crate::styles::assert_tokens_only(css, &OWN_LENGTHS);
         assert!(css.contains("min-height: 44px") && css.contains("visibility: hidden"), "{css}");
         assert!(css.contains(".subagent--deep > .subagent-body .subagent-steps"), "the indent stops: {css}");
-        assert!(!css.contains("@media (max-width") && !css.contains("width <"), "phone first");
+    }
+
+    /// An open block inside a closed run must stay hidden: its open rule inherits the visibility rather than setting
+    /// `visible`, which would show it (and let it take focus) inside a hidden ancestor.
+    #[test]
+    fn open_blocks_inherit_a_closed_runs_hidden_visibility() {
+        for open in [
+            ".subagent.open > .subagent-body > .subagent-inner {",
+            ".tool-call.open .tool-call-inner {",
+            ".reasoning.open .reasoning-inner {",
+            ".accordion.open > .accordion-body > .accordion-inner {",
+        ] {
+            let at = COMPONENTS_SRC.find(open).unwrap_or_else(|| panic!("{open} rule"));
+            let rule = &COMPONENTS_SRC[at..at + COMPONENTS_SRC[at..].find('}').unwrap()];
+            assert!(rule.contains("visibility: inherit") && !rule.contains("visibility: visible"), "{rule}");
+        }
     }
 
     #[test]

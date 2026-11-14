@@ -69,5 +69,6 @@ mod tests {
         for text in ["SubagentRun {", "ToolCall {", "Task {", "ToolCallState::Failed", "duration_ms", "result:", "Find why the retry test is flaky"] {
             assert!(super::SNIPPET.contains(text), "the example leaves out {text:?}");
         }
+        assert!(crate::snippets::all().contains(&super::SNIPPET));
     }
 }
