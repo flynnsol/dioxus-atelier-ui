@@ -1,9 +1,14 @@
-"""Shared setup for the browser tests: build and serve the gallery, launch Chromium and Firefox, run each test in both.
+"""Shared setup for the browser tests: build and serve the gallery, launch the browsers, run each test in every one.
+
+The engines are Chromium and Firefox by default. ATELIER_BROWSERS picks them (comma-separated): add WebKit, the
+engine of the macOS and Linux desktop webviews, with ATELIER_BROWSERS=chromium,firefox,webkit, or run one alone with
+ATELIER_BROWSERS=webkit. A few tests drive one named engine (BROWSERS["chromium"] or BROWSERS["firefox"]) and need
+it in the list. See docs/desktop-engines.md.
 
 By default it builds a release gallery (`dx build --release --web`) and serves it with a fallback to
 index.html, so deep links like /elements/kbd work. To reuse a running `dx serve`, set
 GALLERY_URL=http://localhost:8080. Other settings: ATELIER_UI_TARGET_DIR (build output, outside the repo),
-ATELIER_CHROME (a Chromium binary), ATELIER_FIREFOX (a Firefox binary), and ATELIER_DEBUG_BUILD=1, which builds
+ATELIER_CHROME (a Chromium binary), ATELIER_FIREFOX (a Firefox binary), ATELIER_WEBKIT (a Playwright WebKit binary), and ATELIER_DEBUG_BUILD=1, which builds
 and serves a debug gallery (`dx build --web`) instead, so the debug-only checks in Dioxus (such as the one that a
 list does not mix keyed and unkeyed nodes) run: `ATELIER_DEBUG_BUILD=1 .venv/bin/python tests/browser/test_terminal.py`.
 
@@ -71,14 +76,36 @@ def start():
     atexit.register(_close)
     pw = sync_playwright().start()
     _state["pw"] = pw
-    chrome = os.environ.get("ATELIER_CHROME") or _find(["~/.cache/ms-playwright/chromium-*/chrome-linux*/chrome"])
-    # Real scrollbars: Playwright's default hides them, which hides the layout shift a modal can cause.
-    kw = {"args": ["--no-sandbox"], "ignore_default_args": ["--hide-scrollbars"]}
-    BROWSERS["chromium"] = pw.chromium.launch(executable_path=chrome, **kw) if chrome else pw.chromium.launch(**kw)
-    firefox = os.environ.get("ATELIER_FIREFOX")
-    BROWSERS["firefox"] = pw.firefox.launch(executable_path=firefox) if firefox else pw.firefox.launch()
+    for name in engines(os.environ.get("ATELIER_BROWSERS")):
+        BROWSERS[name] = _launch(pw, name)
     _state["url"] = url
     return url
+
+
+ENGINES = ("chromium", "firefox", "webkit")
+DEFAULT_ENGINES = ["chromium", "firefox"]
+
+
+def engines(value):
+    """The engines to run, from ATELIER_BROWSERS (comma-separated, in order). Unset or empty: Chromium and Firefox.
+    WebKit is opt-in because Playwright's WebKit build needs system libraries many Linux hosts lack."""
+    names = [n.strip().lower() for n in (value or "").split(",") if n.strip()]
+    unknown = [n for n in names if n not in ENGINES]
+    if unknown:
+        raise ValueError(f"ATELIER_BROWSERS: unknown engine(s) {unknown}; choose from {list(ENGINES)}")
+    return list(dict.fromkeys(names)) or list(DEFAULT_ENGINES)
+
+
+def _launch(pw, name):
+    """Launches one engine. An engine asked for that cannot start fails the run rather than being skipped."""
+    if name == "chromium":
+        chrome = os.environ.get("ATELIER_CHROME") or _find(["~/.cache/ms-playwright/chromium-*/chrome-linux*/chrome"])
+        # Real scrollbars: Playwright's default hides them, which hides the layout shift a modal can cause.
+        kw = {"args": ["--no-sandbox"], "ignore_default_args": ["--hide-scrollbars"]}
+        return pw.chromium.launch(executable_path=chrome, **kw) if chrome else pw.chromium.launch(**kw)
+    binary = os.environ.get("ATELIER_FIREFOX" if name == "firefox" else "ATELIER_WEBKIT")
+    kind = getattr(pw, name)
+    return kind.launch(executable_path=binary) if binary else kind.launch()
 
 
 def stop():
@@ -122,8 +149,8 @@ FIT_JS = """() => { const fill = document.querySelector('.component-page-demo-fi
   return { right, width: document.documentElement.clientWidth, scroll: document.documentElement.scrollWidth, shortest: Math.min(...heights) } }"""
 
 
-# A clipboard that keeps what is written to it in window.__copied (Firefox's driver cannot read the real one, and
-# Chromium's needs permissions granted before the page opens).
+# A clipboard that keeps what is written to it in window.__copied (Firefox's driver cannot read the real one,
+# Chromium's needs permissions granted before the page opens, and WebKit has no clipboard-read permission to grant).
 CLIPBOARD_STUB = """Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
   writeText: text => { window.__copied = text; return Promise.resolve() }, readText: () => Promise.resolve(window.__copied || '') } })"""
 
@@ -142,8 +169,10 @@ class BrowserCase(unittest.TestCase):
 
     def open(self, browser, path, width=1280, height=900, reduced=None, touch=False, clipboard=False):
         """A new page at `path` in its own context (closed after the test), with page errors in `pg.errs`. `touch`
-        makes it a phone: a touch screen, and a mobile viewport in Chromium (Firefox's driver has no is_mobile).
-        `clipboard` installs CLIPBOARD_STUB before the page loads, so a test reads what was copied in either browser."""
+        makes it a phone: a touch screen, and a mobile viewport in Chromium only (Firefox's driver has no is_mobile,
+        and WebKit's emulates iOS Safari's viewport, which no desktop webview uses, so both get a touch screen at
+        the given size). `clipboard` installs CLIPBOARD_STUB before the page loads, so a test reads what was
+        copied in any engine."""
         kw = {"has_touch": True, **({"is_mobile": True} if browser.browser_type.name == "chromium" else {})} if touch else {}
         ctx = browser.new_context(viewport={"width": width, "height": height}, reduced_motion=reduced or self.REDUCED, **kw)
         self.addCleanup(ctx.close)
