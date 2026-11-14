@@ -119,6 +119,7 @@ pub fn all() -> &'static [Entry] {
         e("Breadcrumb", Elements, "breadcrumb", "A trail of links to this page that can fold a long middle away."),
         e("Avatar", Elements, "avatar", "A picture of a person in a circle, or their initials when there is none."),
         e("Pagination", Elements, "pagination", "Previous, next and page links with an ellipsis, folding to Page N of M on a phone."),
+        e("Stepper", Elements, "stepper", "Numbered steps marked done, current or upcoming in words and by marker shape, where done steps can be chosen to go back."),
         e("AvatarGroup", Elements, "avatar-group", "A row of overlapping avatars with a +N count for the rest."),
         e("Toggle", Elements, "toggle", "A button that stays pressed until it is clicked again."),
         e("ToggleGroup", Elements, "toggle-group", "A row of toggles that presses one, or any number, with arrow-key support."),

@@ -97,6 +97,7 @@ pub mod sources;
 pub mod spinner;
 pub mod stack_trace;
 pub mod stat_tile;
+pub mod stepper;
 pub mod streaming;
 pub mod subagent_run;
 pub mod suggestion;
@@ -137,6 +138,7 @@ pub const PAGES: &[Page] = &[
     page!("breadcrumb", breadcrumb),
     page!("avatar", avatar),
     page!("pagination", pagination),
+    page!("stepper", stepper),
     page!("avatar-group", avatar_group),
     page!("toggle", toggle),
     page!("toggle-group", toggle_group),

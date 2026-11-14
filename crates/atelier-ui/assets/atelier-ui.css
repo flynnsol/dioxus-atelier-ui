@@ -4689,3 +4689,82 @@ a.feature-main .feature-title { color: var(--color-accent-text); }
 .timeline-event--current .timeline-title { font-weight: 700; }
 .timeline-description { margin: 0; color: var(--color-text-muted); font-size: var(--text-small); overflow-wrap: anywhere; }
 /* end Timeline */
+
+/* Stepper: an ordered list of steps, each a round marker (--space-8) beside its title, joined by a line from marker to marker.
+   The state is in data-state and never in colour alone: a done step's marker is a check mark in a ring, the current
+   one a filled number, an upcoming one a hollow number in a quiet ring, and each title is followed by a .sr-only
+   word. Phone first, every stepper is a column with the line running down; from 48rem a horizontal one is a row, each
+   marker above its text and the line running across. A done step with onselect is a 44px button. */
+.stepper { display: grid; min-width: 0; margin: 0; padding: 0; list-style: none; color: var(--color-text); }
+.stepper-step { position: relative; min-width: 0; padding-bottom: var(--space-3); }
+.stepper-step:last-child { padding-bottom: 0; }
+/* The joining line, centred under the marker (padding + half the marker) and clear of it by a small gap. */
+.stepper-step:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  inset-block: calc(var(--space-1) + var(--space-8) + var(--space-1)) 0;
+  inset-inline-start: calc(var(--space-2) + var(--space-4) - 1px);
+  border-inline-start: 2px solid var(--color-border);
+}
+.stepper-step[data-state="done"]::after { border-color: var(--color-accent-text); }
+.stepper-target {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+  margin: 0;
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+}
+button.stepper-target { cursor: pointer; transition: background-color var(--dur-fast) var(--ease-out); }
+.stepper-target:focus-visible { outline: 2px solid var(--color-accent-text); outline-offset: 2px; }
+@media (hover: hover) and (pointer: fine) {
+  button.stepper-target:hover { background: var(--color-surface-alt); }
+}
+.stepper-marker {
+  display: grid;
+  flex: none;
+  place-items: center;
+  box-sizing: border-box;
+  width: var(--space-8);
+  height: var(--space-8);
+  border: 2px solid var(--color-accent-text);
+  border-radius: var(--radius-pill);
+  color: var(--color-accent-text);
+  font-size: var(--text-small);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+.stepper-step[data-state="current"] .stepper-marker { border-color: var(--color-accent); background: var(--color-accent); color: var(--color-accent-contrast); }
+.stepper-step[data-state="upcoming"] .stepper-marker { border-color: var(--color-text-muted); background: none; color: var(--color-text-muted); }
+.stepper-text { display: grid; min-width: 0; padding-block: var(--space-1); overflow-wrap: anywhere; }
+.stepper-title { font-weight: 600; line-height: 1.4; }
+/* A step that can be chosen reads as a link, not only on hover. */
+button.stepper-target .stepper-title { text-decoration: underline; text-decoration-thickness: from-font; text-underline-offset: var(--space-1); }
+.stepper-step[data-state="upcoming"] .stepper-title { color: var(--color-text-muted); font-weight: 500; }
+.stepper-optional, .stepper-description { color: var(--color-text-muted); font-size: var(--text-small); line-height: 1.4; }
+.stepper-optional { font-style: italic; }
+@media (min-width: 48rem) {
+  .stepper--horizontal { display: flex; align-items: flex-start; }
+  .stepper--horizontal .stepper-step { flex: 1 1 0; padding-bottom: 0; }
+  .stepper--horizontal .stepper-target { flex-direction: column; gap: var(--space-2); width: fit-content; max-width: 100%; }
+  .stepper--horizontal .stepper-step:not(:last-child)::after {
+    inset-block: calc(var(--space-1) + var(--space-4) - 1px) auto;
+    inset-inline: calc(var(--space-2) + var(--space-8) + var(--space-2)) 0;
+    border-inline-start: 0;
+    border-block-start: 2px solid var(--color-border);
+  }
+  .stepper--horizontal .stepper-step[data-state="done"]::after { border-color: var(--color-accent-text); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .stepper-target { transition: none !important; }
+}
+/* end Stepper */
