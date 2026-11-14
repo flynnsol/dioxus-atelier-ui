@@ -3021,7 +3021,7 @@ html:has(dialog.modal[open]) { overflow: hidden; scrollbar-gutter: stable; }
 .attachment-text { display: grid; min-width: 0; line-height: 1.3; }
 .attachment-name { overflow: hidden; font-size: 0.875rem; text-overflow: ellipsis; white-space: nowrap; }
 .attachment-meta { color: var(--color-text-muted); font-size: 0.75rem; }
-.attachment-remove {
+.attachment-remove, .attachment-retry {
   display: inline-grid;
   place-items: center;
   flex: none;
@@ -3037,13 +3037,21 @@ html:has(dialog.modal[open]) { overflow: hidden; scrollbar-gutter: stable; }
   cursor: pointer;
   transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
 }
-.attachment-remove:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+.attachment-remove:focus-visible, .attachment-retry:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
 @media (hover: hover) and (pointer: fine) {
-  .attachment-remove:hover { background: var(--color-surface-alt); color: var(--color-text); }
+  .attachment-remove:hover, .attachment-retry:hover { background: var(--color-surface-alt); color: var(--color-text); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .attachment-remove { transition: none; }
+  .attachment-remove, .attachment-retry { transition: none; }
 }
+/* Loading: a thin Progress bar under the meta line, the chip a little wider so the bar reads. Failed: a
+   danger border and a danger meta line that says why, in words, so colour is not the only sign. */
+.attachment--loading .attachment-text { gap: var(--space-1); min-width: var(--space-32); }
+.attachment--loading .progress { height: var(--space-1); }
+.attachment--error {
+  border-color: var(--color-danger);
+}
+.attachment--error .attachment-meta { color: var(--color-danger); }
 /* end Attachment */
 
 /* InlineCitation: a small raised number in running text that opens a card with the source title and url

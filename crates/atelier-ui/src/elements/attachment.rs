@@ -81,6 +81,31 @@ pub fn format_size(bytes: u64) -> String {
     if rounded.fract() == 0.0 { format!("{rounded:.0} {}", UNITS[unit]) } else { format!("{rounded:.1} {}", UNITS[unit]) }
 }
 
+/// Where an [`Attachment`] is: ready, still loading, or failed.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub enum AttachmentStatus {
+    #[default]
+    Ready,
+    /// Still uploading or reading: `Some(percent)` (0 to 100) fills a bar; `None` (or NaN) sweeps one.
+    Loading(Option<f64>),
+    /// It failed; the text says why, in place of the kind and size.
+    Error(String),
+}
+
+/// The line under the name: the kind and size, "Loading, 42%" (or "Loading…"), or "Failed: why".
+fn meta_text(kind: AttachmentKind, size: Option<u64>, status: &AttachmentStatus) -> String {
+    match status {
+        AttachmentStatus::Ready => match size {
+            Some(bytes) => format!("{}, {}", kind.label(), format_size(bytes)),
+            None => kind.label().to_string(),
+        },
+        AttachmentStatus::Loading(Some(p)) if p.is_finite() => format!("Loading, {:.0}%", p.clamp(0.0, 100.0)),
+        AttachmentStatus::Loading(_) => "Loading…".to_string(),
+        AttachmentStatus::Error(why) if why.is_empty() => "Failed".to_string(),
+        AttachmentStatus::Error(why) => format!("Failed: {why}"),
+    }
+}
+
 /// Marks the chips inside [`Attachments`] as list items.
 #[derive(Clone, Copy)]
 struct InAttachments;
@@ -88,24 +113,39 @@ struct InAttachments;
 /// One attached file as a chip: a type icon (or an image `preview`), the name, the kind and the
 /// formatted `size`. Pass `onremove` for a remove button: a native `<button>`, so Enter and Space press
 /// it, named "Remove {name}" and at least 44px square. Inside [`Attachments`] it is a list item.
+///
+/// `status` shows the file still loading (`aria-busy`, "Loading, 42%" and a [`Progress`] bar named
+/// "Loading {name}", indeterminate without a percent) or failed ("Failed: why" in the danger colour); a
+/// failed chip with `onretry` gets a 44px button named "Retry {name}" before the remove button.
+///
+/// [`Progress`]: crate::elements::Progress
 #[component]
 pub fn Attachment(
     #[props(into)] name: String,
     size: Option<u64>,
     kind: Option<AttachmentKind>,
     #[props(into)] preview: Option<String>,
+    #[props(default)] status: AttachmentStatus,
+    onretry: Option<EventHandler<()>>,
     onremove: Option<EventHandler<()>>,
 ) -> Element {
     let kind = kind.unwrap_or_else(|| AttachmentKind::from_name(&name));
-    let class = if kind == AttachmentKind::Image { "attachment attachment--image" } else { "attachment" };
+    let class = match (&status, kind) {
+        (AttachmentStatus::Loading(_), _) => "attachment attachment--loading",
+        (AttachmentStatus::Error(_), _) => "attachment attachment--error",
+        (_, AttachmentKind::Image) => "attachment attachment--image",
+        _ => "attachment",
+    };
     let role = try_use_context::<InAttachments>().map(|_| "listitem");
     let icon = icon_text(&name, kind);
-    let meta = match size {
-        Some(bytes) => format!("{}, {}", kind.label(), format_size(bytes)),
-        None => kind.label().to_string(),
+    let meta = meta_text(kind, size, &status);
+    let (loading, failed) = match &status {
+        AttachmentStatus::Loading(p) => (Some(p.filter(|p| p.is_finite())), false),
+        AttachmentStatus::Error(_) => (None, true),
+        AttachmentStatus::Ready => (None, false),
     };
     rsx! {
-        div { class, role,
+        div { class, role, aria_busy: loading.map(|_| "true"),
             if let Some(src) = preview {
                 img { class: "attachment-preview", src, alt: "", loading: "lazy" }
             } else {
@@ -114,6 +154,14 @@ pub fn Attachment(
             span { class: "attachment-text",
                 span { class: "attachment-name", title: "{name}", "{name}" }
                 span { class: "attachment-meta", "{meta}" }
+                if let Some(value) = loading {
+                    crate::elements::Progress { value, label: "Loading {name}" }
+                }
+            }
+            if let (true, Some(onretry)) = (failed, onretry) {
+                button { class: "attachment-retry", r#type: "button", aria_label: "Retry {name}", onclick: move |_| onretry.call(()),
+                    span { aria_hidden: "true", "↻" }
+                }
             }
             if let Some(onremove) = onremove {
                 button {
@@ -242,11 +290,64 @@ mod tests {
     }
 
     #[test]
+    fn the_meta_line_says_loading_with_a_percent_or_why_it_failed() {
+        use AttachmentStatus::*;
+        let doc = AttachmentKind::Document;
+        assert_eq!(meta_text(doc, Some(1024), &Ready), "Document, 1 KB");
+        assert_eq!(meta_text(doc, Some(1024), &Loading(Some(41.6))), "Loading, 42%");
+        assert_eq!(meta_text(doc, None, &Loading(Some(250.0))), "Loading, 100%");
+        assert_eq!(meta_text(doc, None, &Loading(Some(f64::NAN))), "Loading…");
+        assert_eq!(meta_text(doc, None, &Loading(None)), "Loading…");
+        assert_eq!(meta_text(doc, Some(1024), &Error("Too large".into())), "Failed: Too large");
+        assert_eq!(meta_text(doc, None, &Error(String::new())), "Failed");
+    }
+
+    #[test]
+    fn a_loading_chip_is_busy_with_a_named_progress_bar() {
+        fn app() -> Element {
+            rsx! {
+                Attachment { name: "brief.pdf", status: AttachmentStatus::Loading(Some(40.0)) }
+                Attachment { name: "notes.md", status: AttachmentStatus::Loading(None) }
+            }
+        }
+        let html = render(app);
+        assert!(html.starts_with(r#"<div class="attachment attachment--loading" aria-busy="true">"#), "{html}");
+        assert!(html.contains(r#"<span class="attachment-meta">Loading, 40%</span>"#), "{html}");
+        assert!(html.contains(r#"role="progressbar" aria-label="Loading brief.pdf" aria-valuemin="0" aria-valuemax="100" aria-valuenow="40""#), "{html}");
+        assert!(html.contains(r#"<div class="progress progress--indeterminate" role="progressbar" aria-label="Loading notes.md""#), "{html}");
+    }
+
+    #[test]
+    fn a_failed_chip_says_why_and_offers_a_named_retry_button() {
+        fn app() -> Element {
+            rsx! { Attachment { name: "brief.pdf", status: AttachmentStatus::Error("Too large".into()), onretry: |_| {}, onremove: |_| {} } }
+        }
+        let html = render(app);
+        assert!(html.starts_with(r#"<div class="attachment attachment--error">"#), "{html}");
+        assert!(html.contains(r#"<span class="attachment-meta">Failed: Too large</span>"#), "{html}");
+        let retry = html.find(r#"<button class="attachment-retry" type="button" aria-label="Retry brief.pdf">"#).expect(&html);
+        assert!(retry < html.find("attachment-remove").unwrap(), "retry comes before remove: {html}");
+        fn ready() -> Element {
+            rsx! { Attachment { name: "a.txt", onretry: |_| {} } }
+        }
+        assert!(!render(ready).contains("attachment-retry"), "only a failed chip can be retried");
+    }
+
+    #[test]
+    fn a_failed_chip_is_marked_in_the_danger_colour_and_retry_is_a_44px_target() {
+        let at = COMPONENTS_SRC.find("\n.attachment--error {").expect(".attachment--error rule");
+        let error = &COMPONENTS_SRC[at..at + COMPONENTS_SRC[at..].find('}').unwrap()];
+        assert!(error.contains("border-color: var(--color-danger)") && !error.contains('#'), "{error}");
+        assert!(COMPONENTS_SRC.contains(".attachment--error .attachment-meta { color: var(--color-danger); }"));
+        assert!(COMPONENTS_SRC.contains(".attachment-remove, .attachment-retry {"), "retry shares the 44px button rule");
+    }
+
+    #[test]
     fn chips_are_drawn_from_tokens_with_a_44px_remove_button_that_holds_still_for_reduced_motion() {
         let at = COMPONENTS_SRC.find("\n.attachment {").expect(".attachment rule");
         let chip = &COMPONENTS_SRC[at..at + COMPONENTS_SRC[at..].find('}').unwrap()];
         assert!(chip.contains("var(--color-border)") && chip.contains("var(--color-surface)") && !chip.contains('#'), "{chip}");
-        let at = COMPONENTS_SRC.find("\n.attachment-remove {").expect(".attachment-remove rule");
+        let at = COMPONENTS_SRC.find("\n.attachment-remove, .attachment-retry {").expect(".attachment-remove rule");
         let remove = &COMPONENTS_SRC[at..at + COMPONENTS_SRC[at..].find('}').unwrap()];
         assert!(remove.contains("min-width: 44px") && remove.contains("min-height: 44px"), "{remove}");
         assert!(COMPONENTS_SRC.contains(".attachments {") && COMPONENTS_SRC.contains(".attachment-preview {"));
@@ -254,7 +355,7 @@ mod tests {
             .split("@media (prefers-reduced-motion: reduce) {")
             .skip(1)
             .map(|b| b.split("\n}").next().unwrap())
-            .any(|b| b.contains(".attachment-remove { transition: none; }"));
+            .any(|b| b.contains(".attachment-remove, .attachment-retry { transition: none; }"));
         assert!(reduced, "a reduced-motion rule for the remove button");
     }
 }

@@ -98,7 +98,7 @@ mod tree_view;
 pub use alert::{Alert, AlertTone};
 pub use alert_dialog::AlertDialog;
 pub use aspect_ratio::AspectRatio;
-pub use attachment::{format_size, Attachment, AttachmentKind, Attachments};
+pub use attachment::{format_size, Attachment, AttachmentKind, AttachmentStatus, Attachments};
 pub use avatar::{Avatar, AvatarGroup, AvatarPerson, AvatarSize};
 pub use badge::{Badge, BadgeFill, BadgeSize, BadgeTone};
 pub use banner::{Banner, BannerTone};
