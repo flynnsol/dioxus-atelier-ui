@@ -3,18 +3,18 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
+use dioxus::core::{DynamicNode, TemplateNode};
 use dioxus::prelude::*;
 
 use super::navigation_menu::plain_click;
 use super::popover::js_str;
 
-/// What reaches a [`Sidebar`]'s phone menu: its button, a chosen item, or a key.
+/// What reaches a [`Sidebar`]'s phone menu: its button, a chosen item, or Escape.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SidebarInput {
     Toggle,
     Choose,
     Escape,
-    OtherKey,
 }
 
 /// The phone menu's next open state, and whether focus goes back to the menu button.
@@ -23,7 +23,6 @@ pub fn sidebar_step(open: bool, input: SidebarInput) -> (bool, bool) {
         SidebarInput::Toggle => (!open, false),
         SidebarInput::Choose => (false, false),
         SidebarInput::Escape => (false, open),
-        SidebarInput::OtherKey => (open, false),
     }
 }
 
@@ -36,8 +35,12 @@ pub enum SidebarKey {
     Last,
 }
 
-/// The meaning of `key` on an item, or `None` to leave it to the browser.
-pub fn sidebar_key(key: &str) -> Option<SidebarKey> {
+/// The meaning of `key` on an item, or `None` to leave it to the browser: with Alt, Control, Meta or Shift held it is
+/// always the browser's (a shortcut, or selecting text).
+pub fn sidebar_key(key: &str, modifiers: Modifiers) -> Option<SidebarKey> {
+    if modifiers.intersects(Modifiers::ALT | Modifiers::CONTROL | Modifiers::META | Modifiers::SHIFT) {
+        return None;
+    }
     match key {
         "ArrowDown" => Some(SidebarKey::Next),
         "ArrowUp" => Some(SidebarKey::Previous),
@@ -58,13 +61,50 @@ pub fn sidebar_move(current: usize, len: usize, key: SidebarKey) -> usize {
     }
 }
 
-/// The rail button's name: what pressing it does.
-fn collapse_label(collapsed: bool) -> &'static str {
-    if collapsed {
-        "Show labels"
+/// `value` when it is safe to write into the style attribute as a length, else `0px`: empty values and anything that
+/// could end the declaration or the attribute (`;`, braces, angle brackets, quotes, a backslash) are refused.
+pub fn sidebar_sticky_top(value: &str) -> &str {
+    let v = value.trim();
+    if v.is_empty() || v.contains([';', '{', '}', '<', '>', '"', '\'', '\\']) {
+        "0px"
     } else {
-        "Hide labels"
+        v
     }
+}
+
+/// The first letter of an item's text, upper-cased, for the rail when the item has no icon; `None` when the text is
+/// not plain text that can be read here.
+fn initial_of(children: &Element) -> Option<String> {
+    let node = children.as_ref().ok()?;
+    node.template.roots.iter().find_map(|root| {
+        let text: &str = match root {
+            TemplateNode::Text { text } => text,
+            TemplateNode::Dynamic { id } => match node.dynamic_nodes.get(*id)? {
+                DynamicNode::Text(t) => &t.value,
+                _ => return None,
+            },
+            _ => return None,
+        };
+        text.trim().chars().next().map(|c| c.to_uppercase().collect())
+    })
+}
+
+/// Focus the item `key` leads to, counting the sidebar's own items in the order they are in the page now (so items
+/// rendered conditionally count too): the script sends where `item` is and how many there are, and gets back the
+/// index to focus.
+fn move_script(panel: &str, item: &str) -> String {
+    format!(
+        "const l = [...(document.getElementById('{panel}')?.querySelectorAll('.sidebar-nav-item') || [])].filter((a) => a.getClientRects().length); \
+         dioxus.send([Math.max(l.indexOf(document.getElementById('{item}')), 0), l.length]); \
+         const t = await dioxus.recv(); l[t]?.focus();",
+        panel = js_str(panel),
+        item = js_str(item),
+    )
+}
+
+/// Focus the menu button `toggle`, unless it is not shown (from 48rem), where focus stays where it is.
+fn focus_toggle_script(toggle: &str) -> String {
+    format!("const t = document.getElementById('{}'); if (t && getComputedStyle(t).display !== 'none') t.focus();", js_str(toggle))
 }
 
 /// Shared by the parts of one sidebar.
@@ -80,6 +120,17 @@ impl Side {
     fn item(&self, i: usize) -> String {
         format!("{}-item-{i}", self.base)
     }
+    fn panel(&self) -> String {
+        format!("{}-panel", self.base)
+    }
+    fn send(&self, input: SidebarInput) -> bool {
+        let mut open = self.open;
+        let (next, focus) = sidebar_step(*open.peek(), input);
+        if next != *open.peek() {
+            open.set(next);
+        }
+        focus
+    }
 }
 
 /// A side navigation: `SidebarSection`s of `SidebarItem` links.
@@ -88,55 +139,48 @@ impl Side {
 /// closes it, choosing an item closes it, and Escape closes it and puts focus back on the button. A closed panel is
 /// not displayed, so its links are out of the tab order. From 48rem the panel is always shown as a sticky column,
 /// `sticky_top` below the top of the viewport (the height of a sticky header), that scrolls inside itself when it
-/// is taller than the screen. With `collapsible`, a button there folds it to a 44px rail of icons, its labels
-/// clipped but still read as each link's name, so give every item an `icon`. Up, Down, Home and End move focus
-/// between the items; Tab still visits each one. Colours, spacing, radii and type come from tokens; reduced motion
-/// drops the transitions. `data-ready` appears once it is live in the browser.
-///
-/// Limitation: items and sections are counted as they first render, so keep the set of them fixed.
+/// is taller than the screen. With `collapsible`, a "Sidebar labels" button there (`aria-expanded`, controlling the
+/// panel) folds it to a 44px rail: each item shows its icon, or the first letter of its text when it has none, and
+/// its label is clipped but still read as the link's name. Up, Down, Home and End move focus between the items in
+/// page order; Tab still visits each one. The current item's accent bar sits on its start edge (the right, right to
+/// left) and stays visible in forced colours. Colours, spacing, radii and type come from tokens; reduced motion drops
+/// the transitions. `data-ready` appears once it is live in the browser.
 #[component]
 pub fn Sidebar(
     /// Names the navigation landmark, for example "Documentation".
     #[props(into)]
     label: String,
-    /// The `nav`'s id, and the prefix of every other id: `{id}-toggle`, `{id}-panel`, item `n` (counted from 0
-    /// across the sections) `{id}-item-{n}` and section `n`'s title `{id}-section-{n}`. Made up when empty.
+    /// The `nav`'s id, and the prefix of every other id: `{id}-toggle`, `{id}-panel`, `{id}-item-{n}` for the `n`th
+    /// item to render (counted from 0 across the sections) and `{id}-section-{n}` for the heading of the `n`th section
+    /// that has a title (sections without one are not counted). Made up when empty.
     #[props(default, into)]
     id: String,
     /// The phone menu button's text; `label` when empty.
     #[props(default, into)]
     toggle_label: String,
-    /// Adds a button, from 48rem, that folds the sidebar to a rail of icons and back.
+    /// Adds a button, from 48rem, that folds the sidebar to a rail and back.
     #[props(default)]
     collapsible: bool,
     /// Starts as the rail (with `collapsible`). Read once.
     #[props(default)]
     default_collapsed: bool,
-    /// How far below the top of the viewport the column sticks from 48rem, as a CSS length such as `"4rem"`; the
-    /// column is never taller than the viewport below it.
+    /// How far below the top of the viewport the column sticks from 48rem, as a CSS length or `var()`, such as
+    /// `"4rem"`; the column is never taller than the viewport below it. A value that could break out of the style
+    /// attribute is replaced by `0px` (see [`sidebar_sticky_top`]).
     #[props(default = "0px".to_string(), into)]
     sticky_top: String,
     /// The `SidebarSection`s.
     children: Element,
 ) -> Element {
     let base = if id.is_empty() { format!("sidebar-{}", dioxus::core::current_scope_id().0) } else { id };
-    let mut open = use_signal(|| false);
+    let open = use_signal(|| false);
     let mut collapsed = use_signal(|| collapsible && default_collapsed);
     let mut ready = use_signal(|| false);
-    use_context_provider(|| Side { base: base.clone(), open, items: Rc::default(), sections: Rc::default() });
+    let side = use_context_provider(|| Side { base: base.clone(), open, items: Rc::default(), sections: Rc::default() });
     use_effect(move || ready.set(true));
-    let (toggle, panel) = (format!("{base}-toggle"), format!("{base}-panel"));
-    let focus_toggle = format!("document.getElementById('{}')?.focus()", js_str(&toggle));
-    let mut send = move |input: SidebarInput| {
-        let (next, focus) = sidebar_step(*open.peek(), input);
-        if next != *open.peek() {
-            open.set(next);
-        }
-        if focus {
-            document::eval(&focus_toggle);
-        }
-    };
-    let mut send_key = send.clone();
+    let (toggle, panel) = (format!("{base}-toggle"), side.panel());
+    let focus_toggle = focus_toggle_script(&toggle);
+    let (esc, click) = (side.clone(), side.clone());
     let is_open = open();
     let rail = collapsible && collapsed();
     let state = if is_open { "open" } else { "closed" };
@@ -146,15 +190,17 @@ pub fn Sidebar(
             class: if rail { "sidebar-nav sidebar-nav--collapsed" } else { "sidebar-nav" },
             id: "{base}",
             aria_label: "{label}",
-            style: "--sidebar-nav-top: {sticky_top};",
+            style: "--sidebar-nav-top: {sidebar_sticky_top(&sticky_top)};",
             "data-state": state,
             "data-ready": if ready() { Some("true") } else { None },
             onkeydown: move |e: KeyboardEvent| {
                 if e.key() == Key::Escape {
-                    if *open.peek() {
+                    if *esc.open.peek() {
                         e.prevent_default();
                     }
-                    send_key(SidebarInput::Escape);
+                    if esc.send(SidebarInput::Escape) {
+                        document::eval(&focus_toggle);
+                    }
                 }
             },
             button {
@@ -163,7 +209,9 @@ pub fn Sidebar(
                 r#type: "button",
                 aria_expanded: "{is_open}",
                 aria_controls: "{panel}",
-                onclick: move |_| send(SidebarInput::Toggle),
+                onclick: move |_| {
+                    click.send(SidebarInput::Toggle);
+                },
                 "{button_text}"
                 svg { class: "sidebar-nav-chevron", view_box: "0 0 16 16", "aria-hidden": "true", "focusable": "false",
                     path { d: "M4 6l4 4 4-4", fill: "none", stroke: "currentColor", stroke_width: "1.5", stroke_linecap: "round", stroke_linejoin: "round" }
@@ -171,11 +219,16 @@ pub fn Sidebar(
             }
             div { class: "sidebar-nav-panel", id: "{panel}", "data-state": state,
                 if collapsible {
-                    button { class: "sidebar-nav-collapse", r#type: "button", onclick: move |_| collapsed.toggle(),
+                    button {
+                        class: "sidebar-nav-collapse",
+                        r#type: "button",
+                        aria_expanded: "{!rail}",
+                        aria_controls: "{panel}",
+                        onclick: move |_| collapsed.toggle(),
                         svg { class: "sidebar-nav-collapse-icon", view_box: "0 0 16 16", "aria-hidden": "true", "focusable": "false",
                             path { d: "M10 4l-4 4 4 4", fill: "none", stroke: "currentColor", stroke_width: "1.5", stroke_linecap: "round", stroke_linejoin: "round" }
                         }
-                        span { class: "sidebar-nav-collapse-label", "{collapse_label(rail)}" }
+                        span { class: "sidebar-nav-collapse-label", "Sidebar labels" }
                     }
                 }
                 {children}
@@ -217,6 +270,10 @@ pub fn SidebarItem(
     /// A decorative icon (an inline SVG) before the text; hidden from screen readers. The rail shows only this.
     #[props(default)]
     icon: Option<Element>,
+    /// What the rail shows for an item with no `icon`, hidden from screen readers; the first letter of the text when
+    /// empty (or a dot when the text is not plain text).
+    #[props(default, into)]
+    initial: String,
     /// Takes over a plain left click: the browser's navigation is prevented and this gets `href`, for example to
     /// push a router route. Clicks with a modifier key are left to the browser.
     #[props(default)]
@@ -226,8 +283,15 @@ pub fn SidebarItem(
 ) -> Element {
     let side = use_context::<Side>();
     let i = use_hook(|| side.items.replace(side.items.get() + 1));
-    let (keys, mut open) = (side.clone(), side.open);
+    let (choose, script) = (side.clone(), move_script(&side.panel(), &side.item(i)));
     let to = href.clone();
+    let letter = if icon.is_some() {
+        None
+    } else if initial.is_empty() {
+        Some(initial_of(&children).unwrap_or_else(|| "•".to_string()))
+    } else {
+        Some(initial)
+    };
     rsx! {
         li {
             a {
@@ -240,19 +304,24 @@ pub fn SidebarItem(
                         e.prevent_default();
                         go.call(to.clone());
                     }
-                    if *open.peek() {
-                        open.set(false);
-                    }
+                    choose.send(SidebarInput::Choose);
                 },
                 onkeydown: move |e: KeyboardEvent| {
-                    if let Some(k) = sidebar_key(&e.key().to_string()) {
-                        e.prevent_default();
-                        let next = keys.item(sidebar_move(i, keys.items.get(), k));
-                        document::eval(&format!("document.getElementById('{}')?.focus()", js_str(&next)));
-                    }
+                    let Some(k) = sidebar_key(&e.key().to_string(), e.modifiers()) else { return };
+                    e.prevent_default();
+                    let script = script.clone();
+                    spawn(async move {
+                        let mut eval = document::eval(&script);
+                        if let Ok([at, len]) = eval.recv::<[usize; 2]>().await {
+                            let _ = eval.send(sidebar_move(at, len, k));
+                        }
+                    });
                 },
                 if let Some(icon) = icon {
                     span { class: "sidebar-nav-icon", aria_hidden: "true", {icon} }
+                }
+                if let Some(letter) = letter {
+                    span { class: "sidebar-nav-initial", aria_hidden: "true", "{letter}" }
                 }
                 span { class: "sidebar-nav-label", {children} }
             }
@@ -279,18 +348,29 @@ mod tests {
     fn escape_closes_an_open_menu_and_returns_focus_to_its_button_only_when_it_was_open() {
         assert_eq!(sidebar_step(true, Escape), (false, true));
         assert_eq!(sidebar_step(false, Escape), (false, false), "closed already: focus stays where it is");
-        assert_eq!(sidebar_step(true, OtherKey), (true, false));
-        assert_eq!(sidebar_step(false, OtherKey), (false, false));
+        // And only to a button that is shown: from 48rem it is not, so focus stays put.
+        let script = focus_toggle_script("s'-toggle");
+        assert!(script.contains(r"getElementById('s\'-toggle')") && script.contains("display !== 'none'"), "{script}");
     }
 
     #[test]
     fn up_down_home_and_end_move_between_items_and_other_keys_are_the_browsers() {
-        assert_eq!(sidebar_key("ArrowDown"), Some(SidebarKey::Next));
-        assert_eq!(sidebar_key("ArrowUp"), Some(SidebarKey::Previous));
-        assert_eq!(sidebar_key("Home"), Some(SidebarKey::First));
-        assert_eq!(sidebar_key("End"), Some(SidebarKey::Last));
+        let none = Modifiers::empty();
+        assert_eq!(sidebar_key("ArrowDown", none), Some(SidebarKey::Next));
+        assert_eq!(sidebar_key("ArrowUp", none), Some(SidebarKey::Previous));
+        assert_eq!(sidebar_key("Home", none), Some(SidebarKey::First));
+        assert_eq!(sidebar_key("End", none), Some(SidebarKey::Last));
         for key in ["ArrowLeft", "ArrowRight", "Tab", "Enter", " ", "Escape", "a", "Down"] {
-            assert_eq!(sidebar_key(key), None, "{key}");
+            assert_eq!(sidebar_key(key, none), None, "{key}");
+        }
+    }
+
+    #[test]
+    fn with_a_modifier_held_the_keys_are_left_to_the_browser() {
+        for m in [Modifiers::ALT, Modifiers::CONTROL, Modifiers::META, Modifiers::SHIFT, Modifiers::CONTROL | Modifiers::SHIFT] {
+            for key in ["ArrowDown", "ArrowUp", "Home", "End"] {
+                assert_eq!(sidebar_key(key, m), None, "{m:?}+{key}");
+            }
         }
     }
 
@@ -309,50 +389,93 @@ mod tests {
         }
     }
 
+    #[test]
+    fn the_keys_count_the_items_in_the_page_not_as_they_first_rendered() {
+        let script = move_script("s'-panel", "s-item-2");
+        assert!(script.contains(r"getElementById('s\'-panel')?.querySelectorAll('.sidebar-nav-item')"), "{script}");
+        assert!(script.contains("l.indexOf(document.getElementById('s-item-2'))") && script.contains("l[t]?.focus()"), "{script}");
+    }
+
+    #[test]
+    fn a_sticky_top_that_could_break_out_of_the_style_attribute_is_refused() {
+        assert_eq!(sidebar_sticky_top("4rem"), "4rem");
+        assert_eq!(sidebar_sticky_top(" var(--sidebar-top) "), "var(--sidebar-top)");
+        assert_eq!(sidebar_sticky_top("calc(2rem + 1px)"), "calc(2rem + 1px)");
+        for bad in ["", "  ", "0; color: red", "1px}body{", "1px\" onclick=\"x", "<b>", "1px'", "1px\\;"] {
+            assert_eq!(sidebar_sticky_top(bad), "0px", "{bad:?}");
+        }
+        fn app() -> Element {
+            rsx! { Sidebar { id: "x", label: "X", sticky_top: "1px; background: red", SidebarSection { SidebarItem { href: "/", "A" } } } }
+        }
+        assert!(render(app).contains(r#"style="--sidebar-nav-top: 0px;""#));
+    }
+
     fn sample() -> Element {
         rsx! {
             Sidebar { id: "s", label: "Docs",
                 SidebarSection { title: "Start",
                     SidebarItem { href: "/intro", current: true, icon: rsx! { svg {} }, "Intro" }
-                    SidebarItem { href: "/install", "Install" }
+                    SidebarItem { href: "/install", "install guide" }
                 }
                 SidebarSection {
-                    SidebarItem { href: "/api", "API" }
+                    SidebarItem { href: "/api", initial: "Σ", "API" }
                 }
             }
         }
     }
 
+    /// The tag of the first element in `html` whose markup contains `needle`, from `<` to `>`.
+    fn tag<'a>(html: &'a str, needle: &str) -> &'a str {
+        let at = html.find(needle).unwrap_or_else(|| panic!("{needle} missing from {html}"));
+        let start = html[..at].rfind('<').unwrap();
+        &html[start..at + html[at..].find('>').unwrap() + 1]
+    }
+
     #[test]
     fn it_renders_a_named_nav_with_a_closed_menu_button_that_controls_its_panel() {
         let html = render(sample);
-        assert!(html.starts_with(r#"<nav class="sidebar-nav" id="s" aria-label="Docs" style="--sidebar-nav-top: 0px;" data-state="closed">"#), "{html}");
-        assert!(
-            html.contains(r#"<button class="sidebar-nav-toggle" id="s-toggle" type="button" aria-expanded="false" aria-controls="s-panel">Docs<svg class="sidebar-nav-chevron""#),
-            "{html}"
-        );
-        assert!(html.contains(r#"<div class="sidebar-nav-panel" id="s-panel" data-state="closed">"#), "{html}");
+        let nav = tag(&html, r#"class="sidebar-nav""#);
+        for attr in [r#"id="s""#, r#"aria-label="Docs""#, r#"style="--sidebar-nav-top: 0px;""#, r#"data-state="closed""#] {
+            assert!(nav.contains(attr), "{attr}: {nav}");
+        }
+        let toggle = tag(&html, r#"id="s-toggle""#);
+        for attr in [r#"type="button""#, r#"aria-expanded="false""#, r#"aria-controls="s-panel""#] {
+            assert!(toggle.contains(attr), "{attr}: {toggle}");
+        }
+        assert!(html.contains(r#"aria-controls="s-panel">Docs<svg class="sidebar-nav-chevron""#), "its text is the label: {html}");
+        assert!(tag(&html, r#"id="s-panel""#).contains(r#"data-state="closed""#));
         assert!(!html.contains("sidebar-nav-collapse"), "no rail button unless asked for: {html}");
     }
 
     #[test]
     fn sections_are_lists_named_by_their_titles_and_items_are_links_with_one_current() {
         let html = render(sample);
-        assert!(
-            html.contains(r#"<div class="sidebar-nav-section"><p class="sidebar-nav-heading" id="s-section-0">Start</p><ul class="sidebar-nav-list" aria-labelledby="s-section-0">"#),
-            "{html}"
-        );
-        assert!(
-            html.contains(r#"<li><a class="sidebar-nav-item" id="s-item-0" href="/intro" aria-current="page"><span class="sidebar-nav-icon" aria-hidden="true"><svg></svg></span><span class="sidebar-nav-label">Intro</span></a></li>"#),
-            "{html}"
-        );
-        assert!(html.contains(r#"<li><a class="sidebar-nav-item" id="s-item-1" href="/install"><span class="sidebar-nav-label">Install</span></a></li>"#), "{html}");
-        assert!(html.contains(r#"<div class="sidebar-nav-section"><ul class="sidebar-nav-list"><li><a class="sidebar-nav-item" id="s-item-2" href="/api">"#), "an untitled section: {html}");
+        assert!(html.contains(r#"<p class="sidebar-nav-heading" id="s-section-0">Start</p><ul class="sidebar-nav-list" aria-labelledby="s-section-0">"#), "{html}");
+        let intro = tag(&html, r#"id="s-item-0""#);
+        assert!(intro.contains(r#"href="/intro""#) && intro.contains(r#"aria-current="page""#), "{intro}");
+        assert!(html.contains(r#"<span class="sidebar-nav-icon" aria-hidden="true"><svg></svg></span><span class="sidebar-nav-label">Intro</span>"#), "{html}");
+        assert!(!tag(&html, r#"id="s-item-1""#).contains("aria-current"));
+        assert!(html.contains(r#"<div class="sidebar-nav-section"><ul class="sidebar-nav-list"><li><a class="sidebar-nav-item" id="s-item-2""#), "an untitled section: {html}");
         assert_eq!(html.matches("aria-current").count(), 1, "{html}");
     }
 
     #[test]
-    fn a_collapsible_sidebar_has_a_rail_button_and_can_start_as_a_rail_below_a_sticky_header() {
+    fn an_item_with_no_icon_has_a_hidden_initial_for_the_rail_and_keeps_its_text_as_its_name() {
+        let html = render(sample);
+        assert!(html.contains(r#"<span class="sidebar-nav-initial" aria-hidden="true">I</span><span class="sidebar-nav-label">install guide</span>"#), "{html}");
+        assert!(html.contains(r#"<span class="sidebar-nav-initial" aria-hidden="true">Σ</span><span class="sidebar-nav-label">API</span>"#), "an own initial: {html}");
+        assert_eq!(html.matches("sidebar-nav-initial").count(), 2, "not for the item with an icon: {html}");
+        fn dynamic() -> Element {
+            let name = "zeta";
+            rsx! { Sidebar { id: "d", label: "D", SidebarSection { SidebarItem { href: "/", "{name}" } SidebarItem { href: "/", span { "x" } } } } }
+        }
+        let html = render(dynamic);
+        assert!(html.contains(r#"aria-hidden="true">Z</span><span class="sidebar-nav-label">zeta</span>"#), "{html}");
+        assert!(html.contains(r#"aria-hidden="true">•</span><span class="sidebar-nav-label"><span>x</span>"#), "not plain text: a dot: {html}");
+    }
+
+    #[test]
+    fn a_collapsible_sidebar_has_a_rail_button_with_a_fixed_name_and_can_start_as_a_rail_below_a_sticky_header() {
         fn app() -> Element {
             rsx! {
                 Sidebar { id: "r", label: "Admin", collapsible: true, default_collapsed: true, sticky_top: "4rem", toggle_label: "Menu",
@@ -361,15 +484,20 @@ mod tests {
             }
         }
         let html = render(app);
-        assert!(html.starts_with(r#"<nav class="sidebar-nav sidebar-nav--collapsed" id="r" aria-label="Admin" style="--sidebar-nav-top: 4rem;""#), "{html}");
+        let nav = tag(&html, r#"id="r""#);
+        assert!(nav.contains(r#"class="sidebar-nav sidebar-nav--collapsed""#) && nav.contains(r#"style="--sidebar-nav-top: 4rem;""#), "{nav}");
         assert!(html.contains(r#"aria-controls="r-panel">Menu<svg"#), "the phone button's own text: {html}");
-        assert!(
-            html.contains(r#"<button class="sidebar-nav-collapse" type="button"><svg class="sidebar-nav-collapse-icon""#),
-            "{html}"
-        );
-        assert!(html.contains(r#"<span class="sidebar-nav-collapse-label">Show labels</span>"#), "{html}");
-        assert_eq!(collapse_label(true), "Show labels", "the rail");
-        assert_eq!(collapse_label(false), "Hide labels");
+        let button = tag(&html, r#"class="sidebar-nav-collapse""#);
+        for attr in [r#"type="button""#, r#"aria-expanded="false""#, r#"aria-controls="r-panel""#] {
+            assert!(button.contains(attr), "{attr}: {button}");
+        }
+        assert!(html.contains(r#"<span class="sidebar-nav-collapse-label">Sidebar labels</span>"#), "{html}");
+        fn open() -> Element {
+            rsx! { Sidebar { id: "o", label: "O", collapsible: true, SidebarSection { SidebarItem { href: "/", "A" } } } }
+        }
+        let html = render(open);
+        assert!(tag(&html, r#"class="sidebar-nav-collapse""#).contains(r#"aria-expanded="true""#));
+        assert!(html.contains(">Sidebar labels</span>"), "the same name either way: {html}");
     }
 
     #[test]
@@ -389,17 +517,47 @@ mod tests {
         assert_eq!(unique.len(), ids.len(), "duplicate ids: {ids:?}");
     }
 
+    #[test]
+    fn onnavigate_takes_plain_clicks_and_leaves_modified_ones_to_the_browser() {
+        use dioxus::html::input_data::MouseButton;
+        // The item hands a click to onnavigate exactly when it is plain (the browser test clicks for real).
+        assert!(plain_click(Some(MouseButton::Primary), Modifiers::empty()));
+        assert!(plain_click(None, Modifiers::empty()), "Enter on a focused link");
+        for m in [Modifiers::CONTROL, Modifiers::META, Modifiers::SHIFT, Modifiers::ALT] {
+            assert!(!plain_click(Some(MouseButton::Primary), m), "{m:?}");
+        }
+        assert!(!plain_click(Some(MouseButton::Auxiliary), Modifiers::empty()), "a middle click opens a tab");
+    }
+
     fn section() -> &'static str {
         let start = COMPONENTS_SRC.find("/* Sidebar").expect("Sidebar section");
         let end = start + COMPONENTS_SRC[start..].find("/* end Sidebar */").expect("end of Sidebar");
         &COMPONENTS_SRC[start..end]
     }
 
-    fn declarations(selector: &str) -> String {
+    /// The block of the `@media` rule whose condition is `query`, in the Sidebar section.
+    fn media(query: &str) -> &'static str {
         let css = section();
-        let at = css.find(&format!("\n{selector} {{")).unwrap_or_else(|| panic!("{selector} rule missing"));
+        let at = css.find(&format!("@media {query} {{")).unwrap_or_else(|| panic!("no {query} block"));
         let body = &css[at..];
-        body[body.find('{').unwrap() + 1..body.find('}').unwrap()].to_string()
+        &body[..body.find("\n}").unwrap()]
+    }
+
+    /// The declarations of the rule whose selector is exactly `selector`, at the start of a line in `css`, whitespace
+    /// squashed to single spaces.
+    fn declarations_in(css: &str, selector: &str) -> String {
+        let pattern = format!("{selector} {{");
+        let at = css
+            .match_indices(&pattern)
+            .map(|(i, _)| i)
+            .find(|i| css[..*i].trim_end_matches(' ').ends_with('\n'))
+            .unwrap_or_else(|| panic!("{selector} rule missing from {css}"));
+        let body = &css[at + pattern.len()..];
+        body[..body.find('}').unwrap()].split_whitespace().collect::<Vec<_>>().join(" ")
+    }
+
+    fn declarations(selector: &str) -> String {
+        declarations_in(section(), selector)
     }
 
     #[test]
@@ -409,36 +567,43 @@ mod tests {
         assert!(declarations(".sidebar-nav-toggle").contains("min-height: 44px"));
         assert!(declarations(".sidebar-nav-item").contains("min-height: 44px"));
         assert!(declarations(".sidebar-nav-collapse").contains("display: none"), "no rail on a phone");
-        let wide = section().split("@media (min-width: 48rem) {").nth(1).expect("a 48rem block");
-        let wide = &wide[..wide.find("\n}").unwrap()];
-        for rule in [
-            ".sidebar-nav-toggle { display: none; }",
-            "position: sticky",
-            "top: var(--sidebar-nav-top)",
-            "overflow-y: auto",
-            "max-height: calc(100vh - var(--sidebar-nav-top))",
-            "max-height: calc(100dvh - var(--sidebar-nav-top))",
-        ] {
-            assert!(wide.contains(rule), "{rule} missing from {wide}");
+        assert!(declarations(".sidebar-nav-initial").contains("display: none"), "the initial only in the rail");
+        let wide = media("(min-width: 48rem)");
+        assert!(declarations_in(wide, ".sidebar-nav-toggle").contains("display: none"));
+        let column = declarations_in(wide, ".sidebar-nav");
+        for d in ["position: sticky", "top: var(--sidebar-nav-top)", "overflow-y: auto", "max-height: calc(100vh - var(--sidebar-nav-top))", "max-height: calc(100dvh - var(--sidebar-nav-top))"] {
+            assert!(column.contains(d), "{d} missing from {column}");
         }
-        assert!(wide.find("100vh").unwrap() < wide.find("100dvh").unwrap(), "the dynamic viewport after its fallback");
-        // The rail keeps each label as the link's name, clipped rather than removed.
-        let rail = wide.split(".sidebar-nav--collapsed :is(.sidebar-nav-label, .sidebar-nav-heading, .sidebar-nav-collapse-label) {").nth(1).expect("a rail rule");
-        let rail = &rail[..rail.find('}').unwrap()];
+        assert!(column.find("100vh").unwrap() < column.find("100dvh").unwrap(), "the dynamic viewport after its fallback");
+        // The rail keeps each label as the link's name, clipped rather than removed, and shows an initial for an item
+        // with no icon in the same 44px square.
+        let rail = declarations_in(wide, ".sidebar-nav--collapsed :is(.sidebar-nav-label, .sidebar-nav-heading, .sidebar-nav-collapse-label)");
         assert!(rail.contains("clip: rect(0 0 0 0)") && rail.contains("position: absolute") && !rail.contains("display: none"), "{rail}");
-        assert!(wide.contains(".sidebar-nav--collapsed .sidebar-nav-item { width: 44px;"), "{wide}");
+        assert!(declarations_in(wide, ".sidebar-nav--collapsed .sidebar-nav-item").contains("width: 44px"));
+        assert!(declarations_in(wide, ".sidebar-nav--collapsed .sidebar-nav-initial").contains("display: inline-grid"));
     }
 
     #[test]
-    fn the_current_item_is_marked_by_more_than_colour() {
+    fn the_current_item_is_marked_by_more_than_colour_on_its_start_edge_and_in_forced_colours() {
         let current = declarations(r#".sidebar-nav-item[aria-current="page"]"#);
-        assert!(current.contains("font-weight: 700") && current.contains("box-shadow: inset"), "{current}");
-        assert!(current.contains("color: var(--color-accent-text)") && current.contains("background: var(--color-surface-alt)"), "{current}");
+        assert!(current.contains("font-weight: 700") && current.contains("color: var(--color-accent-text)") && current.contains("background: var(--color-surface-alt)"), "{current}");
+        let bar = declarations(r#".sidebar-nav-item[aria-current="page"]::before"#);
+        assert!(bar.contains("inset-inline-start: 0") && bar.contains("background: var(--color-accent)"), "a logical edge, so it follows the direction: {bar}");
+        assert!(!section().contains("box-shadow: inset"), "a box shadow sits on the left whatever the direction");
+        let forced = media("(forced-colors: active)");
+        assert!(declarations_in(forced, r#".sidebar-nav-item[aria-current="page"]"#).contains("outline: 1px solid CanvasText"), "{forced}");
+        assert!(declarations_in(forced, r#".sidebar-nav-item[aria-current="page"]::before"#).contains("background: Highlight"), "{forced}");
+    }
+
+    #[test]
+    fn the_rail_buttons_arrow_is_mirrored_right_to_left() {
+        assert!(declarations(r#"[dir="rtl"] .sidebar-nav-collapse-icon"#).contains("scale: -1 1"));
+        assert!(declarations(".sidebar-nav-collapse-icon:dir(rtl)").contains("scale: -1 1"), "separate rules, so one unknown selector cannot drop both");
     }
 
     /// The lengths the sidebar may write itself, each with its reason; everything else comes from a token.
     const OWN_LENGTHS: [&str; 4] = [
-        "1px",   // borders
+        "1px",   // borders, and the forced-colours outline
         "44px",  // touch targets, and the rail's width
         "48rem", // the breakpoint (a media query cannot read a custom property)
         "16rem", // the column's width from 48rem, --sidebar-nav-width (override it to change it)
@@ -463,8 +628,7 @@ mod tests {
 
     #[test]
     fn reduced_motion_drops_the_turn_and_the_tints() {
-        let reduced = section().split("@media (prefers-reduced-motion: reduce) {").nth(1).expect("a reduced-motion block");
-        let reduced = &reduced[..reduced.find("\n}").unwrap()];
+        let reduced = media("(prefers-reduced-motion: reduce)");
         for part in [".sidebar-nav-chevron", ".sidebar-nav-item", ".sidebar-nav-collapse-icon"] {
             assert!(reduced.contains(part), "{part}: {reduced}");
         }

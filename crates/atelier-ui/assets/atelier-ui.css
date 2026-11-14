@@ -661,8 +661,8 @@ html:has(dialog.modal[open]) { overflow: hidden; scrollbar-gutter: stable; }
 
 /* Sidebar. Phone first: a full-width menu button over a closed panel that opens in place, as a disclosure. From 48rem
    the panel is always shown as a sticky column, --sidebar-nav-top (set by Rust) below the top of the viewport, that
-   scrolls inside itself; .sidebar-nav--collapsed folds it to a rail of 44px icons whose labels are clipped, not
-   removed, so each link keeps its name. A closed panel is not displayed, so its links are out of the tab order.
+   scrolls inside itself; .sidebar-nav--collapsed folds it to a rail of 44px icons (or, for an item with no icon,
+   its initial) whose labels are clipped, not removed, so each link keeps its name. A closed panel is not displayed, so its links are out of the tab order.
    Colours, spacing, radii and type come from tokens; the only lengths of its own are 1px borders, 44px targets, the
    48rem breakpoint and the column's width (16rem). Reduced motion drops the turns and tints. */
 .sidebar-nav { display: grid; gap: var(--space-2); min-width: 0; color: var(--color-text); --sidebar-nav-width: 16rem; }
@@ -696,6 +696,7 @@ html:has(dialog.modal[open]) { overflow: hidden; scrollbar-gutter: stable; }
   display: flex;
   align-items: center;
   gap: var(--space-3);
+  position: relative;
   min-height: 44px;
   min-width: 0;
   padding: 0 var(--space-3);
@@ -708,8 +709,25 @@ html:has(dialog.modal[open]) { overflow: hidden; scrollbar-gutter: stable; }
 .sidebar-nav-icon { display: inline-grid; place-items: center; flex: none; }
 .sidebar-nav-icon svg { width: var(--space-4); height: var(--space-4); }
 .sidebar-nav-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* The current item: bold, tinted and with an accent bar, so it never depends on colour alone. */
-.sidebar-nav-item[aria-current="page"] { background: var(--color-surface-alt); color: var(--color-accent-text); font-weight: 700; box-shadow: inset var(--space-1) 0 0 var(--color-accent); }
+/* What the rail shows for an item with no icon: its initial. Hidden from screen readers (the label is the name). */
+.sidebar-nav-initial { display: none; }
+/* The current item: bold, tinted and with an accent bar on its start edge (the right, right to left), so it never
+   depends on colour alone. */
+.sidebar-nav-item[aria-current="page"] { background: var(--color-surface-alt); color: var(--color-accent-text); font-weight: 700; }
+.sidebar-nav-item[aria-current="page"]::before {
+  content: "";
+  position: absolute;
+  inset-block: var(--space-2);
+  inset-inline-start: 0;
+  width: var(--space-1);
+  border-radius: var(--radius-pill);
+  background: var(--color-accent);
+}
+/* Forced colours drop the tint and the bar's fill: an outline marks the current item, and the bar keeps a system colour. */
+@media (forced-colors: active) {
+  .sidebar-nav-item[aria-current="page"] { outline: 1px solid CanvasText; outline-offset: calc(var(--space-1) / -2); }
+  .sidebar-nav-item[aria-current="page"]::before { forced-color-adjust: none; background: Highlight; }
+}
 .sidebar-nav :is(.sidebar-nav-toggle, .sidebar-nav-item, .sidebar-nav-collapse):focus-visible {
   outline: calc(var(--space-1) / 2) solid var(--color-accent-text);
   outline-offset: calc(var(--space-1) / -2);
@@ -746,12 +764,26 @@ html:has(dialog.modal[open]) { overflow: hidden; scrollbar-gutter: stable; }
   }
   .sidebar-nav--collapsed { width: max-content; }
   .sidebar-nav--collapsed .sidebar-nav-collapse-icon { transform: rotate(180deg); }
+  .sidebar-nav--collapsed .sidebar-nav-initial {
+    display: inline-grid;
+    place-items: center;
+    width: var(--space-6);
+    height: var(--space-6);
+    border-radius: var(--radius-sm);
+    background: var(--color-surface-alt);
+    font-size: var(--text-small);
+    font-weight: 700;
+  }
   .sidebar-nav--collapsed :is(.sidebar-nav-label, .sidebar-nav-heading, .sidebar-nav-collapse-label) { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .sidebar-nav--collapsed .sidebar-nav-item { width: 44px; padding: 0; justify-content: center; }
   .sidebar-nav--collapsed .sidebar-nav-collapse { width: 44px; padding: 0; justify-content: center; }
   .sidebar-nav--collapsed .sidebar-nav-section + .sidebar-nav-section { padding-top: var(--space-4); border-top: 1px solid var(--color-border); }
   .sidebar-nav--collapsed .sidebar-nav-section + .sidebar-nav-section > .sidebar-nav-list:first-child { padding-top: 0; border-top: 0; }
 }
+/* The rail button's arrow points to the start edge, so it is mirrored right to left: the dir attribute everywhere,
+   :dir() too where it is supported (separate rules, so a browser without :dir() keeps the first). */
+[dir="rtl"] .sidebar-nav-collapse-icon { scale: -1 1; }
+.sidebar-nav-collapse-icon:dir(rtl) { scale: -1 1; }
 /* Instant, not the near-zero duration the tokens give everything else: important and more specific than their `*`. */
 @media (prefers-reduced-motion: reduce) {
   .sidebar-nav-chevron, .sidebar-nav-item, .sidebar-nav-collapse-icon, .sidebar-nav-collapse, .sidebar-nav-toggle { transition: none !important; }

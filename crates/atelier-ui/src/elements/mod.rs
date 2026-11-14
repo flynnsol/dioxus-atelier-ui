@@ -96,7 +96,7 @@ pub use scroll_area::{ScrollArea, ScrollAreaOrientation};
 pub use section::{Section, SectionTone};
 pub use select::{Select, SelectOption};
 pub use separator::{Separator, SeparatorOrientation};
-pub use sidebar::{sidebar_key, sidebar_move, sidebar_step, Sidebar, SidebarInput, SidebarItem, SidebarKey, SidebarSection};
+pub use sidebar::{sidebar_key, sidebar_move, sidebar_step, sidebar_sticky_top, Sidebar, SidebarInput, SidebarItem, SidebarKey, SidebarSection};
 pub use skeleton::{Skeleton, SkeletonShape};
 pub use slider::Slider;
 pub use spinner::Spinner;

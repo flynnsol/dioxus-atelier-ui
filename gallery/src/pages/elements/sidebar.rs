@@ -46,7 +46,7 @@ fn SidebarDemo() -> Element {
             }
             div { class: "sidebar-demo-page",
                 p { class: "sidebar-demo-title", "{current}" }
-                p { class: "muted", "Choose a page in the sidebar. On a phone it is a menu button; from 48rem a column, and Hide labels folds it to a rail of icons." }
+                p { class: "muted", "Choose a page in the sidebar. On a phone it is a menu button; from 48rem a column, and the Sidebar labels button folds it to a rail of icons." }
             }
         }
     }
