@@ -3194,6 +3194,7 @@ html:has(dialog.drawer[open]) { overflow: hidden; scrollbar-gutter: stable; }
 .item { position: relative; display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
 .item-group--separated .item + .item { border-top: 1px solid var(--color-border); }
 .item-main {
+  position: relative;
   flex: 1;
   display: flex;
   align-items: center;
@@ -3210,16 +3211,24 @@ html:has(dialog.drawer[open]) { overflow: hidden; scrollbar-gutter: stable; }
   transition: background-color var(--dur-fast) var(--ease-out);
 }
 a.item-main[href], button.item-main:not(:disabled) { cursor: pointer; }
-/* Inside the list's rounded clip, so the ring is drawn within the row. */
+/* Inside the list's rounded clip (overflow: hidden), so each ring is drawn within what it marks. */
 .item-main:focus-visible { outline-offset: calc(var(--space-1) * -1); }
+.item-actions :focus-visible { outline-offset: calc(var(--space-1) * -1); }
 .item-media { flex: none; display: grid; place-items: center; }
 .item-text { display: grid; gap: var(--space-1); min-width: 0; }
 .item-title { font-weight: 600; overflow-wrap: anywhere; }
 .item-description { color: var(--color-text-muted); font-size: var(--text-small); overflow-wrap: anywhere; }
+.item-chevron { flex: none; margin-inline-start: auto; width: calc(var(--space-4) + var(--space-1)); height: calc(var(--space-4) + var(--space-1)); color: var(--color-text-muted); }
+/* Right to left the chevron points left: the dir attribute everywhere, :dir() too where it is supported. */
+[dir="rtl"] .item-chevron { transform: scaleX(-1); }
+.item-chevron:dir(rtl) { transform: scaleX(-1); }
 .item-actions { flex: none; display: flex; align-items: center; gap: var(--space-1); padding-inline-end: var(--space-3); }
 .item--selected { background: var(--color-surface-alt); }
-.item--selected::before { content: ""; position: absolute; inset-block: 0; inset-inline-start: 0; width: var(--space-1); background: var(--color-accent); }
+/* The bar is the main part's own ::before, so the main part's focus ring (painted last) is drawn over it. */
+.item--selected .item-main::before { content: ""; position: absolute; inset-block: 0; inset-inline-start: 0; width: var(--space-1); background: var(--color-accent); }
 .item--selected .item-title { font-weight: 700; }
+/* The selected fill is the avatar's own colour: there the avatar takes the surface, so its circle still shows. */
+.item--selected .item-media .avatar { background: var(--color-surface); }
 .item--disabled .item-main { color: var(--color-text-muted); cursor: not-allowed; }
 @media (hover: hover) and (pointer: fine) {
   a.item-main[href]:hover, button.item-main:not(:disabled):hover { background: var(--color-surface-alt); }

@@ -71,6 +71,39 @@ class Item(harness.BrowserCase):
         self.assertGreaterEqual(round(reply["height"]), 44, name)
         self.assertEqual(pg.evaluate("getComputedStyle(document.querySelector('#inbox-items .item-main')).transitionDuration"), "0s", name)
 
+    # The focus ring's outer box (outline width plus offset around the border box) and the list's box.
+    RING_JS = """sel => { const e = document.activeElement, s = getComputedStyle(e), r = e.getBoundingClientRect();
+      const out = parseFloat(s.outlineWidth) + parseFloat(s.outlineOffset), l = document.querySelector(sel).getBoundingClientRect();
+      return { style: s.outlineStyle, ring: [r.left - out, r.top - out, r.right + out, r.bottom + out], list: [l.left, l.top, l.right, l.bottom] } }"""
+
+    def assert_ring_inside_the_list(self, pg, what):
+        got = pg.evaluate(self.RING_JS, LIST)
+        self.assertNotEqual(got["style"], "none", f"{what}: no ring")
+        (l, t, r, b), (ll, lt, lr, lb) = got["ring"], got["list"]
+        self.assertTrue(l >= ll - 0.5 and t >= lt - 0.5 and r <= lr + 0.5 and b <= lb + 0.5, f"{what}: the ring {got['ring']} is clipped by the list {got['list']}")
+
+    @per_browser
+    def test_focus_rings_of_rows_and_actions_are_not_clipped_by_the_list(self, name, br):
+        pg = self.open(br, "/elements/item")
+        self.row(pg, "Ada Lovelace").focus()
+        pg.keyboard.press("Tab")   # keyboard focus, so :focus-visible applies
+        expect(pg.locator(f"{LIST} .item-actions button")).to_be_focused()
+        self.assert_ring_inside_the_list(pg, f"{name} the Reply action")
+        pg.keyboard.press("Shift+Tab")
+        expect(self.row(pg, "Ada Lovelace")).to_be_focused()
+        self.assert_ring_inside_the_list(pg, f"{name} the selected row")
+        # The accent bar is under the row's ring: the ring's left edge is drawn over the bar, not hidden by it.
+        z = pg.evaluate("getComputedStyle(document.querySelector('#inbox-items .item--selected .item-main'), '::before').position")
+        self.assertEqual(z, "absolute", name)
+        self.assertEqual(pg.evaluate("document.querySelector('#inbox-items .item--selected .item-main') === document.activeElement"), True, name)
+
+    @per_browser
+    def test_the_avatar_of_the_selected_row_stands_out_from_its_fill(self, name, br):
+        pg = self.open(br, "/elements/item")
+        row, avatar = pg.evaluate("""() => { const i = document.querySelector('#inbox-items .item--selected');
+          return [getComputedStyle(i).backgroundColor, getComputedStyle(i.querySelector('.avatar')).backgroundColor] }""")
+        self.assertNotEqual(row, avatar, f"{name}: the avatar circle vanishes into the selected fill")
+
     @per_browser
     def test_groups_are_lists_named_by_their_labels(self, name, br):
         pg = self.open(br, "/elements/item-group")

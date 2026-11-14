@@ -5,6 +5,7 @@ use dioxus::prelude::*;
 pub const MARKER: &str = r#"id="inbox-items""#;
 
 pub const SNIPPET: &str = r#"let mut open = use_signal(|| "ada".to_string());
+// Usually the rows go in an ItemGroup, which shows and names the list; here a named list of the same style.
 ul { class: "item-list", role: "list", id: "inbox-items", aria_label: "Inbox",
     Item {
         title: "Ada Lovelace",
@@ -30,7 +31,7 @@ fn ItemDemo() -> Element {
     let mut open = use_signal(|| "ada".to_string());
     rsx! {
         div { style: "display: grid; gap: var(--space-4); max-width: min(100%, 36rem);",
-            p { class: "muted", "Each row is a 44px button or link with its actions beside it. The open message is marked current." }
+            p { class: "muted", "Each row is a 44px button or link with its actions beside it; a link ends in a chevron. The open message is marked current. Rows usually go in an ItemGroup; any list will do." }
             ul { class: "item-list", role: "list", id: "inbox-items", aria_label: "Inbox",
                 Item {
                     title: "Ada Lovelace",
@@ -69,7 +70,7 @@ mod tests {
         for text in ["Item {", "media:", "onclick:", "selected:", "actions:", "href:", "disabled: true", "Ada Lovelace", "Grace Hopper", "Release notes", "Archived thread", "Reply"] {
             assert!(super::SNIPPET.contains(text), "the example leaves out {text:?}");
         }
-        assert!(!super::SNIPPET.contains("ItemGroup"), "the group has its own page");
+        assert!(!super::SNIPPET.contains("ItemGroup {"), "the group has its own page");
         assert!(crate::snippets::all().contains(&super::SNIPPET));
     }
 }
