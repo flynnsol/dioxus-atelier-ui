@@ -8,6 +8,7 @@ mod tabs;
 pub use accordion::{Accordion, AccordionGroup};
 pub use carousel::Carousel;
 pub use modal::Modal;
+pub(crate) use modal::use_native_dialog;
 pub use tabs::{TabPanel, Tabs};
 
 #[cfg(test)]

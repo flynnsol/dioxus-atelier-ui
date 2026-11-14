@@ -5,6 +5,8 @@
 use dioxus::core::current_scope_id;
 use dioxus::prelude::*;
 
+use crate::widgets::use_native_dialog;
+
 /// The edge a drawer slides in from. Start and End follow the writing direction.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum DrawerSide {
@@ -62,22 +64,10 @@ pub fn Drawer(
     let title_id = format!("drawer-title-{}", current_scope_id().0);
     let mut start = use_signal(|| None::<(f64, f64, f64)>);
     let mut drag = use_signal(|| 0.0f64);
-
-    #[cfg(all(target_arch = "wasm32", feature = "web"))]
-    let mut dialog = use_signal(|| None::<web_sys::HtmlDialogElement>);
-    #[cfg(all(target_arch = "wasm32", feature = "web"))]
-    use_effect(use_reactive!(|open| {
-        if let Some(d) = dialog() {
-            if open && !d.open() {
-                let _ = d.show_modal();
-            } else if !open && d.open() {
-                d.close();
-            }
-        }
-    }));
+    let dialog = use_native_dialog(open);
     let size = move || -> f64 {
         #[cfg(all(target_arch = "wasm32", feature = "web"))]
-        if let Some(d) = dialog.peek().as_ref() {
+        if let Some(d) = dialog.element() {
             let r = d.get_bounding_client_rect();
             return if matches!(side, DrawerSide::Start | DrawerSide::End) { r.width() } else { r.height() };
         }
@@ -109,14 +99,9 @@ pub fn Drawer(
             class,
             aria_labelledby: "{title_id}",
             style: if drag() > 0.0 { "--drawer-drag: {drag}px;" },
-            onmounted: move |_e| {
-                #[cfg(all(target_arch = "wasm32", feature = "web"))]
-                {
-                    use dioxus::web::WebEventExt;
-                    use wasm_bindgen::JsCast;
-                    dialog.set(_e.as_web_event().dyn_into::<web_sys::HtmlDialogElement>().ok());
-                }
-            },
+            onmounted: move |e| dialog.mounted(&e),
+            // Tab and Shift+Tab wrap at the ends of the panel, as in Modal.
+            onkeydown: move |e: KeyboardEvent| dialog.trap_tab(&e),
             // Escape: keep `open` in charge and let the effect close the dialog.
             oncancel: move |e| {
                 e.prevent_default();
@@ -233,6 +218,17 @@ mod tests {
         assert!(should_close(30.0, 300.0, 0.8), "a flick closes");
         assert!(!should_close(4.0, 300.0, 2.0), "a tap with jitter is not a flick");
         assert!(!should_close(0.0, 0.0, 0.0), "an unmeasured panel stays open");
+    }
+
+    #[test]
+    fn it_opens_closes_and_wraps_tab_with_the_modal_helpers_not_its_own_copy() {
+        // DAU-139: one focus implementation for both dialogs (widgets/modal.rs).
+        let src = include_str!("drawer.rs");
+        let code = &src[..src.find("#[cfg(test)]").unwrap()];
+        for own in [concat!("show_", "modal()"), concat!("d.", "close()"), concat!("fn ", "trap_tab")] {
+            assert!(!code.contains(own), "drawer.rs has its own {own}");
+        }
+        assert!(code.contains("use_native_dialog(open)") && code.contains(".trap_tab("), "drawer.rs does not use the shared helpers");
     }
 
     #[test]

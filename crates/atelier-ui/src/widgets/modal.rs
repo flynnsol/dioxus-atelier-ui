@@ -60,9 +60,10 @@ fn focusables(dialog: &web_sys::HtmlDialogElement) -> Vec<web_sys::HtmlElement> 
 }
 
 /// Tab at the last control goes to the first (and Shift+Tab the other way): browsers differ in what
-/// native Tab does at the ends of a modal dialog, and the dialog pattern asks for a wrap.
+/// native Tab does at the ends of a modal dialog, and the dialog pattern asks for a wrap. Returns
+/// whether it moved focus (and so the key press should be cancelled). Shared with Drawer.
 #[cfg(all(target_arch = "wasm32", feature = "web"))]
-fn trap_tab(dialog: &web_sys::HtmlDialogElement, shift: bool) -> bool {
+pub(crate) fn trap_tab(dialog: &web_sys::HtmlDialogElement, shift: bool) -> bool {
     let items = focusables(dialog);
     let active = web_sys::window().and_then(|w| w.document()).and_then(|d| d.active_element());
     let current = active.and_then(|a| items.iter().position(|el| el.as_ref() as &wasm_bindgen::JsValue == a.as_ref() as &wasm_bindgen::JsValue));
@@ -72,6 +73,72 @@ fn trap_tab(dialog: &web_sys::HtmlDialogElement, shift: bool) -> bool {
             true
         }
         None => false,
+    }
+}
+
+/// A native `<dialog>` kept in step with an `open` flag: the one open, close and Tab-wrap implementation
+/// that Modal, Drawer and AlertDialog share. Get it from [`use_native_dialog`], hand it the dialog's
+/// `onmounted` event and its `onkeydown` events.
+#[derive(Clone, Copy)]
+pub(crate) struct NativeDialog {
+    #[cfg(all(target_arch = "wasm32", feature = "web"))]
+    element: Signal<Option<web_sys::HtmlDialogElement>>,
+}
+
+impl NativeDialog {
+    /// Call from the `<dialog>`'s `onmounted`.
+    pub(crate) fn mounted(self, _e: &MountedEvent) {
+        #[cfg(all(target_arch = "wasm32", feature = "web"))]
+        {
+            use dioxus::web::WebEventExt;
+            use wasm_bindgen::JsCast;
+            let mut element = self.element;
+            element.set(_e.as_web_event().dyn_into::<web_sys::HtmlDialogElement>().ok());
+        }
+    }
+
+    /// Call from the `<dialog>`'s `onkeydown`: Tab and Shift+Tab wrap at the ends (see [`trap_tab`]).
+    pub(crate) fn trap_tab(self, _e: &KeyboardEvent) {
+        #[cfg(all(target_arch = "wasm32", feature = "web"))]
+        if _e.key() == Key::Tab {
+            if let Some(d) = self.element.peek().clone() {
+                if trap_tab(&d, _e.modifiers().shift()) {
+                    _e.prevent_default();
+                }
+            }
+        }
+    }
+
+    /// The mounted dialog, for measuring it.
+    #[cfg(all(target_arch = "wasm32", feature = "web"))]
+    pub(crate) fn element(self) -> Option<web_sys::HtmlDialogElement> {
+        self.element.peek().clone()
+    }
+}
+
+/// Keep a native `<dialog>` showing (with `showModal()`, so the top layer, the focus trap and returning focus to
+/// the opener come from the browser) exactly while `open` is true. The server renders it closed.
+pub(crate) fn use_native_dialog(open: bool) -> NativeDialog {
+    #[cfg(all(target_arch = "wasm32", feature = "web"))]
+    {
+        let element = use_signal(|| None::<web_sys::HtmlDialogElement>);
+        use_effect(use_reactive!(|open| {
+            if let Some(d) = element() {
+                match dialog_action(open, d.open()) {
+                    DialogAction::Show => {
+                        let _ = d.show_modal();
+                    }
+                    DialogAction::Close => d.close(),
+                    DialogAction::Nothing => {}
+                }
+            }
+        }));
+        NativeDialog { element }
+    }
+    #[cfg(not(all(target_arch = "wasm32", feature = "web")))]
+    {
+        let _ = open;
+        NativeDialog {}
     }
 }
 
@@ -85,45 +152,14 @@ fn trap_tab(dialog: &web_sys::HtmlDialogElement, shift: bool) -> bool {
 pub fn Modal(mut open: Signal<bool>, title: String, children: Element) -> Element {
     let scope = current_scope_id().0;
     let title_id = format!("modal-title-{scope}");
-
-    #[cfg(all(target_arch = "wasm32", feature = "web"))]
-    let mut dialog = use_signal(|| None::<web_sys::HtmlDialogElement>);
-    #[cfg(all(target_arch = "wasm32", feature = "web"))]
-    use_effect(move || {
-        let want = open();
-        if let Some(d) = dialog() {
-            match dialog_action(want, d.open()) {
-                DialogAction::Show => {
-                    let _ = d.show_modal();
-                }
-                DialogAction::Close => d.close(),
-                DialogAction::Nothing => {}
-            }
-        }
-    });
+    let dialog = use_native_dialog(open());
 
     rsx! {
         dialog {
             class: "modal",
             aria_labelledby: "{title_id}",
-            onmounted: move |_e| {
-                #[cfg(all(target_arch = "wasm32", feature = "web"))]
-                {
-                    use dioxus::web::WebEventExt;
-                    use wasm_bindgen::JsCast;
-                    dialog.set(_e.as_web_event().dyn_into::<web_sys::HtmlDialogElement>().ok());
-                }
-            },
-            onkeydown: move |_e: KeyboardEvent| {
-                #[cfg(all(target_arch = "wasm32", feature = "web"))]
-                if _e.key() == Key::Tab {
-                    if let Some(d) = dialog.peek().clone() {
-                        if trap_tab(&d, _e.modifiers().shift()) {
-                            _e.prevent_default();
-                        }
-                    }
-                }
-            },
+            onmounted: move |e| dialog.mounted(&e),
+            onkeydown: move |e: KeyboardEvent| dialog.trap_tab(&e),
             // Escape: keep `open` in charge and let the effect close the dialog.
             oncancel: move |e| {
                 e.prevent_default();
