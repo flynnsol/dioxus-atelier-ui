@@ -1202,8 +1202,9 @@ class Layout(BrowserCase):
       // Flush by design: shared dividers, one tab indicator and equal-width segments.
       const flush = e => e.closest('.accordion, .tabs');
       // Also flush by design, within one group (see atelier-ui.css): the rows of a radio group, each its own 44px
-      // target; the buttons of an attached button group, which share their borders; an input group's parts in one border.
-      const GROUP = '.radio-group, .button-group--attached, .input-group';
+      // target; the buttons of an attached button group, which share their borders; an input group's parts in one border;
+      // the rows of an item list, 44px each on one surface (DAU-96).
+      const GROUP = '.radio-group, .button-group--attached, .input-group, .item-list';
       const rows = (a, b) => { const g = a.closest(GROUP); return g && g === b.closest(GROUP) };
       // The part of an element its scrolling ancestors show (the sidebar scrolls on its own), or null if none. Only
       // boxes that scroll count: overflow: hidden ones (the carousel, the demo frames) keep their children measured whole.

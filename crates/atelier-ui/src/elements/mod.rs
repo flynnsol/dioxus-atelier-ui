@@ -24,6 +24,7 @@ mod hero;
 mod hero_layouts;
 mod input;
 mod input_group;
+mod item;
 mod kbd;
 mod message;
 mod message_scroller;
@@ -82,6 +83,7 @@ pub use hero::{Hero, HeroAlign, HeroBackground, HeroImage, HeroMedia, HeroRatio,
 pub use hero_layouts::{EmailCapture, HeroStat, HeroStats, LogoItem, LogoStrip};
 pub use input::{Input, InputType};
 pub use input_group::InputGroup;
+pub use item::{Item, ItemGroup};
 pub use kbd::Kbd;
 pub use message::{Bubble, Message, MessageRole};
 pub use message_scroller::{is_at_bottom, scroller_jump_behavior, scroller_pinned, MessageScroller};

@@ -31,6 +31,8 @@ pub mod hero_stats;
 pub mod inline_citation;
 pub mod input;
 pub mod input_group;
+pub mod item;
+pub mod item_group;
 pub mod kbd;
 pub mod logo_strip;
 pub mod message;
@@ -105,6 +107,8 @@ pub const PAGES: &[Page] = &[
     page!("table", table),
     page!("calendar", calendar),
     page!("date-picker", date_picker),
+    page!("item", item),
+    page!("item-group", item_group),
     page!("tooltip", tooltip),
     page!("code-block", code_block),
     page!("message", message),

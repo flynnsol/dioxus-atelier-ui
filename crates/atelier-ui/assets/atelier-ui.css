@@ -3174,3 +3174,58 @@ html:has(dialog.drawer[open]) { overflow: hidden; scrollbar-gutter: stable; }
   .date-picker .popover--bottom .popover-panel, .date-picker .popover--top .popover-panel { inset-inline-start: auto; inset-inline-end: 0; }
 }
 /* end DatePicker */
+
+/* Item and ItemGroup: list rows on one surface. The main part (a link, a button or plain content) is a 44px row of
+   media, title and description that wraps rather than widening the page; the actions sit beside it. Selected rows
+   have an accent bar at the start edge and a bolder title, so the state does not rest on colour. Tokens only. */
+.item-group { display: grid; gap: var(--space-2); }
+.item-group-label { margin: 0; color: var(--color-text-muted); font-size: var(--text-label); font-weight: 600; }
+.item-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  overflow: hidden;
+}
+.item { position: relative; display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
+.item-group--separated .item + .item { border-top: 1px solid var(--color-border); }
+.item-main {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  min-height: 44px;
+  padding: var(--space-3) var(--space-4);
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  text-decoration: none;
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+a.item-main[href], button.item-main:not(:disabled) { cursor: pointer; }
+/* Inside the list's rounded clip, so the ring is drawn within the row. */
+.item-main:focus-visible { outline-offset: calc(var(--space-1) * -1); }
+.item-media { flex: none; display: grid; place-items: center; }
+.item-text { display: grid; gap: var(--space-1); min-width: 0; }
+.item-title { font-weight: 600; overflow-wrap: anywhere; }
+.item-description { color: var(--color-text-muted); font-size: var(--text-small); overflow-wrap: anywhere; }
+.item-actions { flex: none; display: flex; align-items: center; gap: var(--space-1); padding-inline-end: var(--space-3); }
+.item--selected { background: var(--color-surface-alt); }
+.item--selected::before { content: ""; position: absolute; inset-block: 0; inset-inline-start: 0; width: var(--space-1); background: var(--color-accent); }
+.item--selected .item-title { font-weight: 700; }
+.item--disabled .item-main { color: var(--color-text-muted); cursor: not-allowed; }
+@media (hover: hover) and (pointer: fine) {
+  a.item-main[href]:hover, button.item-main:not(:disabled):hover { background: var(--color-surface-alt); }
+}
+/* Instant, not the near-zero duration the tokens give everything else: important and more specific than their `*`. */
+@media (prefers-reduced-motion: reduce) {
+  .item-main { transition: none !important; }
+}
+/* end Item */
