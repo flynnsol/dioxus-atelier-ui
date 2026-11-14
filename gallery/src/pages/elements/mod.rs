@@ -44,6 +44,7 @@ pub mod pagination;
 pub mod popover;
 pub mod progress;
 pub mod prompt_input;
+pub mod queue;
 pub mod radio_group;
 pub mod reasoning;
 pub mod scroll_area;
@@ -60,6 +61,7 @@ pub mod suggestion;
 pub mod suggestions;
 pub mod switch;
 pub mod table;
+pub mod task;
 pub mod textarea;
 pub mod toast_region;
 pub mod toggle;
@@ -108,6 +110,8 @@ pub const PAGES: &[Page] = &[
     page!("tool-call", tool_call),
     page!("chain-of-thought", chain_of_thought),
     page!("chain-of-thought-step", chain_of_thought_step),
+    page!("task", task),
+    page!("queue", queue),
     page!("toast-region", toast_region),
     page!("message-scroller", message_scroller),
     page!("drawer", drawer),
