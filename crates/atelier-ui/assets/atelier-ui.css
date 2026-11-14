@@ -1132,6 +1132,7 @@ html:has(dialog.modal[open]) { overflow: hidden; scrollbar-gutter: stable; }
 .dropdown-leading + .dropdown-label { margin-inline-end: auto; }
 .dropdown-option-leading { display: inline-flex; flex: none; }
 .dropdown-option-leading + .dropdown-option-label { margin-inline-end: auto; }
+.dropdown-option-leading + .dropdown-option-text { margin-inline-end: auto; }
 .dropdown-label.is-placeholder { color: var(--color-text-muted); }
 /* A chevron drawn from two borders: it takes the text colour and needs no image. */
 .select-chevron {

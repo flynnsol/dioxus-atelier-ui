@@ -571,4 +571,12 @@ mod tests {
         }
         assert!(!render(plain).contains("dropdown-option-leading"), "nothing is drawn without one");
     }
+
+    #[test]
+    fn an_option_with_a_leading_element_and_a_description_keeps_its_text_at_the_start() {
+        // The label and description share .dropdown-option-text; without the auto margin that a bare label gets, the
+        // text block drifted with the space between it and the check (DAU-185).
+        let css = crate::styles::COMPONENTS_SRC;
+        assert!(css.contains("\n.dropdown-option-leading + .dropdown-option-text { margin-inline-end: auto; }"));
+    }
 }
