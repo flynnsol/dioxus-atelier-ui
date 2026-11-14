@@ -5,6 +5,7 @@ use dioxus::prelude::*;
 pub const MARKER: &str = r#"id="actions-menu""#;
 
 pub const SNIPPET: &str = r#"let mut chose = use_signal(String::new);
+let mut more_open = use_signal(|| false);
 DropdownMenu { id: "actions-menu", trigger: rsx! { "Actions" },   // Enter, Space or Down opens it at the first item
     DropdownMenuItem { label: "Edit", onselect: move |_| chose.set("Edit".into()) }
     DropdownMenuItem { label: "Duplicate", onselect: move |_| chose.set("Duplicate".into()) }

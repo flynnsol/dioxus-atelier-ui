@@ -98,7 +98,7 @@ pub fn ContextMenu(
     let (target_id, panel_id) = (format!("{base}-target"), format!("{base}-menu"));
     let open = use_signal(|| false);
     let rtl = use_hook(|| Rc::new(Cell::new(false)));
-    let root = MenuRoot { open, rtl, back: target_id.clone(), panel: panel_id.clone(), onopenchange };
+    let root = MenuRoot { open, rtl, back: target_id.clone(), panel: panel_id.clone(), restore: None, onopenchange };
     let list = use_menu_list(panel_id.clone(), None, root.clone());
     let mut origin = use_signal(|| Origin::Target);
     let mut by_key = use_signal(|| false);

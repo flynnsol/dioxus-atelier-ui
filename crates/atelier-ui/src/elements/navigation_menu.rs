@@ -145,6 +145,9 @@ pub(crate) enum MenuEvent {
 }
 
 /// What a key on a top-level item means.
+///
+/// Not DropdownMenu's `MenuKey` (dropdown_menu.rs), which is for a vertical `role="menu"` with submenus and
+/// typeahead, nor the Menubar's `MenubarKey` (menubar.rs).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum MenuKey {
     Enter,
@@ -157,6 +160,9 @@ pub(crate) enum MenuKey {
 
 /// The menu after `e`. Only one panel is ever open. A panel the pointer opened or switched to belongs to
 /// hover: leaving closes it, and a click pins it rather than closing it. Hover never unpins a pinned panel.
+///
+/// Not DropdownMenu's `menu_step` (dropdown_menu.rs), which moves focus between items; this is the panels' open
+/// state machine (the Menubar's is `menubar_step` in menubar.rs).
 pub(crate) fn menu_step(s: MenuState, e: MenuEvent) -> MenuState {
     use MenuEvent::*;
     let closed = MenuState::default();
@@ -186,6 +192,9 @@ pub(crate) fn hover_plan(s: MenuState, target: Option<usize>) -> Option<(u32, Me
 
 /// The meaning of `key` on a top-level trigger (`on_trigger`) or plain link, or `None` to leave it alone.
 /// Right to left (`rtl`), the left arrow goes to the next item.
+///
+/// Not DropdownMenu's `menu_key` (dropdown_menu.rs), which maps keys inside a `role="menu"` (Up and Down move, Right
+/// opens a submenu, letters search), nor `menubar_key` (menubar.rs).
 pub(crate) fn menu_key(key: &str, on_trigger: bool, rtl: bool) -> Option<MenuKey> {
     let (right, left) = if rtl { (MenuKey::Previous, MenuKey::Next) } else { (MenuKey::Next, MenuKey::Previous) };
     match key {
@@ -226,6 +235,9 @@ pub(crate) fn panel_place(start: f64, width: f64, room: f64) -> (f64, f64) {
 /// the root font size and the panel's own width (`offsetWidth`, which a transform does not change); send an empty
 /// list on a phone. The region is the nearest ancestor with `data-navigation-bounds`, else the nearest `main`, else
 /// the page, and never closer than `GUTTER` to the viewport's edges (its width without the scrollbar).
+///
+/// Not the Menubar's `place_script` (menubar.rs), which flips a popup to its button's end edge or keeps a phone sheet
+/// clear of it; DropdownMenu measures with `open_script` (dropdown_menu.rs) and reuses [`panel_place`].
 fn place_script(base: &str, trigger: &str, panel: &str) -> String {
     let (base, trigger, panel) = (js_str(base), js_str(trigger), js_str(panel));
     format!(
@@ -245,6 +257,8 @@ pub(crate) fn plain_click(button: Option<dioxus::html::input_data::MouseButton>,
     button.is_none_or(|b| b == dioxus::html::input_data::MouseButton::Primary) && modifiers.is_empty()
 }
 
+/// Focus `id` on the next turn. DropdownMenu and the Menubar also try a synchronous `focus_now` first, so keys
+/// pressed faster than frames still reach the new item; the top-level row here moves one item at a time.
 fn focus(id: &str) {
     document::eval(&format!("document.getElementById('{}')?.focus()", js_str(id)));
 }

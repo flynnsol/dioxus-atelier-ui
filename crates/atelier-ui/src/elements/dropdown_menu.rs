@@ -8,7 +8,7 @@
 //! The menu logic (the [`MenuRoot`] and [`MenuList`] contexts, the item, group, separator and submenu parts and
 //! [`menu_key`]) is shared with ContextMenu, which opens the same parts at the pointer.
 
-use std::cell::{Cell, RefCell};
+use std::cell::Cell;
 use std::rc::Rc;
 
 use dioxus::core::{current_scope_id, Task};
@@ -25,6 +25,10 @@ pub(crate) const TYPEAHEAD_MS: f64 = 500.0;
 const GAP: f64 = 8.0;
 
 /// What a key means in a menu.
+///
+/// Not NavigationMenu's `MenuKey` (navigation_menu.rs), which moves between the top-level links and triggers of a
+/// header row, nor the Menubar's `MenubarKey` (menubar.rs), which also moves between the bar's menus: this one is for
+/// a vertical `role="menu"` with submenus and typeahead.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum MenuKey {
     Next,
@@ -46,11 +50,17 @@ pub(crate) enum MenuKey {
 }
 
 /// The meaning of `key` in a menu (`in_sub` for a submenu) whose focused item opens a submenu (`on_sub_trigger`), or
-/// `None` to leave it alone. Right opens a submenu and Left closes it, swapped right to left (`rtl`).
-pub(crate) fn menu_key(key: &str, in_sub: bool, on_sub_trigger: bool, rtl: bool) -> Option<MenuKey> {
+/// `None` to leave it alone. Right opens a submenu and Left closes it, swapped right to left (`rtl`). While a
+/// typeahead search is under way (`typing`: a letter within [`TYPEAHEAD_MS`]), Space is part of the search, as the
+/// APG asks, rather than choosing the item.
+///
+/// Not NavigationMenu's `menu_key` (navigation_menu.rs), which maps keys on the top-level row (Left and Right move
+/// between items, Down opens a panel); the Menubar's equivalent is `menubar_key` (menubar.rs).
+pub(crate) fn menu_key(key: &str, in_sub: bool, on_sub_trigger: bool, rtl: bool, typing: bool) -> Option<MenuKey> {
     use MenuKey::*;
     let (forward, back) = if rtl { ("ArrowLeft", "ArrowRight") } else { ("ArrowRight", "ArrowLeft") };
     match key {
+        " " if typing => Some(Type),
         "ArrowDown" => Some(Next),
         "ArrowUp" => Some(Previous),
         "Home" => Some(First),
@@ -67,7 +77,11 @@ pub(crate) fn menu_key(key: &str, in_sub: bool, on_sub_trigger: bool, rtl: bool)
 }
 
 /// The item to focus after `key`, skipping `disabled` ones and wrapping at both ends; from nothing focused, Down
-/// goes to the first and Up to the last. `None` when no item can take focus.
+/// goes to the first and Up to the last. `None` when no item can take focus. The items are the menu's, in document
+/// order, read from the DOM when the key is pressed.
+///
+/// Not NavigationMenu's `menu_step` (navigation_menu.rs), which is the open/close state machine of its panels; the
+/// Menubar's item moves are `step_enabled` in menubar.rs, which works on its own item data rather than the DOM.
 pub(crate) fn menu_step(disabled: &[bool], current: Option<usize>, key: MenuKey) -> Option<usize> {
     let n = disabled.len();
     let enabled = |i: &usize| !disabled[*i];
@@ -93,7 +107,7 @@ pub(crate) fn typeahead_buffer(so_far: &str, at: f64, now: f64, key: &str) -> St
 
 /// The item typeahead lands on: the next enabled label after the `current` one that starts with `buffer` (ignoring
 /// case), wrapping; one letter typed again cycles through the labels that start with it. The Select's search, with
-/// disabled items left out.
+/// disabled items left out. The Menubar's `typeahead` (menubar.rs) matches one character only, without a buffer.
 pub(crate) fn menu_type_ahead(labels: &[&str], disabled: &[bool], current: Option<usize>, buffer: &str) -> Option<usize> {
     let shown: Vec<&str> = labels.iter().zip(disabled).map(|(l, d)| if *d { "" } else { *l }).collect();
     let last = shown.len().checked_sub(1)?;
@@ -144,6 +158,9 @@ pub(crate) fn menu_place(placement: DropdownMenuPlacement, trigger: PopoverRect,
 }
 
 /// Focus the element `id` as soon as it can take focus (it is shown and visible), for up to 30 frames.
+///
+/// Not the Menubar's `focus_script(id, wait)` (menubar.rs), which waits on its own popup's state, nor Popover's
+/// `focus_script` (popover.rs), which puts focus back on a popover's trigger.
 pub(crate) fn focus_script(id: &str) -> String {
     format!(
         "(() => {{ let n = 30; const go = () => {{ const e = document.getElementById('{id}'); \
@@ -156,6 +173,7 @@ pub(crate) fn focus_script(id: &str) -> String {
 /// Focus the element `id` at once, inside the key or pointer handler, and say whether it took focus. An item of an
 /// open menu does, so the next key goes to it even when keys come faster than frames; an item of a menu that is
 /// still opening (hidden until it renders) does not, and [`focus_script`] waits for it. Off the browser, never.
+/// The Menubar has its own `focus_now` (menubar.rs) doing the same; one could serve both.
 fn focus_now(id: &str) -> bool {
     #[cfg(target_arch = "wasm32")]
     {
@@ -172,6 +190,27 @@ fn focus_now(id: &str) -> bool {
     false
 }
 
+/// Whether the mouse has really moved over the menu whose top panel is `panel` since it opened: the open script marks
+/// the panel (`data-pointer="moved"`) on the first `pointermove` with a movement. Until then hover does nothing, so a
+/// menu that opens under a resting pointer (from the keyboard, say) keeps focus on its first item: Firefox sends a
+/// pointer event to the item that appears under the pointer. Off the browser, never.
+fn pointer_moved(panel: &str) -> bool {
+    #[cfg(target_arch = "wasm32")]
+    {
+        let panel = web_sys::window().and_then(|w| w.document()).and_then(|d| d.get_element_by_id(panel));
+        panel.and_then(|p| p.get_attribute("data-pointer")).as_deref() == Some("moved")
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let _ = panel;
+        false
+    }
+}
+
+/// Forget any earlier pointer movement on the menu panel `p` (a JS variable) and mark the first real one; see
+/// [`pointer_moved`]. Shared with ContextMenu.
+pub(crate) const TRACK_POINTER: &str = "delete p.dataset.pointer; p.onpointermove = (e) => { if (e.movementX || e.movementY) p.dataset.pointer = 'moved'; };";
+
 /// On opening: on a phone (when the CSS makes the menu a fixed sheet) keep the trigger in sight and send `[rtl]`;
 /// from 48rem send the trigger's box, the menu's size, the viewport and `rtl`; later, send `[]` on the first press
 /// outside the menu.
@@ -179,7 +218,7 @@ fn open_script(id: &str) -> String {
     let menu = format!("{id}-menu");
     format!(
         "(() => {{ const w = document.getElementById('{w}'), t = document.getElementById('{t}'), p = document.getElementById('{p}'); \
-         if (!w || !t || !p) return; {clear}; const rtl = getComputedStyle(w).direction === 'rtl' ? 1 : 0; \
+         if (!w || !t || !p) return; {clear}; {TRACK_POINTER} const rtl = getComputedStyle(w).direction === 'rtl' ? 1 : 0; \
          if (getComputedStyle(p).position === 'fixed') return dioxus.send([rtl]); const r = t.getBoundingClientRect(); \
          dioxus.send([r.left, r.top, r.width, r.height, p.offsetWidth, p.offsetHeight, document.documentElement.clientWidth, innerHeight, rtl]); }})(); {outside}",
         w = js_str(id),
@@ -212,7 +251,23 @@ pub(crate) struct MenuRoot {
     pub back: String,
     /// The top menu's id.
     pub panel: String,
+    /// A root element whose `menuBack` property (set by its open script) holds the element that had focus before
+    /// the menu opened, which focus goes back to first; `None` for the DropdownMenu, whose trigger is always it.
+    pub restore: Option<String>,
     pub onopenchange: EventHandler<bool>,
+}
+
+/// Put focus back when it is in `panel` (after a press outside it has gone elsewhere): on the element remembered on
+/// `restore`'s root (`menuBack`) while it is still in the page and can take focus, else on `back`.
+pub(crate) fn return_focus_script(panel: &str, back: &str, restore: Option<&str>) -> String {
+    let remembered = restore.map_or("null".to_string(), |r| format!("document.getElementById('{}')?.menuBack", js_str(r)));
+    format!(
+        "(() => {{ if (!document.getElementById('{panel}')?.contains(document.activeElement)) return; const b = {remembered}; \
+         if (b && b.isConnected && b !== document.body) {{ b.focus(); if (document.activeElement === b) return; }} \
+         document.getElementById('{back}')?.focus(); }})()",
+        panel = js_str(panel),
+        back = js_str(back),
+    )
 }
 
 impl MenuRoot {
@@ -228,32 +283,81 @@ impl MenuRoot {
     /// Close every menu; with `back`, first put focus back where it came from (it is in the menu, which hides).
     pub(crate) fn close(&self, back: bool) {
         if back {
-            document::eval(&focus_back_script(&self.panel, &self.back));
+            if self.restore.is_none() {
+                document::eval(&focus_back_script(&self.panel, &self.back));
+            } else {
+                document::eval(&return_focus_script(&self.panel, &self.back, self.restore.as_deref()));
+            }
         }
         self.set_open(false);
     }
 }
 
-/// What a menu knows about one of its items, for the keys and typeahead.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub(crate) struct ItemInfo {
-    label: String,
-    disabled: bool,
+/// The selector for a menu's own items, relative to its `role="menu"` element: direct items, items in a group, and
+/// submenu items, but not the items inside a submenu.
+const OWN_ITEMS: &str = ":scope > [role^=menuitem], :scope > [role=group] > [role^=menuitem], :scope > .dropdown-menu-sub > [role^=menuitem], :scope > [role=group] > .dropdown-menu-sub > [role^=menuitem]";
+
+/// One of a menu's items as the keys see it: its number (the `n` of its `{menu}-item-{n}` id), its label and whether
+/// it is disabled.
+pub(crate) type OrderedItem = (usize, String, bool);
+
+/// The menu `menu`'s own items in document order, read from the DOM when a key is pressed, so items that are
+/// rendered conditionally, reordered or keyed are always counted where they are. Off the browser, none.
+fn dom_items(menu: &str) -> Vec<OrderedItem> {
+    #[cfg(target_arch = "wasm32")]
+    {
+        use wasm_bindgen::JsCast;
+        let prefix = format!("{menu}-item-");
+        let panel = web_sys::window().and_then(|w| w.document()).and_then(|d| d.get_element_by_id(menu));
+        let Some(nodes) = panel.and_then(|p| p.query_selector_all(OWN_ITEMS).ok()) else { return Vec::new() };
+        (0..nodes.length())
+            .filter_map(|k| nodes.item(k)?.dyn_into::<web_sys::Element>().ok())
+            .filter_map(|e| {
+                let n = e.id().strip_prefix(&prefix)?.parse().ok()?;
+                let label = e.query_selector(".dropdown-menu-item-label").ok().flatten().and_then(|l| l.text_content()).unwrap_or_default();
+                Some((n, label, e.get_attribute("aria-disabled").as_deref() == Some("true")))
+            })
+            .collect()
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let _ = (menu, OWN_ITEMS);
+        Vec::new()
+    }
 }
 
-/// One menu, the top one or a submenu, provided as a context to its items. Items register as they first render, so
-/// keep the set of items fixed (their labels and disabled states may change).
+/// The number of the item `key` lands on, given the items in document `order` and the focused one's number
+/// (`active`, which may name an item that has since gone: then it counts as nothing focused).
+pub(crate) fn order_step(order: &[OrderedItem], active: Option<usize>, key: MenuKey) -> Option<usize> {
+    let disabled: Vec<bool> = order.iter().map(|o| o.2).collect();
+    let current = active.and_then(|a| order.iter().position(|o| o.0 == a));
+    menu_step(&disabled, current, key).map(|p| order[p].0)
+}
+
+/// The number of the item a typeahead `buffer` lands on, given the items in document `order` and the focused one's
+/// number (`active`).
+pub(crate) fn order_type_ahead(order: &[OrderedItem], active: Option<usize>, buffer: &str) -> Option<usize> {
+    let labels: Vec<&str> = order.iter().map(|o| o.1.as_str()).collect();
+    let disabled: Vec<bool> = order.iter().map(|o| o.2).collect();
+    let current = active.and_then(|a| order.iter().position(|o| o.0 == a));
+    menu_type_ahead(&labels, &disabled, current, buffer).map(|p| order[p].0)
+}
+
+/// One menu, the top one or a submenu, provided as a context to its items. Each item takes a number for its id when
+/// it first renders; the order the keys and typeahead follow is read from the DOM when a key is pressed, so items may
+/// be rendered conditionally, reordered or keyed.
 #[derive(Clone)]
 pub(crate) struct MenuList {
     /// The `role="menu"` element's id; item `n` is `{id}-item-{n}`.
     pub id: String,
-    items: Rc<RefCell<Vec<ItemInfo>>>,
-    /// The focused item (the one with `tabindex="0"`).
+    /// The next item number: numbers are never reused, so ids stay unique as items come and go.
+    next: Rc<Cell<usize>>,
+    /// The focused item's number (the item with `tabindex="0"`).
     pub active: Signal<Option<usize>>,
     typed: Signal<(String, f64)>,
-    /// The item whose submenu is open.
+    /// The number of the item whose submenu is open.
     pub open_sub: Signal<Option<usize>>,
-    /// For a submenu: its parent menu and the index of its item there.
+    /// For a submenu: its parent menu and the number of its item there.
     parent: Option<(Rc<MenuList>, usize)>,
     pub root: MenuRoot,
 }
@@ -263,7 +367,7 @@ pub(crate) fn use_menu_list(id: String, parent: Option<(MenuList, usize)>, root:
     let active = use_signal(|| None);
     let typed = use_signal(|| (String::new(), f64::NEG_INFINITY));
     let open_sub = use_signal(|| None);
-    use_context_provider(|| MenuList { id, items: Rc::default(), active, typed, open_sub, parent: parent.map(|(p, i)| (Rc::new(p), i)), root })
+    use_context_provider(|| MenuList { id, next: Rc::default(), active, typed, open_sub, parent: parent.map(|(p, i)| (Rc::new(p), i)), root })
 }
 
 impl MenuList {
@@ -271,20 +375,14 @@ impl MenuList {
         format!("{}-item-{i}", self.id)
     }
 
-    fn register(&self) -> usize {
-        let mut items = self.items.borrow_mut();
-        items.push(ItemInfo::default());
-        items.len() - 1
+    fn take_number(&self) -> usize {
+        self.next.replace(self.next.get() + 1)
     }
 
-    fn update(&self, i: usize, info: ItemInfo) {
-        if let Some(slot) = self.items.borrow_mut().get_mut(i) {
-            *slot = info;
-        }
-    }
-
-    fn disabled(&self) -> Vec<bool> {
-        self.items.borrow().iter().map(|i| i.disabled).collect()
+    /// Whether a typeahead search is under way: a letter typed within [`TYPEAHEAD_MS`].
+    fn typing(&self) -> bool {
+        let (so_far, at) = self.typed.peek().clone();
+        !so_far.is_empty() && now_ms() - at <= TYPEAHEAD_MS
     }
 
     /// Focus item `i`, closing another item's submenu.
@@ -305,7 +403,7 @@ impl MenuList {
 
     /// Focus the item `key` (First or Last) lands on, from nothing focused.
     pub(crate) fn focus_end(&self, key: MenuKey) {
-        if let Some(i) = menu_step(&self.disabled(), None, key) {
+        if let Some(i) = order_step(&dom_items(&self.id), None, key) {
             self.focus(i);
         }
     }
@@ -330,8 +428,8 @@ impl MenuList {
         }
     }
 
-    /// The menu's keys: the arrows, Home and End move, letters search, Escape closes this menu, Left closes a
-    /// submenu, Tab closes everything. Items handle Enter, Space and Right themselves.
+    /// The menu's keys: the arrows, Home and End move, letters (and Space during a search) search, Escape closes this
+    /// menu, Left closes a submenu, Tab closes everything. Items handle Enter, Space and Right themselves.
     pub(crate) fn keydown(&self, e: &KeyboardEvent) {
         let in_sub = self.parent.is_some();
         if in_sub {
@@ -343,7 +441,7 @@ impl MenuList {
             return;
         }
         let key = e.key().to_string();
-        let Some(action) = menu_key(&key, in_sub, false, self.root.rtl.get()) else { return };
+        let Some(action) = menu_key(&key, in_sub, false, self.root.rtl.get(), self.typing()) else { return };
         match action {
             MenuKey::Tab => self.root.close(false),
             MenuKey::Close if !in_sub => {
@@ -362,12 +460,12 @@ impl MenuList {
                 let buffer = typeahead_buffer(&so_far, at, now, &key);
                 let mut typed = self.typed;
                 typed.set((buffer.clone(), now));
-                let found = {
-                    let items = self.items.borrow();
-                    let labels: Vec<&str> = items.iter().map(|i| i.label.as_str()).collect();
-                    menu_type_ahead(&labels, &self.disabled(), *self.active.peek(), &buffer)
-                };
-                if let Some(i) = found {
+                // Space is never left to the page (it would scroll), found or not.
+                if key == " " {
+                    e.prevent_default();
+                }
+                let active = *self.active.peek();
+                if let Some(i) = order_type_ahead(&dom_items(&self.id), active, &buffer) {
                     e.prevent_default();
                     self.focus(i);
                 }
@@ -376,8 +474,8 @@ impl MenuList {
             step => {
                 e.prevent_default();
                 // Copy the focused item out first: a read guard held in the `if let` across `focus` would panic.
-                let current = *self.active.peek();
-                if let Some(i) = menu_step(&self.disabled(), current, step) {
+                let active = *self.active.peek();
+                if let Some(i) = order_step(&dom_items(&self.id), active, step) {
                     self.focus(i);
                 }
             }
@@ -385,10 +483,10 @@ impl MenuList {
     }
 }
 
-/// Register an item with the menu around it: the menu and the item's index, or `None` outside a menu.
+/// Number an item of the menu around it: the menu and the item's number, or `None` outside a menu.
 fn use_item() -> Option<(MenuList, usize)> {
     let list = try_use_context::<MenuList>();
-    let i = use_hook(|| list.as_ref().map(MenuList::register));
+    let i = use_hook(|| list.as_ref().map(MenuList::take_number));
     list.zip(i)
 }
 
@@ -405,7 +503,6 @@ enum ItemKind {
 #[component]
 fn MenuItem(label: String, kind: ItemKind, disabled: bool, keep_open: bool, onselect: EventHandler<()>) -> Element {
     let Some((list, i)) = use_item() else { return rsx! {} };
-    list.update(i, ItemInfo { label: label.clone(), disabled });
     let focused = (list.active)() == Some(i);
     let (role, checked) = match kind {
         ItemKind::Plain => ("menuitem", None),
@@ -434,13 +531,14 @@ fn MenuItem(label: String, kind: ItemKind, disabled: bool, keep_open: bool, onse
             aria_checked: checked.map(|c| c.to_string()),
             aria_disabled: if disabled { Some("true") } else { None },
             onclick: move |_| click(),
-            onpointerenter: move |e: PointerEvent| {
-                if e.pointer_type() == "mouse" && !disabled {
+            // Moving the mouse over an item focuses it; a menu that opens under a resting pointer does not.
+            onpointermove: move |e: PointerEvent| {
+                if e.pointer_type() == "mouse" && !disabled && *hover.active.peek() != Some(i) && pointer_moved(&hover.root.panel) {
                     hover.focus(i);
                 }
             },
             onkeydown: move |e: KeyboardEvent| {
-                if menu_key(&e.key().to_string(), keys.parent.is_some(), false, false) == Some(MenuKey::Activate) {
+                if menu_key(&e.key().to_string(), keys.parent.is_some(), false, false, keys.typing()) == Some(MenuKey::Activate) {
                     e.prevent_default();
                     e.stop_propagation();
                     key();
@@ -459,6 +557,9 @@ fn MenuItem(label: String, kind: ItemKind, disabled: bool, keep_open: bool, onse
 /// A `role="menuitem"` 44px row. Click, Enter or Space call `onselect`, then close the menu and put focus back on
 /// its trigger. A `disabled` item is `aria-disabled`, muted, skipped by the arrow keys and typeahead, and does
 /// nothing when clicked. `label` is its text and what typeahead matches. Outside a menu it renders nothing.
+///
+/// Items may be rendered conditionally, reordered or keyed: the keys and typeahead follow their order on screen,
+/// read when a key is pressed, and an item's id (`{menu}-item-{n}`) is never reused by another.
 #[component]
 pub fn DropdownMenuItem(
     /// The item's text, also matched by typeahead.
@@ -478,7 +579,8 @@ pub fn DropdownMenuItem(
 ///
 /// A `role="menuitemcheckbox"` with `aria-checked` and a tick when checked. Choosing it calls `oncheckedchange` with
 /// the new state (the owner keeps it); then the menu closes, unless `keep_open`, which leaves it open to change
-/// several settings in a row.
+/// several settings in a row. Like every item it may be rendered conditionally, reordered or keyed (see
+/// [`DropdownMenuItem`]).
 #[component]
 pub fn DropdownMenuCheckboxItem(
     /// The item's text, also matched by typeahead.
@@ -503,7 +605,7 @@ pub fn DropdownMenuCheckboxItem(
 ///
 /// A `role="menuitemradio"` with `aria-checked` and a dot when checked. Put the choices in a [`DropdownMenuGroup`],
 /// which names them; the owner keeps which one is checked, from `onselect`. The menu then closes, unless
-/// `keep_open`.
+/// `keep_open`. Like every item it may be rendered conditionally, reordered or keyed (see [`DropdownMenuItem`]).
 #[component]
 pub fn DropdownMenuRadioItem(
     /// The item's text, also matched by typeahead.
@@ -524,7 +626,8 @@ pub fn DropdownMenuRadioItem(
     rsx! { MenuItem { label, kind: ItemKind::Radio(checked), disabled, keep_open, onselect } }
 }
 
-/// A hairline between groups of items in a menu: `role="separator"`, not focusable.
+/// A hairline between groups of items in a menu: `role="separator"`, not focusable. It may be rendered
+/// conditionally like the items: the keys never count it.
 #[component]
 pub fn DropdownMenuSeparator() -> Element {
     rsx! { div { class: "dropdown-menu-separator", role: "separator" } }
@@ -533,8 +636,9 @@ pub fn DropdownMenuSeparator() -> Element {
 /// A labelled set of items in a menu, such as `DropdownMenuGroup { label: "Sort by", DropdownMenuRadioItem { .. } }`.
 ///
 /// A `role="group"` named by its small muted `label`, which is drawn above the items (and hidden from screen readers
-/// on its own, as it is already the group's name). Its items are part of the menu's keys like any other. Outside a
-/// menu it renders nothing.
+/// on its own, as it is already the group's name). Its items are part of the menu's keys like any other, in their
+/// order on screen; the group and its items may be rendered conditionally, reordered or keyed. Outside a menu it
+/// renders nothing.
 #[component]
 pub fn DropdownMenuGroup(
     /// The group's name, shown above its items.
@@ -560,7 +664,8 @@ pub fn DropdownMenuGroup(
 /// item; resting the mouse on it opens it; Left or Escape close it and put focus back on its item; choosing an item
 /// in it closes every menu. From 48rem it opens beside its item (on the other side when there is no room); on a
 /// phone it opens in place under its item, inside the sheet. One level is supported: a submenu inside a submenu is
-/// not. Outside a menu it renders nothing.
+/// not. It and its items may be rendered conditionally, reordered or keyed (see [`DropdownMenuItem`]). Outside a
+/// menu it renders nothing.
 #[component]
 pub fn DropdownMenuSub(
     /// The item's text, also matched by typeahead.
@@ -573,7 +678,6 @@ pub fn DropdownMenuSub(
     children: Element,
 ) -> Element {
     let Some((parent, i)) = use_item() else { return rsx! {} };
-    parent.update(i, ItemInfo { label: label.clone(), disabled });
     let trigger_id = parent.item_id(i);
     let list = use_menu_list(format!("{trigger_id}-menu"), Some((parent.clone(), i)), parent.root.clone());
     let open = (parent.open_sub)() == Some(i);
@@ -623,7 +727,7 @@ pub fn DropdownMenuSub(
         }
     };
     let (click, hover, key) = (show.clone(), show.clone(), show);
-    let (toggle, keys, panel_keys) = (parent.clone(), parent.clone(), list.clone());
+    let (toggle, keys, panel_keys, hover_list) = (parent.clone(), parent.clone(), list.clone(), parent.clone());
     let slug = if side() == PopoverPlacement::Start { "start" } else { "end" };
     rsx! {
         div { class: "dropdown-menu-sub dropdown-menu-sub--{slug}", "data-state": if open { "open" } else { "closed" },
@@ -644,13 +748,14 @@ pub fn DropdownMenuSub(
                         click(true);
                     }
                 },
-                onpointerenter: move |e: PointerEvent| {
-                    if e.pointer_type() == "mouse" {
+                onpointermove: move |e: PointerEvent| {
+                    let here = *hover_list.open_sub.peek() == Some(i) && *hover_list.active.peek() == Some(i);
+                    if e.pointer_type() == "mouse" && !here && pointer_moved(&hover_list.root.panel) {
                         hover(false);
                     }
                 },
                 onkeydown: move |e: KeyboardEvent| {
-                    if menu_key(&e.key().to_string(), keys.parent.is_some(), true, keys.root.rtl.get()) == Some(MenuKey::OpenSub) {
+                    if menu_key(&e.key().to_string(), keys.parent.is_some(), true, keys.root.rtl.get(), keys.typing()) == Some(MenuKey::OpenSub) {
                         e.prevent_default();
                         e.stop_propagation();
                         key(true);
@@ -691,6 +796,10 @@ pub fn DropdownMenuSub(
 /// when the trigger is in the lower half). `onopenchange` hears every open and close. Colours come from tokens, so
 /// it follows the light and dark themes and every palette; for reduced motion it appears without the fade and
 /// slide. `data-listening` is on the root while it listens for a press outside.
+///
+/// Items may be rendered conditionally (`if`), reordered or keyed: the keys and typeahead follow their order on
+/// screen, read from the DOM when a key is pressed, and item ids (`{id}-menu-item-{n}`) are never reused, so an item
+/// shown again takes a new `n`.
 #[component]
 pub fn DropdownMenu(
     /// The trigger's content: text, or an icon with `label`.
@@ -714,7 +823,7 @@ pub fn DropdownMenu(
     let (trigger_id, panel_id) = (format!("{base}-trigger"), format!("{base}-menu"));
     let open = use_signal(|| false);
     let rtl = use_hook(|| Rc::new(Cell::new(false)));
-    let root = MenuRoot { open, rtl, back: trigger_id.clone(), panel: panel_id.clone(), onopenchange };
+    let root = MenuRoot { open, rtl, back: trigger_id.clone(), panel: panel_id.clone(), restore: None, onopenchange };
     let list = use_menu_list(panel_id.clone(), None, root.clone());
     let shown = open();
     let mut side = use_signal(|| None::<DropdownMenuPlacement>);
@@ -813,32 +922,57 @@ mod tests {
     #[test]
     fn the_arrows_home_and_end_move_enter_and_space_activate_escape_and_tab_close() {
         for (key, want) in [("ArrowDown", Next), ("ArrowUp", Previous), ("Home", First), ("End", Last), ("Enter", Activate), (" ", Activate), ("Escape", Close), ("Tab", Tab)] {
-            assert_eq!(menu_key(key, false, false, false), Some(want), "{key}");
-            assert_eq!(menu_key(key, true, false, false), Some(want), "{key} in a submenu");
+            assert_eq!(menu_key(key, false, false, false, false), Some(want), "{key}");
+            assert_eq!(menu_key(key, true, false, false, false), Some(want), "{key} in a submenu");
         }
         for key in ["F5", "Shift", "Esc", "PageDown", "Backspace"] {
-            assert_eq!(menu_key(key, false, false, false), None, "{key} is left alone");
+            assert_eq!(menu_key(key, false, false, false, false), None, "{key} is left alone");
         }
     }
 
     #[test]
-    fn letters_search_but_space_activates() {
-        assert_eq!(menu_key("d", false, false, false), Some(Type));
-        assert_eq!(menu_key("É", false, false, false), Some(Type), "one character, not one byte");
-        assert_eq!(menu_key(" ", false, false, false), Some(Activate));
+    fn letters_search_and_space_activates_unless_a_search_is_under_way() {
+        assert_eq!(menu_key("d", false, false, false, false), Some(Type));
+        assert_eq!(menu_key("É", false, false, false, false), Some(Type), "one character, not one byte");
+        assert_eq!(menu_key(" ", false, false, false, false), Some(Activate));
+        assert_eq!(menu_key(" ", false, false, false, true), Some(Type), "during a search Space is part of it (APG)");
+        assert_eq!(menu_key(" ", true, true, false, true), Some(Type), "even on a submenu's item");
+        assert_eq!(menu_key("Enter", false, false, false, true), Some(Activate), "Enter still chooses");
+        assert_eq!(typeahead_buffer("save", 1000.0, 1100.0, " "), "save ");
+        assert_eq!(menu_type_ahead(&["Save", "Save as", "Share"], &[false; 3], Some(0), "save "), Some(1), "a space narrows it");
+    }
+
+    fn order(items: &[(usize, &str, bool)]) -> Vec<OrderedItem> {
+        items.iter().map(|(n, l, d)| (*n, l.to_string(), *d)).collect()
+    }
+
+    #[test]
+    fn the_keys_follow_the_document_order_whatever_the_item_numbers() {
+        // Item 5 was rendered later (a conditional item shown again) but sits second; item 2 has gone.
+        let o = order(&[(0, "New", false), (5, "Revert", false), (1, "Open", false), (3, "Save as", true), (4, "Close", false)]);
+        assert_eq!(order_step(&o, Some(0), Next), Some(5));
+        assert_eq!(order_step(&o, Some(5), Next), Some(1));
+        assert_eq!(order_step(&o, Some(1), Next), Some(4), "past the disabled one");
+        assert_eq!(order_step(&o, Some(4), Next), Some(0), "wraps");
+        assert_eq!(order_step(&o, Some(2), Next), Some(0), "a focused item that has gone counts as nothing focused");
+        assert_eq!(order_step(&o, None, Last), Some(4));
+        assert_eq!(order_type_ahead(&o, Some(0), "r"), Some(5));
+        assert_eq!(order_type_ahead(&o, Some(5), "o"), Some(1));
+        assert_eq!(order_type_ahead(&o, Some(0), "s"), None, "Save as is disabled");
+        assert_eq!(order_step(&[], None, First), None);
     }
 
     #[test]
     fn right_opens_a_submenu_from_its_item_and_left_closes_it_swapped_right_to_left() {
-        assert_eq!(menu_key("ArrowRight", false, true, false), Some(OpenSub));
-        assert_eq!(menu_key("Enter", false, true, false), Some(OpenSub), "Enter on a submenu's item opens it too");
-        assert_eq!(menu_key(" ", false, true, false), Some(OpenSub));
-        assert_eq!(menu_key("ArrowRight", false, false, false), None, "no submenu to open");
-        assert_eq!(menu_key("ArrowLeft", true, false, false), Some(CloseSub));
-        assert_eq!(menu_key("ArrowLeft", false, false, false), None, "the top menu has nothing to go back to");
-        assert_eq!(menu_key("ArrowLeft", false, true, true), Some(OpenSub), "right to left the submenu opens to the left");
-        assert_eq!(menu_key("ArrowRight", true, false, true), Some(CloseSub));
-        assert_eq!(menu_key("ArrowRight", true, false, false), None);
+        assert_eq!(menu_key("ArrowRight", false, true, false, false), Some(OpenSub));
+        assert_eq!(menu_key("Enter", false, true, false, false), Some(OpenSub), "Enter on a submenu's item opens it too");
+        assert_eq!(menu_key(" ", false, true, false, false), Some(OpenSub));
+        assert_eq!(menu_key("ArrowRight", false, false, false, false), None, "no submenu to open");
+        assert_eq!(menu_key("ArrowLeft", true, false, false, false), Some(CloseSub));
+        assert_eq!(menu_key("ArrowLeft", false, false, false, false), None, "the top menu has nothing to go back to");
+        assert_eq!(menu_key("ArrowLeft", false, true, true, false), Some(OpenSub), "right to left the submenu opens to the left");
+        assert_eq!(menu_key("ArrowRight", true, false, true, false), Some(CloseSub));
+        assert_eq!(menu_key("ArrowRight", true, false, false, false), None);
     }
 
     #[test]
@@ -913,7 +1047,10 @@ mod tests {
     fn its_scripts_use_escaped_ids_and_wait_for_the_item_to_show() {
         let open = open_script("a'b");
         assert!(open.contains(r"getElementById('a\'b-trigger')") && open.contains(r"getElementById('a\'b-menu')"), "{open}");
-        assert!(open.contains("pointerdown") && open.contains("data-sheet") || open.contains("dataset.sheet"), "{open}");
+        assert!(open.contains("pointerdown"), "it listens for a press outside: {open}");
+        assert!(open.contains("dioxus.send([])"), "and reports it with an empty list: {open}");
+        assert!(open.contains("dataset.sheet"), "it keeps the trigger clear of the phone sheet: {open}");
+        assert!(open.contains(TRACK_POINTER) && TRACK_POINTER.contains("e.movementX || e.movementY"), "hover waits for the mouse to really move: {open}");
         assert!(open.contains("clientWidth") && open.contains("rtl"), "{open}");
         let focus = focus_script("x\ny");
         assert!(focus.contains(r"getElementById('x\ny')") && focus.contains("requestAnimationFrame") && focus.contains(".focus()"), "{focus}");

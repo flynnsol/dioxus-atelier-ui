@@ -52,6 +52,10 @@ class DropdownMenu(harness.BrowserCase):
         expect(pg.locator(sel)).to_be_focused()
         expect(pg.locator(sel)).to_have_attribute("tabindex", "0")
 
+    def quiet(self, pg, root=ROOT):
+        """The root's outside-press listener is gone (data-listening back to its baseline: absent)."""
+        pg.wait_for_function("s => !document.querySelector(s).hasAttribute('data-listening')", arg=root)
+
     def away(self, pg, root=ROOT):
         x, y = pg.evaluate("() => [document.documentElement.clientWidth - 4, document.documentElement.clientHeight - 4]")
         self.assertFalse(pg.evaluate("([x, y, sel]) => document.querySelector(sel).contains(document.elementFromPoint(x, y))", [x, y, root]))
@@ -81,9 +85,11 @@ class DropdownMenu(harness.BrowserCase):
         self.focused(pg, item(1))   # Duplicate
         pg.keyboard.press("d")
         self.focused(pg, item(4))   # Delete: the same letter cycles on, past the disabled Archive
+        expect(pg.locator(ROOT)).to_have_attribute("data-listening", "1")
         pg.keyboard.press("Escape")
         self.state(pg, "closed")
         expect(pg.locator(TRIGGER)).to_be_focused()
+        self.quiet(pg)
         self.assertEqual(pg.errs, [])
 
     @per_browser
@@ -108,13 +114,81 @@ class DropdownMenu(harness.BrowserCase):
         expect(pg.locator("#actions-menu-chose")).to_have_text("Chose: Edit")
 
     @per_browser
+    def test_an_item_shown_later_is_reached_in_its_place_by_the_keys_and_typeahead(self, name, br):
+        pg = self.open(br, "/elements/dropdown-menu-item")
+        root, menu = "#file-menu", "#file-menu-menu"
+        revert = pg.locator(f"{menu} [role=menuitem]", has_text="Revert")
+        for round in range(2):   # shown, hidden and shown again: a new id each time, in the same place
+            with self.subTest(round=round):
+                pg.click("#file-menu-changes")
+                pg.click(root + "-trigger")
+                self.focused(pg, item(0, menu))
+                pg.keyboard.press("ArrowDown")
+                pg.keyboard.press("ArrowDown")
+                expect(revert).to_be_focused()   # third, between Open and Save, though rendered last
+                pg.keyboard.press("ArrowDown")
+                expect(pg.locator(f"{menu} [role=menuitem]", has_text="Save").first).to_be_focused()
+                pg.keyboard.press("Home")
+                pg.keyboard.press("r")
+                expect(revert).to_be_focused()
+                pg.keyboard.press("Enter")
+                self.state(pg, "closed", root)
+                expect(pg.locator("#file-menu-last")).to_have_text("Last action: Revert")
+                # Hidden again: Down from Open goes straight to Save, and typing r finds nothing.
+                pg.click("#file-menu-changes")
+                pg.click(root + "-trigger")
+                self.focused(pg, item(0, menu))
+                pg.keyboard.press("ArrowDown")
+                pg.keyboard.press("ArrowDown")
+                expect(pg.locator(f"{menu} [role=menuitem]", has_text="Save").first).to_be_focused()
+                pg.keyboard.press("r")
+                expect(pg.locator(f"{menu} [role=menuitem]", has_text="Save").first).to_be_focused()
+                self.assertEqual(revert.count(), 0)
+                pg.keyboard.press("Escape")
+                self.state(pg, "closed", root)
+        self.assertEqual(pg.errs, [])
+
+    @per_browser
+    def test_space_during_typeahead_searches_rather_than_chooses(self, name, br):
+        pg = self.open(br, "/elements/dropdown-menu-sub")
+        root, menu = "#message-menu", "#message-menu-menu"
+        pg.click(root + "-trigger")
+        self.focused(pg, item(0, menu))
+        pg.keyboard.type("mark ")   # "Mark as read": the space is part of the search
+        expect(pg.locator(f"{menu} [role=menuitem]", has_text="Mark as read")).to_be_focused()
+        self.state(pg, "open", root)
+
+    @per_browser
+    def test_right_to_left_the_left_arrow_opens_the_submenu_on_the_left(self, name, br):
+        pg = self.open(br, PAGE)
+        pg.evaluate("() => document.documentElement.setAttribute('dir', 'rtl')")
+        pg.click(TRIGGER)
+        self.focused(pg, item(0))
+        pg.keyboard.press("ArrowDown")
+        pg.keyboard.press("ArrowDown")
+        self.focused(pg, item(3))
+        pg.keyboard.press("ArrowRight")   # the back key right to left: nothing to close here
+        expect(pg.locator(item(3))).to_have_attribute("aria-expanded", "false")
+        pg.keyboard.press("ArrowLeft")
+        expect(pg.locator(item(3))).to_have_attribute("aria-expanded", "true")
+        self.focused(pg, item(0, SHARE_MENU))
+        sub, share = pg.locator(SHARE_MENU).bounding_box(), pg.locator(item(3)).bounding_box()
+        self.assertLessEqual(sub["x"] + sub["width"], share["x"] + 1, f"on the left of its item: {sub} {share}")
+        pg.keyboard.press("ArrowRight")
+        expect(pg.locator(item(3))).to_have_attribute("aria-expanded", "false")
+        self.focused(pg, item(3))
+        self.assertEqual(pg.errs, [])
+
+    @per_browser
     def test_tab_closes_the_menu_and_moves_on(self, name, br):
         pg = self.open(br, PAGE)
         pg.click(TRIGGER)
         self.focused(pg, item(0))
+        expect(pg.locator(ROOT)).to_have_attribute("data-listening", "1")
         pg.keyboard.press("Tab")
         self.state(pg, "closed")
         self.assertFalse(pg.evaluate(f"() => document.querySelector('{MENU}').contains(document.activeElement)"))
+        self.quiet(pg)
 
     @per_browser
     def test_right_opens_the_submenu_and_left_and_escape_go_back(self, name, br):

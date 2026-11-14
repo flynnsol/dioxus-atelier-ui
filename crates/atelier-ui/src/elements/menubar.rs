@@ -231,12 +231,17 @@ fn ends(items: &[MenubarItem], from_start: bool) -> Option<usize> {
 }
 
 /// The next (or previous) enabled entry after `from`, wrapping; `None` when there is none but `from`.
+///
+/// DropdownMenu's equivalent is `menu_step` (dropdown_menu.rs), which reads the items' order from the DOM;
+/// NavigationMenu's `menu_step` is its panels' state machine instead.
 fn step_enabled(entries: &[(&str, bool)], from: usize, forward: bool) -> Option<usize> {
     let n = entries.len();
     (1..n).map(|k| if forward { (from + k) % n } else { (from + n - k) % n }).find(|&i| entries[i].1)
 }
 
 /// The next enabled entry after `from` whose label starts with `c` (ignoring case), wrapping round to `from` itself.
+///
+/// One character only; DropdownMenu's `menu_type_ahead` (dropdown_menu.rs) keeps a 500ms buffer of several letters.
 fn typeahead(entries: &[(&str, bool)], from: usize, c: char) -> Option<usize> {
     let n = entries.len();
     let starts = |i: usize| entries[i].1 && entries[i].0.trim_start().chars().next().and_then(|f| f.to_lowercase().next()) == Some(c);
@@ -288,6 +293,9 @@ pub(crate) fn menubar_duplicate_id(menus: &[MenubarMenu]) -> Option<&str> {
 
 /// Focus the element `id` and send whether focus landed. With `wait` (a menu that has just opened, drawn on the next
 /// frame or so) it tries for 20 frames; otherwise only now.
+///
+/// Not DropdownMenu's `focus_script(id)` (dropdown_menu.rs), which also waits for the item to be visible and sends
+/// nothing, nor Popover's `focus_script` (popover.rs), which returns focus to a popover's trigger.
 fn focus_script(id: &str, wait: bool) -> String {
     format!(
         "(() => {{ let n = {}; const go = () => {{ const e = document.getElementById('{}'); \
@@ -301,6 +309,9 @@ fn focus_script(id: &str, wait: bool) -> String {
 /// sheet to the top edge (`data-sheet="top"`) when the button is in the lower half and scrolling the page if it still
 /// covers it, as `keep_clear_script` does for the popover; from 48rem align it to its button's end
 /// (`data-align="end"`) when it would cross the viewport's edge (16px gutters).
+///
+/// Not NavigationMenu's `place_script` (navigation_menu.rs), which measures a panel's region; DropdownMenu's
+/// `open_script` (dropdown_menu.rs) uses `keep_clear_script` and a Rust-side flip and shift instead.
 fn place_script(trigger: &str, popup: &str) -> String {
     format!(
         "(() => {{ let n = 20; const go = () => {{ const t = document.getElementById('{t}'), p = document.getElementById('{p}'); if (!t || !p) return; \
@@ -316,6 +327,8 @@ fn place_script(trigger: &str, popup: &str) -> String {
 }
 
 /// Focus `id` at once when it is shown (a button, or an item of a menu already open). Only in the browser.
+///
+/// DropdownMenu has its own `focus_now` (dropdown_menu.rs), which also checks that focus landed; one could serve both.
 #[cfg(all(target_arch = "wasm32", feature = "web"))]
 fn focus_now(id: &str) -> bool {
     use wasm_bindgen::JsCast;
