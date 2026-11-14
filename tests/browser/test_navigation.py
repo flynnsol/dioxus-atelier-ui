@@ -45,9 +45,10 @@ CURRENT_IN_SIDEBAR = ".sidebar [aria-current=page]"
 HEADER_LINKS = ".nav-list a"
 PALETTE = ".palette-host dialog"
 PALETTE_HOST = ".palette-host"
-PALETTE_INPUT = ".palette-input"
-PALETTE_OPTIONS = "#palette-list [role=option]"
+PALETTE_INPUT = ".palette-host input[role=combobox]"
+PALETTE_OPTIONS = "#gallery-search-list [role=option]"
 SEARCH_BUTTON = "#search-open"
+SEARCH_READY = "!!document.getElementById('gallery-search')?.dataset.listening"   # the Ctrl+K listener is live
 
 
 def sidebar_link(pg, href):
@@ -228,8 +229,8 @@ class PreviousNext(NavCase):
 
 class CommandPalette(NavCase):
     def ready(self, pg):
-        """Waits for the shortcut listener, which the palette installs after the first render."""
-        pg.wait_for_function("window.__atelierPalette !== undefined")
+        """Waits for the shortcut listener, which the palette installs once the app has started."""
+        pg.wait_for_function(SEARCH_READY)
         pg.evaluate("window.__kPrevented = null")
         pg.evaluate("addEventListener('keydown', e => { if (e.key.toLowerCase() === 'k') window.__kPrevented = e.defaultPrevented })")
         return pg
@@ -278,7 +279,7 @@ class CommandPalette(NavCase):
             self.assertGreaterEqual(len(texts), 1, f"'{query}' matches something")
             self.assertEqual([t for t in texts if query not in t.lower()], [], f"every option for '{query}' contains it")
         # Arrow down to ToggleGroup, however many options come before it, then choose it.
-        target = pg.locator("#palette-toggle-group")
+        target = options.filter(has_text="ToggleGroup")
         for _ in range(options.count()):
             if target.get_attribute("aria-selected") == "true":
                 break

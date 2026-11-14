@@ -202,7 +202,7 @@ class CommandPalette(harness.BrowserCase):
         except Exception:
             self.fail(f"{name}: {pg.evaluate('() => liveKeydownListeners()')} keydown listeners, expected {with_palette - 1}")
         pg.keyboard.press("Control+/")
-        self.assertEqual(pg.locator(".command-palette").count(), 0, name)
+        self.assertEqual(pg.locator(HOST).count(), 0, name)   # the demo's palette is gone; the gallery's search stays
         self.assertEqual(pg.errs, [], name)
 
     @per_browser

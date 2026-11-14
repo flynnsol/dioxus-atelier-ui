@@ -44,7 +44,7 @@ class HeroLayouts(BrowserCase):
     def ready(self, browser, path, width=1280, reduced=None):
         """Opens `path` and waits until the app has hydrated (the palette shortcut is installed after the first render)."""
         pg = self.open(browser, path, width, 800, reduced)
-        pg.wait_for_function("window.__atelierPalette !== undefined")
+        pg.wait_for_function("!!document.getElementById('gallery-search')?.dataset.listening")
         return pg
 
     def pick(self, pg, layout):

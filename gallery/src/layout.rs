@@ -101,8 +101,6 @@ pub fn Shell() -> Element {
             }
         }
         div { class: if sidebar { "shell-body shell-body--sidebar" } else { "shell-body" },
-            // Inside .shell-body so the dialog inherits --sidebar-top.
-            crate::search::Palette { open: search }
             if sidebar {
                 Sidebar {}
             }
@@ -110,6 +108,9 @@ pub fn Shell() -> Element {
                 // Keyed by route so the page-in animation replays on navigation.
                 div { class: "page", key: "{route}", Outlet::<Route> {} }
             }
+            // Inside .shell-body so the dialog inherits --sidebar-top; after main so a page's own dialogs come first.
+            // It mounts in the browser only, so the server's footer still follows main.
+            crate::search::Palette { open: search }
             // Inside .shell-body so that beside the sidebar it sits under the page, not under the sidebar (DAU-154).
             Footer {
                 brand: rsx! {
@@ -347,8 +348,7 @@ mod tests {
             let html = render_at(&path);
             assert!(!html.contains(r#"id="sidebar-panel""#), "{path} has a sidebar");
             assert!(!html.contains("shell-body--sidebar"), "{path} has the sidebar layout");
-            // The palette host stays in the shell body on every page.
-            assert!(html.contains(r#"<div class="shell-body"><div class="palette-host""#), "{path}");
+            assert!(html.contains(r#"<div class="shell-body"><main"#), "{path}");
         }
     }
 

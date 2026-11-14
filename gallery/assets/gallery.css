@@ -215,10 +215,9 @@ main:focus { outline: none; }
 .component-page-demo-fill { flex: 1 1 100%; min-width: 0; }
 
 /* ---------- Command palette (DAU-134) ---------- */
-/* The header Search button and the Ctrl+K dialog. The dialog is the library .modal (atelier-ui.css), widened
-   and set just below the header; its open fade already stops for reduced motion there. Tokens only.
-   It overrides .modal width and its centring margin-block; max-width: none lifts the library's 440px cap,
-   which would otherwise clamp the width. The always-rendered host takes no grid cell in .shell-body. */
+/* The header Search button and the Ctrl+K dialog. The dialog is the library CommandPalette (atelier-ui.css), which
+   draws and widens it and stops its motion for reduced motion; here it is only set just below the header rather than
+   the library's fixed top margin. Tokens only. The host takes no grid cell in .shell-body. */
 .palette-host { display: contents; }
 .search-open { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 44px; }
 .search-open-keys { display: none; }
@@ -226,26 +225,12 @@ main:focus { outline: none; }
 .btn.search-open { padding: 0; width: 44px; height: 44px; justify-content: center; }
 .search-open-icon { display: block; width: 18px; height: 18px; flex: none; }
 .search-open-label { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.modal:has(.palette) { width: min(92vw, 36rem); max-width: none; margin-block: calc(var(--sidebar-top) + var(--space-4)) auto; }
-.palette { display: grid; gap: var(--space-3); }
-.palette-count { margin: 0; color: var(--color-text-muted); font-size: var(--text-label); }
-.palette-list { list-style: none; margin: 0; padding: 0; max-height: 50vh; overflow-y: auto; display: grid; gap: var(--space-1); }
-.palette-option {
-  display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); min-height: 44px;
-  padding-inline: var(--space-3); border-radius: var(--radius-pill); cursor: pointer;
-  transition: background-color var(--dur-fast) var(--ease-out);
-}
-.palette-option:hover, .palette-option.is-active { background: var(--color-surface-alt); }
-.palette-option.is-active { color: var(--color-accent-text); box-shadow: inset 3px 0 0 var(--color-accent); }
-.palette-category { color: var(--color-text-muted); font-size: var(--text-label); }
+.palette-host .modal:has(.command-palette) { margin-block: calc(var(--sidebar-top) + var(--space-4)) auto; }
 @media (min-width: 48rem) {
   .search-open-keys { display: inline; }
   .btn.search-open { padding: var(--space-3) var(--space-6); width: auto; height: auto; justify-content: normal; }
   .search-open-icon { display: none; }
   .search-open-label { position: static; width: auto; height: auto; margin: 0; overflow: visible; clip: auto; white-space: normal; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .palette-option { transition: none; }
 }
 
 /* ---------- Previous and next links (DAU-133) ---------- */

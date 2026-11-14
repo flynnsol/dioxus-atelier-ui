@@ -91,7 +91,7 @@ class HeroMedia(BrowserCase):
 
     def ready(self, browser, width):
         pg = self.open(browser, "/elements/hero", width, 900)
-        pg.wait_for_function("window.__atelierPalette !== undefined")
+        pg.wait_for_function("!!document.getElementById('gallery-search')?.dataset.listening")
         return pg
 
     def pick(self, pg, group, label):
