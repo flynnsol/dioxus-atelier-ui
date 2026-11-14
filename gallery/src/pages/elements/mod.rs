@@ -41,6 +41,7 @@ pub mod navigation_panel;
 pub mod navigation_trigger;
 pub mod otp_input;
 pub mod pagination;
+pub mod plan;
 pub mod popover;
 pub mod progress;
 pub mod prompt_input;
@@ -113,6 +114,7 @@ pub const PAGES: &[Page] = &[
     page!("chain-of-thought-step", chain_of_thought_step),
     page!("task", task),
     page!("queue", queue),
+    page!("plan", plan),
     page!("subagent-run", subagent_run),
     page!("toast-region", toast_region),
     page!("message-scroller", message_scroller),

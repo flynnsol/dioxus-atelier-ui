@@ -2118,6 +2118,44 @@ html:has(dialog.modal[open]) { overflow: hidden; scrollbar-gutter: stable; }
 }
 /* end SubagentRun */
 
+/* Plan: a named card with the plan's title, a summary (the one polite live region) and a Progress bar, then the
+   steps as Tasks in an ordered list. The current step (aria-current="step") is raised on the alternate surface with
+   an accent edge and a "Now" tag, so it does not rest on colour alone. Not interactive. */
+.plan {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+.plan-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-1) var(--space-3); }
+.plan-title { margin: 0; font-family: var(--font-display); font-weight: 600; }
+.plan-summary { margin: 0; color: var(--color-text-muted); font-size: var(--text-small); font-variant-numeric: tabular-nums; }
+.plan-steps { display: grid; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
+.plan-step {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-inline-start: var(--space-1) solid transparent;
+  border-radius: var(--radius-sm);
+}
+.plan-step--current { border-inline-start-color: var(--color-accent); background: var(--color-surface-alt); }
+.plan-now {
+  flex: none;
+  padding-inline: var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--color-accent);
+  color: var(--color-accent-contrast);
+  font-size: var(--text-label);
+  font-weight: 600;
+}
+/* end Plan */
+
 /* Attachment: a file chip with a type icon or image preview, the name, kind and size, and a 44px
    remove button. Colours come from tokens, so it follows the light and dark themes. */
 .attachments { display: flex; flex-wrap: wrap; gap: var(--space-2); }
