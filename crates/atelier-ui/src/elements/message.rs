@@ -10,6 +10,8 @@ pub enum MessageRole {
     User,
     /// The reply; it sits at the inline start on a plain surface.
     Assistant,
+    /// A note from the app about the conversation itself ("Model switched"): centred muted text, no bubble.
+    System,
 }
 
 impl MessageRole {
@@ -17,6 +19,7 @@ impl MessageRole {
         match self {
             MessageRole::User => "message message--user",
             MessageRole::Assistant => "message message--assistant",
+            MessageRole::System => "message message--system",
         }
     }
 
@@ -24,6 +27,7 @@ impl MessageRole {
         match self {
             MessageRole::User => "bubble bubble--user",
             MessageRole::Assistant => "bubble bubble--assistant",
+            MessageRole::System => "bubble bubble--system",
         }
     }
 
@@ -32,6 +36,7 @@ impl MessageRole {
         match self {
             MessageRole::User => "You",
             MessageRole::Assistant => "Assistant",
+            MessageRole::System => "System",
         }
     }
 }
@@ -48,7 +53,8 @@ pub fn Bubble(#[props(default)] role: MessageRole, children: Element) -> Element
 /// [`Bubble`]. `time` shows a `<time>` (with `datetime` if given); `avatar` shows a small [`Avatar`]
 /// (`""` for initials) that is hidden from screen readers, since the name is already read. `actions`
 /// sit after the bubble in a `role="group"` named by `actions_label`; each is at least 44px square.
-/// A new turn eases in, and holds still for prefers-reduced-motion.
+/// A new turn eases in, and holds still for prefers-reduced-motion. A [`MessageRole::System`] turn is a
+/// `role="note"` of centred muted text (and its `time`), with no bubble, avatar or actions.
 ///
 /// [`Avatar`]: crate::elements::Avatar
 #[component]
@@ -64,6 +70,16 @@ pub fn Message(
 ) -> Element {
     let name = if author.is_empty() { role.label().to_string() } else { author.clone() };
     let datetime = (!datetime.is_empty()).then_some(datetime);
+    if role == MessageRole::System {
+        return rsx! {
+            div { class: role.class(), role: "note", aria_label: "{name}",
+                Bubble { role, {children} }
+                if !time.is_empty() {
+                    time { class: "message-time", datetime, "{time}" }
+                }
+            }
+        };
+    }
     rsx! {
         article { class: role.class(), aria_label: "{name}",
             if let Some(src) = avatar {
@@ -153,6 +169,48 @@ mod tests {
             rsx! { Message { actions_label: "Reply actions", actions: rsx! { button { "Copy" } }, "Done." } }
         }
         assert!(render(labelled).contains(r#"aria-label="Reply actions""#));
+    }
+
+    #[test]
+    fn a_system_turn_is_a_named_note_without_bubble_avatar_or_actions() {
+        assert_eq!(MessageRole::System.class(), "message message--system");
+        assert_eq!(MessageRole::System.bubble_class(), "bubble bubble--system");
+        assert_eq!(MessageRole::System.label(), "System");
+        fn app() -> Element {
+            rsx! {
+                Message { role: MessageRole::System, avatar: "", actions: rsx! { button { "Copy" } }, "Atelier joined the conversation." }
+            }
+        }
+        assert_eq!(
+            render(app),
+            r#"<div class="message message--system" role="note" aria-label="System"><div class="bubble bubble--system">Atelier joined the conversation.</div></div>"#
+        );
+        fn timed() -> Element {
+            rsx! { Message { role: MessageRole::System, time: "09:42", datetime: "2026-11-11T09:42", "Model switched." } }
+        }
+        let html = render(timed);
+        assert!(html.ends_with(r#"Model switched.</div><time class="message-time" datetime="2026-11-11T09:42">09:42</time></div>"#), "{html}");
+    }
+
+    #[test]
+    fn a_system_note_is_centred_and_muted_with_no_bubble_box() {
+        let note = declarations(".message--system");
+        assert!(note.contains("margin-inline: auto") && note.contains("justify-content: center"), "{note}");
+        let text = declarations(".bubble--system");
+        assert!(text.contains("color: var(--color-text-muted)"), "{text}");
+        assert!(text.contains("background: none") && text.contains("padding: 0"), "{text}");
+        assert!(!text.contains('#'), "colours come from tokens: {text}");
+    }
+
+    #[test]
+    fn the_avatar_sits_beside_the_bubble_level_with_its_first_line() {
+        // The body's parts join the message's grid, so the avatar shares the bubble's row (not the name's or the
+        // actions'), and is pushed down to centre on the bubble's first line: its padding plus half a 1.5 line.
+        assert!(declarations(".message-body").contains("display: contents"));
+        let avatar = declarations(".message-avatar");
+        assert!(avatar.contains("grid-row: 2"), "{avatar}");
+        assert!(avatar.contains("margin-block-start: calc(var(--space-3) + 0.75em - var(--space-4))"), "{avatar}");
+        assert!(declarations(".message-body > .bubble").contains("grid-row: 2"));
     }
 
     fn declarations(selector: &str) -> String {

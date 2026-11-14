@@ -1940,19 +1940,30 @@ html:has(dialog.modal[open]) { overflow: hidden; scrollbar-gutter: stable; }
 }
 
 /* Message and Bubble: one turn of a conversation. The person's turns sit at the inline end in the accent,
-   replies at the start on the surface. Colours come from tokens, so it follows the light and dark themes. */
+   replies at the start on the surface. Colours come from tokens, so it follows the light and dark themes.
+   The body's parts join the message's grid (name row 1, bubble row 2, actions row 3), so the avatar shares the
+   bubble's row and centres on its first line; margins, not a row gap, keep a missing name from leaving space. */
 .message {
-  display: flex;
-  align-items: flex-end;
-  gap: var(--space-2);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  justify-items: start;
+  align-items: start;
   max-width: min(100%, 40rem);
   animation: message-in var(--dur-base) var(--ease-out);
 }
-.message--user { flex-direction: row-reverse; margin-inline-start: auto; }
-.message--user .message-body { align-items: flex-end; }
-.message-avatar { flex: none; }
-.message-body { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); min-width: 0; }
-.message-meta { display: flex; gap: var(--space-2); margin: 0; font-size: var(--text-label); color: var(--color-text-muted); }
+.message--user { grid-template-columns: minmax(0, 1fr) auto; justify-items: end; margin-inline-start: auto; }
+.message-body { display: contents; }
+.message-avatar {
+  grid-column: 1;
+  grid-row: 2;
+  margin-inline-end: var(--space-2);
+  margin-block-start: calc(var(--space-3) + 0.75em - var(--space-4));
+}
+.message--user .message-avatar { grid-column: 2; margin-inline: var(--space-2) 0; }
+.message-body > * { grid-column: 2; }
+.message--user .message-body > * { grid-column: 1; }
+.message-body > .bubble { grid-row: 2; }
+.message-meta { grid-row: 1; display: flex; gap: var(--space-2); margin: 0 0 var(--space-1); font-size: var(--text-label); color: var(--color-text-muted); }
 .message-author { font-weight: 600; color: var(--color-text); }
 .bubble {
   padding: var(--space-3) var(--space-4);
@@ -1973,7 +1984,21 @@ html:has(dialog.modal[open]) { overflow: hidden; scrollbar-gutter: stable; }
   border: 1px solid var(--color-border);
   border-end-start-radius: var(--space-1);
 }
-.message-actions { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+/* A system turn: a note about the conversation, centred muted text with its time, not a bubble. */
+.message--system {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: baseline;
+  gap: 0 var(--space-2);
+  margin-inline: auto;
+  text-align: center;
+  font-size: var(--text-small);
+  color: var(--color-text-muted);
+}
+.bubble--system { padding: 0; background: none; color: var(--color-text-muted); border-radius: 0; }
+.message--system .message-time { font-size: var(--text-label); }
+.message-actions { grid-row: 3; display: flex; flex-wrap: wrap; gap: var(--space-1); margin-block-start: var(--space-1); }
 .message-actions > * {
   display: inline-grid;
   place-items: center;
