@@ -1,6 +1,7 @@
 //! What the menus share: typeahead over item labels and moving DOM focus to an item. DropdownMenu (and ContextMenu,
 //! through it) and the Menubar use both; TreeView, Rating and Dropzone reuse the pieces through dropdown_menu.rs.
-//! NavigationMenu's top-level row moves one item at a time and has no typeahead, so it keeps its own `focus`.
+//! NavigationMenu's top-level row moves one item at a time and has no typeahead, so it keeps its own `focus`. The
+//! right-to-left check for arrow keys, [`is_rtl`], is here too, for the Menubar, TreeView and Rating.
 
 use super::popover::js_str;
 use super::select::type_ahead;
@@ -60,6 +61,22 @@ pub(crate) fn focus_now(id: &str) -> bool {
     false
 }
 
+/// Whether the element `id` is laid out right to left, read from its computed style when a key is pressed (so a `dir`
+/// set or changed later counts), so the arrows mirror. The Menubar, TreeView and Rating share it. Off the browser,
+/// never.
+pub(crate) fn is_rtl(id: &str) -> bool {
+    #[cfg(target_arch = "wasm32")]
+    if let Some(w) = web_sys::window() {
+        let el = w.document().and_then(|d| d.get_element_by_id(id));
+        if let Some(Ok(Some(style))) = el.map(|el| w.get_computed_style(&el)) {
+            return style.get_property_value("direction").is_ok_and(|d| d == "rtl");
+        }
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    let _ = id;
+    false
+}
+
 #[cfg(test)]
 mod tests {
     // The typeahead and focus_script tests that came with the code from DropdownMenu stay in dropdown_menu.rs, which
@@ -76,5 +93,10 @@ mod tests {
     #[test]
     fn off_the_browser_focus_never_lands_at_once() {
         assert!(!focus_now("anything"), "so the caller falls back to the script");
+    }
+
+    #[test]
+    fn off_the_browser_nothing_runs_right_to_left() {
+        assert!(!is_rtl("anything"));
     }
 }

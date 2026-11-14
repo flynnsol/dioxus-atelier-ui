@@ -2,7 +2,7 @@ use dioxus::prelude::*;
 
 use super::dropdown_menu::focus_script;
 use super::input::non_empty;
-use super::tree_view::is_rtl;
+use super::menu_core::is_rtl;
 
 /// How much of one star is filled.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -457,6 +457,8 @@ mod tests {
         assert!(!rule(".rating--readonly .rating-cell").contains("44px"), "a display needs no touch target: {css}");
         let pair = rule(".rating--half .rating-cell");
         assert!(pair.contains("min-width: calc(var(--space-6) * 2)"), "two 24px halves a star: {css}");
+        // The accepted trade-off: each half radio is the WCAG 2.2 minimum target across, which rests on this token.
+        assert!(crate::styles::TOKENS_SRC.contains("--space-6: 24px;"), "a half star radio would fall below 24px");
         assert!(rule(r#".rating-half[data-half="end"]"#).contains("inset-inline-end: 0"), "halves follow the direction: {css}");
         let clear = rule(".rating-clear");
         assert!(clear.contains("min-height: 44px") && clear.contains("min-width: 44px"), "{css}");

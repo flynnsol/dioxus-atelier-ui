@@ -241,15 +241,7 @@ impl Group {
     /// Whether handle `i` runs right to left now, read from its computed style when the event happens (so a `dir`
     /// set or changed later counts); false outside the web renderer.
     fn rtl(&self, i: usize) -> bool {
-        #[cfg(all(target_arch = "wasm32", feature = "web"))]
-        if let Some(w) = web_sys::window() {
-            let el = w.document().and_then(|d| d.get_element_by_id(&self.handle(i)));
-            if let Some(Ok(Some(style))) = el.map(|el| w.get_computed_style(&el)) {
-                return style.get_property_value("direction").is_ok_and(|d| d == "rtl");
-            }
-        }
-        let _ = i;
-        false
+        super::menu_core::is_rtl(&self.handle(i))
     }
 }
 

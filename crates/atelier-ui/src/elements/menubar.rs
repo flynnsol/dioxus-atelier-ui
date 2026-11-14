@@ -5,7 +5,7 @@ use std::rc::Rc;
 
 use dioxus::prelude::*;
 
-use super::menu_core::{focus_now, menu_type_ahead};
+use super::menu_core::{focus_now, is_rtl, menu_type_ahead};
 use super::popover::{js_str, outside_press_script, stop_listening, Listening};
 
 /// What a [`MenubarItem`] is: a command, a check box, one of a set of radio choices, or a rule between groups.
@@ -327,18 +327,6 @@ fn place_script(trigger: &str, popup: &str) -> String {
     )
 }
 
-/// Whether the element `id` is laid out right to left, read when a key is pressed. Only in the browser.
-#[cfg(all(target_arch = "wasm32", feature = "web"))]
-fn is_rtl(id: &str) -> bool {
-    let Some(w) = web_sys::window() else { return false };
-    let el = w.document().and_then(|d| d.get_element_by_id(id));
-    el.and_then(|e| w.get_computed_style(&e).ok().flatten()).and_then(|s| s.get_property_value("direction").ok()).is_some_and(|d| d == "rtl")
-}
-
-#[cfg(not(all(target_arch = "wasm32", feature = "web")))]
-fn is_rtl(_id: &str) -> bool {
-    false
-}
 
 /// Shared by the bar's handlers.
 #[derive(Clone, PartialEq)]

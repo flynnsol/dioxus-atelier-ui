@@ -1,5 +1,6 @@
 use super::data_table::id_part;
 use super::dropdown_menu::{focus_script, menu_type_ahead, typeahead_buffer};
+use super::menu_core::is_rtl;
 use super::select::now_ms;
 use dioxus::prelude::*;
 use std::collections::HashSet;
@@ -212,25 +213,6 @@ pub fn tree_expanded(open: &[String], ids: &[String], add: bool) -> Vec<String> 
     next
 }
 
-/// Whether the element `id` is laid out right to left, so the arrows mirror. Off the browser, never.
-pub(crate) fn is_rtl(id: &str) -> bool {
-    #[cfg(target_arch = "wasm32")]
-    {
-        let window = web_sys::window();
-        let element = window.as_ref().and_then(|w| w.document()).and_then(|d| d.get_element_by_id(id));
-        if let (Some(window), Some(element)) = (window, element) {
-            if let Ok(Some(style)) = window.get_computed_style(&element) {
-                return style.get_property_value("direction").is_ok_and(|d| d == "rtl");
-            }
-        }
-        false
-    }
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        let _ = id;
-        false
-    }
-}
 
 /// The icon's SVG: a folder (open while expanded) or a page with a folded corner. Decorative.
 fn icon_svg(icon: TreeIcon, open: bool) -> Element {
