@@ -303,7 +303,7 @@ mod tests {
                     let text = std::fs::read_to_string(&path).unwrap();
                     for chunk in text.split("#[component]\n").skip(1) {
                         if let Some(rest) = chunk.strip_prefix("pub fn ") {
-                            names.push(rest.split(|c: char| c == '(' || c == '<').next().unwrap().to_string());
+                            names.push(rest.split(['(', '<']).next().unwrap().to_string());
                         }
                     }
                 }

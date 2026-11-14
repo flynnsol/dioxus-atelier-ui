@@ -91,7 +91,7 @@ pub fn Drawer(
         DrawerSide::Bottom => "drawer--bottom",
     };
     let class = format!("drawer {edge}{}{}", if sheet { " drawer--sheet" } else { "" }, if start().is_some() { " drawer--dragging" } else { "" });
-    let mut release = move |e: PointerEvent| {
+    let release = move |e: PointerEvent| {
         if let Some((x, y, t)) = start.take() {
             let p = e.client_coordinates();
             let distance = drag_distance(side, p.x - x, p.y - y);
@@ -139,7 +139,7 @@ pub fn Drawer(
                             drag.set(drag_distance(side, p.x - x, p.y - y));
                         }
                     },
-                    onpointerup: move |e| release(e),
+                    onpointerup: release,
                     onpointercancel: move |_| {
                         start.set(None);
                         drag.set(0.0);

@@ -735,7 +735,7 @@ mod tests {
         assert_eq!(hover_plan(open(1, true), None), Some((CLOSE_MS, Leave)), "a plain link closes a hover-opened panel");
         assert_eq!(hover_plan(open(1, false), None), None);
         assert_eq!(hover_plan(CLOSED, None), None);
-        assert!(INTENT_MS > 0 && INTENT_MS < CLOSE_MS);
+        const { assert!(INTENT_MS > 0 && INTENT_MS < CLOSE_MS) };
     }
 
     #[test]

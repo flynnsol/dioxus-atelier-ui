@@ -200,7 +200,7 @@ mod tests {
         use AttachmentKind::*;
         for kind in [File, Image, Document, Audio, Video, Archive] {
             for name in ["readme", ".env", "a.b", "brief.pdf", "budget.xlsx", "app.webmanifest", "ü.ñññññ"] {
-                let icon = icon_text(&name, kind);
+                let icon = icon_text(name, kind);
                 assert!(!icon.is_empty() && icon.chars().count() <= 4, "{name:?} as {kind:?} shows {icon:?}");
             }
             assert!(kind.abbreviation().chars().count() <= 4, "{kind:?}");

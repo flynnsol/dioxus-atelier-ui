@@ -156,7 +156,7 @@ mod tests {
     fn a_group_is_a_named_group_with_an_overflow_count() {
         fn app() -> Element {
             let people = ["Ada Lovelace", "Alan Turing", "Grace Hopper", "Edsger Dijkstra", "Barbara Liskov"]
-                .map(|n| AvatarPerson::new(n))
+                .map(AvatarPerson::new)
                 .to_vec();
             rsx! { AvatarGroup { people, max: 3, size: AvatarSize::Small } }
         }

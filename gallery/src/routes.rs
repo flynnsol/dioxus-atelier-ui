@@ -14,8 +14,9 @@ pub enum Route {
         // The components section's front door is its first entry, so the sidebar and the nav mark that page.
         // On load the router replaces `/components` with the entry's URL. In-app links target
         // `Route::components()` itself: a pushed `/components` would keep that URL, and the router marks
-        // links current by URL. The macro takes a closure only.
-        #[redirect("/components", || Route::components())]
+        // links current by URL. The macro takes a closure only, and spells out `components()` so clippy sees no
+        // redundant closure.
+        #[redirect("/components", || Route::first_where(|_| true, "components"))]
         // The old long category pages are gone: each URL opens its category's first entry the same way.
         #[redirect("/foundations", || Route::first_of(Category::Foundations))]
         #[redirect("/motion", || Route::first_of(Category::Motion))]
