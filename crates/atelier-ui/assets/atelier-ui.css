@@ -4910,6 +4910,7 @@ button.stepper-target .stepper-title { text-decoration: underline; text-decorati
   min-height: 44px;
   padding-block: var(--space-1);
   padding-inline: calc(var(--space-2) + var(--space-4) * min(var(--tree-depth), 8)) var(--space-2);
+  border-inline-start: 2px solid transparent;   /* the selected edge's place, so selecting shifts nothing */
   border-radius: var(--radius-sm);
   cursor: pointer;
   user-select: none;
@@ -4921,7 +4922,7 @@ button.stepper-target .stepper-title { text-decoration: underline; text-decorati
 }
 .tree-item[aria-selected="true"] > .tree-row {
   background: var(--color-surface-alt);
-  box-shadow: inset 2px 0 0 var(--color-accent-text);
+  border-inline-start: 2px solid var(--color-accent-text);
   font-weight: 600;
 }
 .tree-chevron { display: grid; flex: none; place-items: center; width: var(--space-4); height: var(--space-4); color: var(--color-text-muted); }

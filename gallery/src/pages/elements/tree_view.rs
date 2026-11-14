@@ -74,7 +74,7 @@ mod tests {
     fn its_page_shows_a_file_tree_with_src_open_like_its_example() {
         let html = render_at("/elements/tree-view");
         assert!(html.contains(r#"<ul id="tree-demo" class="tree-view" role="tree" aria-label="Project files">"#), "{html}");
-        assert!(html.contains(r#"id="tree-demo-item-src" class="tree-item" role="treeitem" aria-level="1" aria-setsize="5" aria-posinset="1" aria-expanded="true" aria-selected="false" tabindex="0""#), "{html}");
+        assert!(html.contains(r#"id="tree-demo-item-src" class="tree-item" role="treeitem" aria-labelledby="tree-demo-item-src-label" aria-level="1" aria-setsize="5" aria-posinset="1" aria-expanded="true" aria-selected="false" tabindex="0""#), "{html}");
         assert_eq!(html.matches(r#"role="treeitem""#).count(), 8, "five top nodes and src's three children: {html}");
         for text in ["TreeView {", "TreeNode::folder", "TreeNode::file", "default_expanded:", "onselect:", "onactivate:", "selected:"] {
             assert!(super::SNIPPET.contains(text), "the example leaves out {text:?}");

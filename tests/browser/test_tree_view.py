@@ -60,6 +60,9 @@ class TreeView(harness.BrowserCase):
         self.press(pg, "Home", "src")
         self.assertEqual(pg.locator(TREE + ' [tabindex="0"]').count(), 1)
         expect(pg.locator(item("src"))).to_have_attribute("tabindex", "0")
+        # An open parent is named by its own label, not by the rows inside it.
+        expect(pg.locator(item("src"))).to_have_accessible_name("src")
+        expect(pg.get_by_role("treeitem", name="src", exact=True)).to_have_count(1)
         self.assertEqual(pg.errs, [])
 
     @per_browser

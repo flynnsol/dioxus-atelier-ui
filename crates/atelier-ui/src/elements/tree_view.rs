@@ -380,6 +380,8 @@ impl<F: Fn(&str) -> String> Items<'_, F> {
                     id: (self.item_id)(&row.id),
                     class: "tree-item",
                     role: "treeitem",
+                    // Named by its own label only, not by the text of the open group inside it.
+                    aria_labelledby: "{(self.item_id)(&row.id)}-label",
                     aria_level: "{row.level}",
                     aria_setsize: "{row.setsize}",
                     aria_posinset: "{row.posinset}",
@@ -404,7 +406,7 @@ impl<F: Fn(&str) -> String> Items<'_, F> {
                         if let Some(icon) = row.icon {
                             {icon_svg(icon, row.expanded)}
                         }
-                        span { class: "tree-label", "{row.label}" }
+                        span { id: "{(self.item_id)(&row.id)}-label", class: "tree-label", "{row.label}" }
                     }
                     if row.expanded {
                         ul { class: "tree-group", role: "group", {self.items(Some(k))} }
@@ -580,15 +582,15 @@ mod tests {
         }
         let html = render(app);
         assert!(html.contains(r#"<ul id="files" class="tree-view" role="tree" aria-label="Project files">"#), "{html}");
-        assert!(html.contains(r#"<li id="files-item-src" class="tree-item" role="treeitem" aria-level="1" aria-setsize="3" aria-posinset="1" aria-expanded="true" tabindex="0">"#), "{html}");
-        assert!(html.contains(r#"<li id="files-item-ui" class="tree-item" role="treeitem" aria-level="2" aria-setsize="2" aria-posinset="2" aria-expanded="false" tabindex="-1">"#), "{html}");
-        assert!(html.contains(r#"<li id="files-item-readme" class="tree-item" role="treeitem" aria-level="1" aria-setsize="3" aria-posinset="3" tabindex="-1">"#), "a leaf has no aria-expanded: {html}");
+        assert!(html.contains(r#"<li id="files-item-src" class="tree-item" role="treeitem" aria-labelledby="files-item-src-label" aria-level="1" aria-setsize="3" aria-posinset="1" aria-expanded="true" tabindex="0">"#), "{html}");
+        assert!(html.contains(r#"<li id="files-item-ui" class="tree-item" role="treeitem" aria-labelledby="files-item-ui-label" aria-level="2" aria-setsize="2" aria-posinset="2" aria-expanded="false" tabindex="-1">"#), "{html}");
+        assert!(html.contains(r#"<li id="files-item-readme" class="tree-item" role="treeitem" aria-labelledby="files-item-readme-label" aria-level="1" aria-setsize="3" aria-posinset="3" tabindex="-1">"#), "a leaf has no aria-expanded: {html}");
         assert_eq!(html.matches(r#"tabindex="0""#).count(), 1, "one tab stop: {html}");
         assert_eq!(html.matches(r#"role="group""#).count(), 1, "only the open parent's group: {html}");
         assert!(html.contains(r#"<ul class="tree-group" role="group"><li id="files-item-main""#), "{html}");
         assert!(!html.contains("files-item-button"), "a closed parent's children are not rendered: {html}");
         assert!(!html.contains("aria-selected"), "no selection without onselect: {html}");
-        assert!(html.contains(r#"<span class="tree-label">main.rs</span>"#), "{html}");
+        assert!(html.contains(r#"<span id="files-item-main-label" class="tree-label">main.rs</span>"#), "{html}");
         assert!(html.contains(r#"data-icon="folder""#) && html.contains(r#"data-icon="file""#) && html.contains(r#"aria-hidden="true" focusable="false""#), "{html}");
         assert!(html.contains(r#"style="--tree-depth: 1;""#), "{html}");
     }
@@ -601,7 +603,7 @@ mod tests {
         let html = render(app);
         assert_eq!(html.matches(r#"aria-selected="true""#).count(), 1, "{html}");
         assert_eq!(html.matches(r#"aria-selected="false""#).count(), 4, "{html}");
-        assert!(html.contains(r#"id="pick-item-ui" class="tree-item" role="treeitem" aria-level="2" aria-setsize="2" aria-posinset="2" aria-expanded="false" aria-selected="true" tabindex="0""#), "{html}");
+        assert!(html.contains(r#"id="pick-item-ui" class="tree-item" role="treeitem" aria-labelledby="pick-item-ui-label" aria-level="2" aria-setsize="2" aria-posinset="2" aria-expanded="false" aria-selected="true" tabindex="0""#), "{html}");
     }
 
     #[test]
@@ -612,6 +614,8 @@ mod tests {
         assert!(s.contains("min(var(--tree-depth), 8)"), "{s}");
         assert!(s.contains(".tree-item:focus-visible > .tree-row"), "{s}");
         assert!(s.contains(r#".tree-item[aria-selected="true"] > .tree-row"#), "{s}");
+        // The selected edge is on the start side in either direction: a logical border, not a physical inset shadow.
+        assert!(s.contains("border-inline-start: 2px solid var(--color-accent-text)") && !s.contains("box-shadow: inset"), "{s}");
         assert!(s.contains("overflow-wrap: anywhere"), "{s}");
     }
 
