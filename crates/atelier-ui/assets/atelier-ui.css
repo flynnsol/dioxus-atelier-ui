@@ -3621,3 +3621,87 @@ a.item-main[href], button.item-main:not(:disabled) { cursor: pointer; }
   .item-main { transition: none !important; }
 }
 /* end Item */
+
+/* Menubar: a row of 44px menu buttons on one surface, each opening a menu of 44px items. Phone first: the row keeps
+   its order and scrolls sideways inside itself (never the page), and an open menu is a sheet at the bottom of the
+   screen, fixed so the row's scroller cannot clip it. From 48rem the row wraps and a menu drops down under its button.
+   The open button has an accent underline as well as its tint, so the state does not rest on colour. Tokens only. */
+.menubar { max-width: 100%; }
+.menubar-bar {
+  display: flex;
+  gap: var(--space-1);
+  width: max-content;
+  max-width: 100%;
+  padding: var(--space-1);
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+.menubar-menu { flex: none; }
+.menubar-trigger {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+.menubar-trigger:focus-visible { outline: 2px solid var(--color-accent-text); outline-offset: calc(var(--space-1) * -1 / 2); }
+.menubar-trigger[aria-expanded="true"] { background: var(--color-surface-alt); box-shadow: inset 0 -2px 0 var(--color-accent); }
+.menubar-popup {
+  position: fixed;
+  inset: auto var(--space-4) calc(var(--space-4) + env(safe-area-inset-bottom));
+  z-index: 40;
+  max-height: 60dvh;
+  overflow-y: auto;
+  padding: var(--space-1);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  box-shadow: 0 var(--space-3) var(--space-8) color-mix(in srgb, var(--color-text) 16%, transparent);
+  display: none;
+}
+.menubar-popup[data-state="open"] { display: block; }
+.menubar-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  min-height: 44px;
+  padding: var(--space-2) var(--space-3) var(--space-2) var(--space-8);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+.menubar-item:focus { outline: 2px solid var(--color-accent-text); outline-offset: calc(var(--space-1) * -1 / 2); background: var(--color-surface-alt); }
+.menubar-item[aria-disabled="true"] { color: var(--color-text-muted); cursor: not-allowed; }
+.menubar-item-mark { position: absolute; inset-inline-start: var(--space-3); color: var(--color-accent-text); font-weight: 700; }
+.menubar-item-label { overflow-wrap: anywhere; }
+.menubar-item-shortcut { margin-inline-start: auto; color: var(--color-text-muted); font-size: var(--text-small); white-space: nowrap; }
+.menubar-separator { height: 1px; margin: var(--space-1) var(--space-2); background: var(--color-border); }
+@media (hover: hover) and (pointer: fine) {
+  .menubar-trigger:hover, .menubar-item:not([aria-disabled="true"]):hover { background: var(--color-surface-alt); }
+}
+@media (min-width: 48rem) {
+  .menubar-bar { overflow: visible; flex-wrap: wrap; }
+  .menubar-menu { position: relative; }
+  .menubar-popup { position: absolute; inset: calc(100% + var(--space-2)) auto auto 0; z-index: 30; min-width: 12rem; max-width: 22rem; width: max-content; max-height: none; overflow: visible; }
+  [dir="rtl"] .menubar-popup { inset: calc(100% + var(--space-2)) 0 auto auto; }
+}
+/* Instant, not the near-zero duration the tokens give everything else: important and more specific than their `*`. */
+@media (prefers-reduced-motion: reduce) {
+  .menubar-trigger, .menubar-item { transition: none !important; }
+}
+/* end Menubar */

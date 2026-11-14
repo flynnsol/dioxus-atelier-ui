@@ -39,6 +39,7 @@ pub mod item;
 pub mod item_group;
 pub mod kbd;
 pub mod logo_strip;
+pub mod menubar;
 pub mod message;
 pub mod message_scroller;
 pub mod nav;
@@ -169,6 +170,7 @@ pub const PAGES: &[Page] = &[
     page!("navigation-trigger", navigation_trigger),
     page!("navigation-panel", navigation_panel),
     page!("navigation-link-card", navigation_link_card),
+    page!("menubar", menubar),
     page!("sidebar", sidebar),
     page!("sidebar-section", sidebar_section),
     page!("sidebar-item", sidebar_item),
