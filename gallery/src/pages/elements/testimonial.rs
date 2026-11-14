@@ -32,7 +32,7 @@ fn TestimonialDemo() -> Element {
                 name: "Ada Lovelace",
                 role: "Head of Design, Engines Ltd",
             }
-            div { style: "display: grid; gap: var(--space-4); grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));",
+            div { style: "display: grid; gap: var(--space-4); grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(var(--space-32) * 2.25)), 1fr));",
                 Testimonial {
                     quote: "Our dashboards finally look like one product.",
                     name: "Grace Hopper",
