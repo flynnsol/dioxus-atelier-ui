@@ -24,8 +24,9 @@ pub(crate) fn restore_name(button: &str, label: &str) -> String {
 /// past checkpoint (`current: false`, the default) has a 44px Restore button (`restore_label`; its accessible name
 /// adds the label, "Restore Before the refactor") that calls `onrestore`; Enter and Space press it, as any button.
 /// The current one says "Current" in words and has no button. To ask before restoring, show a
-/// [`Confirmation`](super::Confirmation) from `onrestore`; the checkpoint does not build one in. Colours come from
-/// tokens.
+/// [`Confirmation`](super::Confirmation) from `onrestore`; the checkpoint does not build one in. The group takes
+/// `tabindex="-1"`: it is no tab stop, but after a restore (when the button that was pressed, or the confirmation, is
+/// gone) move focus to it (`id`) so the keyboard is not left on the page's top. Colours come from tokens.
 #[component]
 pub fn Checkpoint(
     #[props(into)] label: String,
@@ -41,7 +42,8 @@ pub fn Checkpoint(
     let base = if id.is_empty() { format!("checkpoint-{}", dioxus::core::current_scope_id().0) } else { id };
     let name = restore_name(&restore_label, &label);
     rsx! {
-        div { class: "checkpoint", id: "{base}", role: "group", aria_labelledby: "{base}-label", "data-state": checkpoint_state(current),
+        // tabindex -1: not a tab stop, but focus can be moved here, as after a restore removes the button pressed.
+        div { class: "checkpoint", id: "{base}", role: "group", aria_labelledby: "{base}-label", tabindex: "-1", "data-state": checkpoint_state(current),
             span { class: "checkpoint-rule", aria_hidden: "true" }
             span { class: "checkpoint-body",
                 span { class: "checkpoint-label", id: "{base}-label", "{label}" }
@@ -85,7 +87,7 @@ mod tests {
             rsx! { Checkpoint { id: "c", label: "Before the refactor", timestamp: "10:42", datetime: "2026-11-14T10:42" } }
         }
         let html = render(app);
-        assert!(html.contains(r#"<div class="checkpoint" id="c" role="group" aria-labelledby="c-label" data-state="past">"#), "{html}");
+        assert!(html.contains(r#"<div class="checkpoint" id="c" role="group" aria-labelledby="c-label" tabindex="-1" data-state="past">"#), "{html}");
         assert!(!html.contains("separator"), "it has an action, so it is no separator: {html}");
         assert_eq!(html.matches(r#"<span class="checkpoint-rule" aria-hidden="true"></span>"#).count(), 2, "{html}");
         assert!(html.contains(r#"<span class="checkpoint-body"><span class="checkpoint-label" id="c-label">Before the refactor</span>"#), "{html}");
@@ -126,6 +128,7 @@ mod tests {
         crate::styles::css::assert_tokens_only("Checkpoint", &OWN_LENGTHS);
         let css = crate::styles::css_section("Checkpoint");
         assert!(css.contains("min-height: 44px"), "{css}");
+        assert!(crate::styles::css::rule(css, ".checkpoint:focus-visible").contains("outline"), "focus moved to it shows: {css}");
         let current = crate::styles::css::rule(css, r#".checkpoint[data-state="current"] .checkpoint-rule"#);
         assert!(current.contains("border-top-style: solid"), "the current rule is solid, past ones dashed: {current}");
         assert!(crate::styles::css::rule(css, ".checkpoint-rule").contains("dashed"), "{css}");

@@ -60,12 +60,18 @@ class Checkpoint(harness.BrowserCase):
         pg.keyboard.press("Escape")
         expect(prompt).to_have_count(0)
         expect(pg.locator(CHAT + " .checkpoint")).to_have_count(3)
+        expect(restore).to_be_focused()   # denied: focus goes back to the Restore button
         restore.focus()
         pg.keyboard.press("Space")
         expect(prompt).to_be_visible()
-        prompt.get_by_role("button", name="Approve").click()
+        pg.keyboard.press("Tab")
+        pg.keyboard.press("Enter")   # Approve, from the keyboard
         expect(pg.locator(CHAT + " .checkpoint")).to_have_count(2)
-        expect(pg.get_by_role("group", name="Plan agreed")).to_have_attribute("data-state", "current")
+        restored = pg.get_by_role("group", name="Plan agreed")
+        expect(restored).to_have_attribute("data-state", "current")
+        expect(restored).to_be_focused()   # the Approve button is gone: focus lands on the restored checkpoint
+        pg.keyboard.press("Shift+Tab")
+        expect(pg.get_by_role("button", name="Restore Started")).to_be_focused()   # and moves on from there
         expect(pg.locator(CHAT + " .message")).to_have_count(2)
         expect(pg.locator("p[role=status]", has_text="Restored to Plan agreed")).to_be_visible()
         pg.get_by_role("button", name="Reset the conversation").click()

@@ -4,7 +4,9 @@ use dioxus::prelude::*;
 /// What only this page's demo renders, for the page tests.
 pub const MARKER: &str = r#"<span class="checkpoint-label" id="checkpoint-demo-3-label">Plan agreed</span>"#;
 
-pub const SNIPPET: &str = r#"MessageScroller { id: "chat", label: "Conversation",
+pub const SNIPPET: &str = r#"let mut asking = use_signal(|| false);
+
+MessageScroller { id: "chat", label: "Conversation",
     Message { role: MessageRole::User, "Plan the CSV import." }
     Checkpoint {
         label: "Plan agreed",
@@ -13,9 +15,10 @@ pub const SNIPPET: &str = r#"MessageScroller { id: "chat", label: "Conversation"
         current: false,                  // true: says "Current" and has no Restore button
         onrestore: move |_| asking.set(true),
     }
-    // Ask first: Checkpoint has no confirmation of its own, so show a Confirmation from onrestore.
+    // Ask first: Checkpoint has no confirmation of its own, so show a Confirmation from onrestore. When it goes,
+    // move focus to the checkpoint (focusable by script) or back to its Restore button.
     if asking() {
-        Confirmation { title: "Restore to Plan agreed?", ondecide: move |d| restore_if_approved(d),
+        Confirmation { title: "Restore to Plan agreed?", ondecide: move |d| restore_and_refocus(d),
             "The messages after it are removed." }
     }
 }"#;
@@ -77,10 +80,16 @@ fn CheckpointDemo() -> Element {
                                             autofocus: true,
                                             ondecide: move |d: ConfirmationDecision| {
                                                 asking.set(None);
-                                                if d == ConfirmationDecision::Approve {
+                                                // The prompt goes, and its button with focus: put focus somewhere
+                                                // stable, the restored checkpoint, or the Restore button on a denial.
+                                                let target = if d == ConfirmationDecision::Approve {
                                                     kept.set(i + 1);
                                                     status.set(format!("Restored to {label}"));
-                                                }
+                                                    format!("#checkpoint-demo-{i}")
+                                                } else {
+                                                    format!("#checkpoint-demo-{i} .checkpoint-restore")
+                                                };
+                                                document::eval(&format!("requestAnimationFrame(() => document.querySelector('{target}')?.focus())"));
                                             },
                                             "The messages after this checkpoint are removed."
                                         }
@@ -116,7 +125,7 @@ mod tests {
         let html = render_at("/elements/checkpoint");
         assert!(html.contains(r#"id="checkpoint-chat" role="region""#), "{html}");
         assert_eq!(html.matches(r#"data-state="past""#).count(), 2, "{html}");
-        assert!(html.contains(r#"<div class="checkpoint" id="checkpoint-demo-6" role="group" aria-labelledby="checkpoint-demo-6-label" data-state="current">"#), "{html}");
+        assert!(html.contains(r#"<div class="checkpoint" id="checkpoint-demo-6" role="group" aria-labelledby="checkpoint-demo-6-label" tabindex="-1" data-state="current">"#), "{html}");
         assert!(html.contains(r#"aria-label="Restore Plan agreed">Restore</button>"#), "{html}");
         assert!(!html.contains(r#"id="checkpoint-confirm""#), "no prompt until Restore is pressed: {html}");
         for text in ["Checkpoint {", "label:", "timestamp:", "datetime:", "current:", "onrestore:", "Confirmation {"] {

@@ -2788,6 +2788,7 @@ html:has(dialog.modal[open]) { overflow: hidden; scrollbar-gutter: stable; }
   color: var(--color-text-muted);
   font-size: var(--text-small);
 }
+.checkpoint:focus-visible { outline: 2px solid var(--color-accent-text); outline-offset: 2px; border-radius: var(--radius-sm); }
 .checkpoint-rule { border-top: 1px dashed var(--color-border); }
 .checkpoint-body { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--space-1) var(--space-2); min-width: 0; }
 .checkpoint-label { min-width: 0; font-weight: 600; text-align: center; overflow-wrap: anywhere; }
