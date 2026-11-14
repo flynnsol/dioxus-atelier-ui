@@ -4101,3 +4101,69 @@ a.item-main[href], button.item-main:not(:disabled) { cursor: pointer; }
    a pale surface. */
 .palette-swatch { display: block; width: var(--space-4); height: var(--space-4); border-radius: var(--radius-pill); background: var(--color-accent); box-shadow: 0 0 0 1px var(--color-border); }
 /* end PalettePicker */
+
+/* Banner: a full-width announcement bar. The tone (--banner-tone, from the status tokens like Alert's, or the muted
+   text for neutral) draws a 4px edge and the icon's circle, and tints the surface 8% under the text; the icon's glyph
+   tells the tone apart without colour. Phone first: the message, the action and the 44px dismiss button wrap under
+   one another as the bar narrows, and long words break. It eases in and holds still for reduced motion. */
+.banner {
+  --banner-tone: var(--color-info);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-2) var(--space-3) var(--space-2) var(--space-4);
+  border-bottom: 1px solid var(--color-border);
+  border-inline-start: 4px solid var(--banner-tone);
+  background: color-mix(in srgb, var(--banner-tone) 8%, var(--color-surface));
+  color: var(--color-text);
+  animation: banner-in var(--dur-base) var(--ease-out);
+}
+.banner--info { --banner-tone: var(--color-info); }
+.banner--success { --banner-tone: var(--color-success); }
+.banner--warning { --banner-tone: var(--color-warning); }
+.banner--danger { --banner-tone: var(--color-danger); }
+.banner--neutral { --banner-tone: var(--color-text-muted); }
+.banner-message { display: flex; flex: 1 1 0; align-items: flex-start; gap: var(--space-3); min-width: min(100%, calc(var(--space-32) * 2)); padding-block: var(--space-2); }
+.banner-icon {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: var(--space-6);
+  height: var(--space-6);
+  border-radius: var(--radius-pill);
+  background: var(--banner-tone);
+  color: var(--color-surface);
+  font-weight: 700;
+  line-height: 1;
+}
+.banner-text { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.banner-title { font-weight: 600; }
+.banner-action { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.banner-dismiss {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  min-width: 44px;
+  min-height: 44px;
+  margin-inline-start: auto;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: none;
+  color: var(--color-text-muted);
+  font: inherit;
+  font-size: var(--text-body);
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+.banner-dismiss:focus-visible { outline: 2px solid var(--color-accent-text); outline-offset: -2px; }
+@keyframes banner-in { from { opacity: 0; } to { opacity: 1; } }
+@media (hover: hover) and (pointer: fine) {
+  .banner-dismiss:hover { background: var(--color-surface-alt); color: var(--color-text); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .banner { animation: none; }
+  .banner-dismiss { transition: none !important; }
+}
+/* end Banner */

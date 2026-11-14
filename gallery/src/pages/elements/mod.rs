@@ -12,6 +12,7 @@ pub mod attachments;
 pub mod avatar;
 pub mod avatar_group;
 pub mod badge;
+pub mod banner;
 pub mod bar_chart;
 pub mod breadcrumb;
 pub mod bubble;
@@ -121,6 +122,7 @@ pub const PAGES: &[Page] = &[
     page!("slider", slider),
     page!("empty-state", empty_state),
     page!("alert", alert),
+    page!("banner", banner),
     page!("breadcrumb", breadcrumb),
     page!("avatar", avatar),
     page!("pagination", pagination),

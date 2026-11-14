@@ -114,6 +114,7 @@ pub fn all() -> &'static [Entry] {
         e("Slider", Elements, "slider", "A range slider that picks a number, with arrow-key support."),
         e("EmptyState", Elements, "empty-state", "An icon, headline, text and action for a screen with nothing to show."),
         e("Alert", Elements, "alert", "An inline info, success, warning or danger message with an optional close."),
+        e("Banner", Elements, "banner", "A full-width announcement bar in a status tone, with an optional action and a dismiss button the caller controls."),
         e("Breadcrumb", Elements, "breadcrumb", "A trail of links to this page that can fold a long middle away."),
         e("Avatar", Elements, "avatar", "A picture of a person in a circle, or their initials when there is none."),
         e("Pagination", Elements, "pagination", "Previous, next and page links with an ellipsis, folding to Page N of M on a phone."),
