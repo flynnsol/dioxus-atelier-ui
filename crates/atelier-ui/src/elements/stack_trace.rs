@@ -41,18 +41,45 @@ fn split_location(loc: &str) -> (Option<String>, Option<u32>, Option<u32>) {
         return (None, None, None);
     }
     let number = |s: &str| s.parse::<u32>().ok();
+    // A file that is a bare origin (`http://localhost`) leaves its port as part of it, not a line.
+    let real_file = |f: &str| !f.is_empty() && !is_bare_origin(f);
     let parts: Vec<&str> = loc.rsplitn(3, ':').collect();
     if let [col, line, file] = parts[..] {
-        if let (Some(l), Some(c), false) = (number(line), number(col), file.is_empty()) {
+        if let (Some(l), Some(c), true) = (number(line), number(col), real_file(file)) {
             return (Some(file.to_string()), Some(l), Some(c));
         }
     }
     if let Some((file, line)) = loc.rsplit_once(':') {
-        if let (Some(l), false) = (number(line), file.is_empty()) {
+        if let (Some(l), true) = (number(line), real_file(file)) {
             return (Some(file.to_string()), Some(l), None);
         }
     }
     (Some(loc.to_string()), None, None)
+}
+
+/// Whether `file` is a URL's scheme and host with no path, such as `http://localhost`.
+fn is_bare_origin(file: &str) -> bool {
+    file.split_once("://").is_some_and(|(scheme, rest)| !scheme.is_empty() && !rest.contains('/'))
+}
+
+/// A Firefox frame, `function@file:line:col`: the function may be empty (anonymous) or carry an async cause before a
+/// `*` (`async*load@…`, `promise callback*load@…`). The split is at the first `@` whose remainder is a location with
+/// a line, so an `@` inside a URL stays in the file; a line with none is no frame.
+fn firefox_frame(line: &str) -> Option<StackFrame> {
+    line.match_indices('@').find_map(|(at, _)| {
+        let raw = &line[..at];
+        let function = raw.rsplit_once('*').map_or(raw, |(_, f)| f);
+        if function.contains(char::is_whitespace) || raw.starts_with(char::is_whitespace) {
+            return None;
+        }
+        match split_location(&line[at + 1..]) {
+            (file @ Some(_), line @ Some(_), column) => {
+                let function = if function.is_empty() { "<anonymous>".to_string() } else { function.to_string() };
+                Some(StackFrame { function, file, line, column })
+            }
+            _ => None,
+        }
+    })
 }
 
 /// A Rust backtrace frame line, `5: crate::module::function` (with or without `0x55d4… - ` before the name): its
@@ -83,7 +110,7 @@ fn js_frame(body: &str) -> StackFrame {
 
 /// The frames of a stack trace in the common text forms, top first. It reads Rust backtraces (`  5: crate::func`,
 /// then `at path:line:col` on the next line), V8 (`at fn (file:line:col)`, `at file:line:col`) and Firefox
-/// (`fn@file:line:col`). Every other line (the message, `stack backtrace:`, notes) is skipped, as are malformed
+/// (`fn@file:line:col`, `@file:line:col` for an anonymous function, `async*fn@…`). Every other line (the message, `stack backtrace:`, notes) is skipped, as are malformed
 /// frames; an `at` line that follows no Rust frame is read as a JavaScript one.
 pub fn parse_stack_trace(text: &str) -> Vec<StackFrame> {
     let mut frames: Vec<StackFrame> = Vec::new();
@@ -100,25 +127,35 @@ pub fn parse_stack_trace(text: &str) -> Vec<StackFrame> {
                 Some(last) if rust_waiting => (last.file, last.line, last.column) = split_location(body),
                 _ => frames.push(js_frame(body)),
             }
-        } else if let Some((function, loc)) = line.split_once('@').filter(|(f, _)| !f.is_empty() && !f.contains(' ')) {
-            if let (file @ Some(_), line @ Some(_), column) = split_location(loc) {
-                frames.push(StackFrame { function: function.to_string(), file, line, column });
-            }
+        } else if let Some(frame) = firefox_frame(line) {
+            frames.push(frame);
         }
         rust_waiting = false;
     }
     frames
 }
 
-/// Whether `frame` is the reader's own code: its file (a leading `./` aside) or its function starts with one of the
-/// `prefixes`, such as `src/` or `my_app::`. An empty prefix matches nothing.
+/// Whether `frame` is the reader's own code, by one of the `prefixes`:
+/// - a pattern that starts with `/` (such as `/src/` or `/my-app/`) matches anywhere in the file's path, as whole path
+///   segments when it also ends with `/`;
+/// - any other pattern (`src/`, `my_app::`) matches the start of the file (a leading `./` aside) or of the function;
+///   a trait-impl frame's leading `<` (`<my_app::Row as Display>::fmt`) is skipped.
+///
+/// Backslashes count as `/`, so Windows paths match too. Limits: it is plain text matching, so `/src/` also matches a
+/// dependency's own `src` folder (vendored code, `~/.cargo/registry/…/src/`): use a pattern only your paths have,
+/// such as the project folder's name. An empty pattern matches nothing.
 pub fn is_own(frame: &StackFrame, prefixes: &[String]) -> bool {
-    let file = frame.file.as_deref().unwrap_or_default().trim_start_matches("./");
-    prefixes
-        .iter()
-        .map(|p| p.trim_start_matches("./"))
-        .filter(|p| !p.is_empty())
-        .any(|p| file.starts_with(p) || frame.function.starts_with(p))
+    let file = frame.file.as_deref().unwrap_or_default().replace('\\', "/");
+    let start = file.trim_start_matches("./");
+    let function = frame.function.trim_start_matches('<');
+    prefixes.iter().map(|p| p.replace('\\', "/")).filter(|p| !p.is_empty()).any(|p| {
+        if p.starts_with('/') {
+            file.contains(&p)
+        } else {
+            let p = p.trim_start_matches("./");
+            start.starts_with(p) || function.starts_with(p)
+        }
+    })
 }
 
 /// A frame shown as it is, or a run of library frames folded behind one button.
@@ -377,6 +414,38 @@ note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose bac
         assert!(!is_own(&frame("std::rt::lang_start", "/rustc/library/std/src/rt.rs", None, None), &own), "src/ deeper in a path is not a prefix");
         assert!(!is_own(&frame("x", "./src/a.rs", None, None), &[]));
         assert!(!is_own(&frame("x", "", None, None), &["".to_string()]), "an empty prefix matches nothing");
+    }
+
+    #[test]
+    fn own_frames_match_path_segments_windows_paths_and_trait_impls() {
+        let segment = vec!["/my-app/".to_string()];
+        assert!(is_own(&frame("f", "/home/me/my-app/src/a.rs", None, None), &segment));
+        assert!(is_own(&frame("f", "C:\\work\\my-app\\src\\a.rs", None, None), &segment), "backslashes count as /");
+        assert!(!is_own(&frame("f", "/home/me/my-app-old/a.rs", None, None), &segment), "a whole segment, not a part of one");
+        assert!(is_own(&frame("f", "src\\parse.rs", None, None), &["src/".to_string()]));
+        assert!(is_own(&frame("<my_app::Row as core::fmt::Display>::fmt", "", None, None), &["my_app::".to_string()]), "a trait impl");
+        assert!(!is_own(&frame("<std::io::Error as Display>::fmt", "", None, None), &["my_app::".to_string()]));
+    }
+
+    #[test]
+    fn firefox_frames_with_no_name_or_an_async_cause_and_urls_with_an_at() {
+        assert_eq!(parse_stack_trace("@https://a.io/app.js:10:4"), [frame("<anonymous>", "https://a.io/app.js", Some(10), Some(4))]);
+        assert_eq!(parse_stack_trace("async*load@https://a.io/app.js:3:1"), [frame("load", "https://a.io/app.js", Some(3), Some(1))]);
+        assert_eq!(parse_stack_trace("promise callback*run@https://a.io/a.js:5:2"), [frame("run", "https://a.io/a.js", Some(5), Some(2))]);
+        assert_eq!(
+            parse_stack_trace("f@https://user@cdn.io/x.js:1:2"),
+            [frame("f", "https://user@cdn.io/x.js", Some(1), Some(2))],
+            "the first @ that leaves a location splits; the URL keeps its own @"
+        );
+        assert_eq!(parse_stack_trace("mail me@example.com\nme@example.com"), [], "no location with a line: no frame");
+    }
+
+    #[test]
+    fn a_bare_origin_is_not_a_file_and_a_line_and_windows_paths_need_no_column() {
+        assert_eq!(parse_stack_trace("    at http://localhost:8080"), [frame("<anonymous>", "http://localhost:8080", None, None)]);
+        assert_eq!(parse_stack_trace("    at f (http://localhost:8080/app.js:7:3)"), [frame("f", "http://localhost:8080/app.js", Some(7), Some(3))]);
+        assert_eq!(parse_stack_trace("    at f (C:\\app\\main.js:12)"), [frame("f", "C:\\app\\main.js", Some(12), None)]);
+        assert_eq!(parse_stack_trace("    at C:\\app\\main.js:12:4"), [frame("<anonymous>", "C:\\app\\main.js", Some(12), Some(4))]);
     }
 
     #[test]

@@ -153,7 +153,7 @@ pub fn all() -> &'static [Entry] {
         e("Questionnaire", Elements, "questionnaire", "Questions asked one step at a time, with single and multiple choice, an Other box and a review before sending."),
         e("Confirmation", Elements, "confirmation", "An approve or deny prompt for an action before it runs, with the safe choice first and the decision announced once."),
         e("Terminal", Elements, "terminal", "A command and its streaming output with scrollback that sticks to the bottom, ANSI colours from the tokens and a copy button."),
-        e("StackTrace", Elements, "stack-trace", "A failed call with its frames, your own code marked and library frames folded behind a count, and a copy button."),
+        e("StackTrace", Elements, "stack-trace", "A failed call with its frames, the reader's own code marked and library frames folded behind a count, and a copy button."),
         e("ToastRegion", Elements, "toast-region", "A polite live region of queued toasts that go by themselves, pause on hover or focus and can carry an action."),
         e("MessageScroller", Elements, "message-scroller", "A transcript that stays pinned to the newest text while it streams and lets go when the reader scrolls up."),
         e("Drawer", Elements, "drawer", "A modal panel that slides in from any edge, keeps focus inside and closes on Escape, the backdrop or a drag."),

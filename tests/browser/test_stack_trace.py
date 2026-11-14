@@ -58,18 +58,15 @@ class StackTrace(harness.BrowserCase):
 
     @per_browser
     def test_copy_copies_the_trace_and_says_so(self, name, br):
-        pg = self.open(br, PAGE)
-        if name == "chromium":
-            pg.context.grant_permissions(["clipboard-read", "clipboard-write"])
+        pg = self.open(br, PAGE, clipboard=True)
         copy = pg.locator(BOX + " .stack-trace-copy")
         copy.click()
         expect(copy).to_have_text("Copied")
         expect(copy).to_have_attribute("aria-label", "Copied stack trace")
         expect(pg.locator(BOX + " p.sr-only[aria-live=polite]")).to_have_text("Copied to the clipboard")
-        if name == "chromium":
-            text = pg.evaluate("navigator.clipboard.readText()")
-            self.assertTrue(text.startswith("TypeError: Cannot read properties of undefined (reading 'id')\n    at renderRow (src/table.js:42:17)\n"), text)
-            self.assertIn("    at renderList (node_modules/ui-lib/dist/list.js:120:5)", text, "folded frames are copied too")
+        text = pg.evaluate("window.__copied")
+        self.assertTrue(text.startswith("TypeError: Cannot read properties of undefined (reading 'id')\n    at renderRow (src/table.js:42:17)\n"), text)
+        self.assertIn("    at renderList (node_modules/ui-lib/dist/list.js:120:5)", text, "folded frames are copied too")
         expect(copy).to_have_text("Copy", timeout=5000)
         self.assertEqual(pg.errs, [])
 
