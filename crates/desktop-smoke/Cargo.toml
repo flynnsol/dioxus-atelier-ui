@@ -9,8 +9,11 @@ publish.workspace = true
 dioxus = { workspace = true }
 atelier-ui = { path = "../atelier-ui" }
 
-# The desktop renderer is native only, so the wasm32 workspace check (`cargo check --workspace --target
-# wasm32-unknown-unknown`) builds this crate without it: there `main` does nothing.
+# dioxus and atelier-ui are declared twice on purpose. The plain entries above are what every target builds
+# (the page in src/lib.rs needs only the library). The entries below add the `desktop` features on native targets
+# only, and Cargo merges the two. The desktop renderer (wry, tao, GTK) cannot build for wasm32, so the wasm32
+# workspace check (`cargo check --workspace --target wasm32-unknown-unknown`) builds this crate without it, and
+# there `main` does nothing.
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 dioxus = { workspace = true, features = ["desktop"] }
 atelier-ui = { path = "../atelier-ui", features = ["desktop"] }

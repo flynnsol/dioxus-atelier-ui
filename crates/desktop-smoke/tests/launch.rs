@@ -1,37 +1,77 @@
-//! Opens the real desktop window: the binary loads the page, checks it in the webview, prints a report and closes
-//! itself. Needs a display (X11 or Wayland); without one the test says so and passes without launching anything.
+//! Opens the real desktop window: the binary checks the page in the webview, prints a report and closes itself.
+//!
+//! Needs a reachable display (X11 or Wayland). Without one the test fails, unless `ATELIER_SMOKE_SKIP_LAUNCH=1`
+//! is set: then it passes without launching and writes `desktop launch NOT verified` to the terminal (past the
+//! test harness's capture, so a normal `cargo test` run shows it).
+#![cfg(unix)]
 
-use std::process::{Command, Stdio};
-use std::sync::mpsc;
-use std::time::Duration;
+use std::io::{Read, Write};
+use std::os::unix::process::CommandExt;
+use std::process::{Child, Command, Stdio};
+use std::time::{Duration, Instant};
+
+const NEEDS_DISPLAY: &str =
+    "the desktop launch test needs a reachable display (DISPLAY or WAYLAND_DISPLAY); on a headless machine set \
+     ATELIER_SMOKE_SKIP_LAUNCH=1 or leave this crate out (cargo test -p atelier-ui -p gallery)";
+
+/// How long the window may take to check itself and close before it is killed.
+fn timeout() -> Duration {
+    let secs = std::env::var("ATELIER_SMOKE_LAUNCH_TIMEOUT_SECS").ok().and_then(|v| v.parse().ok());
+    Duration::from_secs(secs.unwrap_or(60))
+}
+
+/// Reads a pipe to its end on its own thread, so a chatty child never blocks on a full pipe.
+fn drain(pipe: impl Read + Send + 'static) -> std::thread::JoinHandle<String> {
+    std::thread::spawn(move || {
+        let mut text = String::new();
+        let mut pipe = pipe;
+        pipe.read_to_string(&mut text).ok();
+        text
+    })
+}
+
+/// Kills the child's whole process group (the binary and the WebKit helpers it started).
+fn kill_group(child: &mut Child) {
+    Command::new("kill").args(["-KILL", "--", &format!("-{}", child.id())]).status().ok();
+    child.kill().ok();
+}
 
 #[test]
 fn the_desktop_window_opens_renders_and_closes() {
-    let has_display = ["DISPLAY", "WAYLAND_DISPLAY"].iter().any(|v| std::env::var_os(v).is_some_and(|s| !s.is_empty()));
-    if !has_display || std::env::var_os("ATELIER_SMOKE_SKIP_LAUNCH").is_some() {
-        eprintln!("desktop launch NOT verified: no DISPLAY or WAYLAND_DISPLAY (or ATELIER_SMOKE_SKIP_LAUNCH is set)");
+    if std::env::var("ATELIER_SMOKE_SKIP_LAUNCH").is_ok_and(|v| v == "1") {
+        // Written straight to stderr, not with eprintln!, which the harness captures for a passing test.
+        writeln!(std::io::stderr(), "\nwarning: desktop launch NOT verified (ATELIER_SMOKE_SKIP_LAUNCH=1)").ok();
         return;
     }
-    let child = Command::new(env!("CARGO_BIN_EXE_desktop-smoke"))
-        .env("ATELIER_SMOKE_EXIT_AFTER_MS", "1500")
+    let has_display = ["DISPLAY", "WAYLAND_DISPLAY"].iter().any(|v| std::env::var_os(v).is_some_and(|s| !s.is_empty()));
+    assert!(has_display, "no DISPLAY or WAYLAND_DISPLAY: {NEEDS_DISPLAY}");
+
+    let mut child = Command::new(env!("CARGO_BIN_EXE_desktop-smoke"))
+        .env("ATELIER_SMOKE_EXIT_AFTER_MS", "20000")
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
+        .process_group(0)
         .spawn()
         .expect("the smoke binary starts");
-    let pid = child.id().to_string();
-    let (done, finished) = mpsc::channel();
-    std::thread::spawn(move || done.send(child.wait_with_output()));
-    // A window that never closes fails the test instead of hanging it.
-    let out = match finished.recv_timeout(Duration::from_secs(60)) {
-        Ok(out) => out.expect("the smoke binary's output"),
-        Err(_) => {
-            Command::new("kill").arg(&pid).status().ok();
-            panic!("the smoke window did not close itself within 60s");
+    let stdout = drain(child.stdout.take().expect("stdout is piped"));
+    let stderr = drain(child.stderr.take().expect("stderr is piped"));
+    let deadline = Instant::now() + timeout();
+    let status = loop {
+        if let Some(status) = child.try_wait().expect("the smoke binary can be waited on") {
+            break Some(status);
         }
+        if Instant::now() > deadline {
+            break None;
+        }
+        std::thread::sleep(Duration::from_millis(100));
     };
-    let stdout = String::from_utf8_lossy(&out.stdout);
-    let stderr = String::from_utf8_lossy(&out.stderr);
-    assert!(out.status.success(), "exit {:?}\nstdout:\n{stdout}\nstderr:\n{stderr}", out.status);
+    // Also on success: no WebKit helper outlives the run.
+    kill_group(&mut child);
+    let (stdout, stderr) = (stdout.join().unwrap_or_default(), stderr.join().unwrap_or_default());
+    let Some(status) = status else {
+        panic!("the smoke window did not close itself within {:?} and was killed\nstdout:\n{stdout}\nstderr:\n{stderr}", timeout());
+    };
+    assert!(status.success(), "exit {status:?} ({NEEDS_DISPLAY})\nstdout:\n{stdout}\nstderr:\n{stderr}");
     assert!(!stderr.contains("panicked"), "a panic:\n{stderr}");
     let sections = desktop_smoke::SECTIONS.len();
     assert!(

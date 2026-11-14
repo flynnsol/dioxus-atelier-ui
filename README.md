@@ -153,15 +153,27 @@ atelier-ui = { git = "https://github.com/flynnsol/dioxus-atelier-ui", tag = "v0.
 
 ```sh
 cargo run -p desktop-smoke                                  # open the window
-ATELIER_SMOKE_EXIT_AFTER_MS=1500 cargo run -p desktop-smoke # or --smoke: check the page, print a report, close
-cargo test -p desktop-smoke                                 # the checks below
+ATELIER_SMOKE_EXIT_AFTER_MS=20000 cargo run -p desktop-smoke # or --smoke (10s): check the page, report, close
+cargo test -p desktop-smoke                                  # the checks below
 ```
+
+With `ATELIER_SMOKE_EXIT_AFTER_MS` the app checks the page in the webview every 100ms. It stops when every section holds its component and the tokens apply, or when the given time has passed. Then it prints `atelier-smoke: ok sections=24/24 styled=true` and closes itself with exit code 0, or prints `atelier-smoke: FAILED ...` and exits 1. If the check itself has not answered 10 seconds after that deadline, a watchdog prints `FAILED` and exits 2, so the app cannot hang.
 
 What is verified (by `cargo test -p desktop-smoke`, which `cargo test --workspace` includes):
 
 - The library compiles natively with the `desktop` feature, and the smoke app compiles and links against webkit2gtk and GTK 3 on Linux.
 - Each of the 24 sections renders with `dioxus-ssr` on the native target without panicking, and contains its component's own markup.
-- `tests/launch.rs` opens the real window. After the wait, a script in the webview checks that each section holds its component's markup and that the tokens apply (`--space-4` resolves on `<html>`). The binary prints `atelier-smoke: ok sections=24/24 styled=true` and exits with code 0, and the test fails on a non-zero exit, on panic text in stderr, or on any other report. This needs a display (`DISPLAY` or `WAYLAND_DISPLAY`). Without one, or with `ATELIER_SMOKE_SKIP_LAUNCH` set, the test prints `desktop launch NOT verified` and passes without launching anything.
+- `tests/launch.rs` opens the real window with that check (each section holds its component's markup, and `--space-4` resolves on `<html>`). The test fails in any of these cases:
+  - the binary exits with a non-zero code;
+  - stderr contains panic text;
+  - the report is anything other than `ok sections=24/24 styled=true`;
+  - the window has not closed itself within 60s (`ATELIER_SMOKE_LAUNCH_TIMEOUT_SECS`). The binary then runs in its own process group, and the test kills the whole group with SIGKILL, WebKit helper processes included.
+
+The launch test needs a reachable display (`DISPLAY` or `WAYLAND_DISPLAY`):
+
+- With no display variable set, the test fails and says a display is required.
+- With a variable set but the display unreachable, GTK cannot start, so the binary exits non-zero and the test fails with the same message.
+- On a headless machine, either set `ATELIER_SMOKE_SKIP_LAUNCH=1` or leave the crate out. With the variable set, the test passes without launching anything, and `warning: desktop launch NOT verified (ATELIER_SMOKE_SKIP_LAUNCH=1)` appears in the normal `cargo test` output. That warning is the only sign that the window was not checked.
 
 What is not verified:
 
@@ -172,7 +184,7 @@ What is not verified:
 - Every component other than the 24 listed, and macOS and Windows (only Linux with WebKitGTK has been run).
 - The browser test suites on a desktop webview engine.
 
-Building any part of the workspace natively (`cargo test --workspace` and `cargo clippy --workspace`) now needs the desktop system libraries: on Linux, webkit2gtk-4.1, GTK 3 and libxdo. `cargo check --workspace --target wasm32-unknown-unknown` still passes. On wasm32 the crate leaves out the desktop renderer, and its `main` does nothing.
+Building any part of the workspace natively (`cargo test --workspace` and `cargo clippy --workspace`) now needs the desktop system libraries: on Linux, webkit2gtk-4.1, GTK 3 and libxdo. To avoid them, run `cargo test -p atelier-ui -p gallery` (and `cargo clippy -p atelier-ui -p gallery --all-targets`), which leave the smoke crate out. `cargo check --workspace --target wasm32-unknown-unknown` still passes. On wasm32 the crate leaves out the desktop renderer, and its `main` does nothing.
 
 ## Develop
 

@@ -1,7 +1,9 @@
 //! A Dioxus desktop window showing the smoke page (`cargo run -p desktop-smoke`).
 //!
-//! With `ATELIER_SMOKE_EXIT_AFTER_MS=<ms>` (or `--smoke`, which waits 1500ms) it waits, checks the page in the
-//! webview, prints `atelier-smoke: ok sections=N/N styled=true` (or `FAILED ...` and exits 1) and closes itself.
+//! With `ATELIER_SMOKE_EXIT_AFTER_MS=<ms>` (or `--smoke`, which allows 10000ms) it checks the page in the webview
+//! until every section holds its component and the tokens apply, or until `<ms>` has passed. Then it prints
+//! `atelier-smoke: ok sections=N/N styled=true` and closes itself, or prints `FAILED ...` and exits 1. A watchdog
+//! exits 2 if the check itself has not answered 10s after that deadline, so the app cannot hang.
 
 #[cfg(not(target_arch = "wasm32"))]
 fn main() {
@@ -18,29 +20,51 @@ fn main() {}
 mod app {
     use desktop_smoke::{check_script, Showcase};
     use dioxus::prelude::*;
-    use std::time::Duration;
+    use std::time::{Duration, Instant};
 
-    /// How long to wait before checking and closing, when asked to.
-    fn exit_after() -> Option<u64> {
+    /// How long the page may take to be complete, when asked to check it and close.
+    fn deadline_ms() -> Option<u64> {
         if let Some(ms) = std::env::var("ATELIER_SMOKE_EXIT_AFTER_MS").ok().and_then(|v| v.parse().ok()) {
             return Some(ms);
         }
-        std::env::args().any(|a| a == "--smoke").then_some(1500)
+        std::env::args().any(|a| a == "--smoke").then_some(10_000)
+    }
+
+    /// Exits 2 unless the check reports first: a webview that never answers must not hang the run.
+    fn watchdog(after: Duration) {
+        std::thread::spawn(move || {
+            std::thread::sleep(after);
+            println!("atelier-smoke: FAILED the webview check did not answer within {}ms", after.as_millis());
+            std::process::exit(2);
+        });
+    }
+
+    /// `"found/total styled"` from the page, read as whether it is complete.
+    fn complete(report: &str) -> bool {
+        let (sections, styled) = report.split_once(' ').unwrap_or((report, "?"));
+        styled == "true" && sections.split_once('/').is_some_and(|(found, all)| found == all)
     }
 
     #[component]
     pub fn App() -> Element {
         use_hook(|| {
-            if let Some(ms) = exit_after() {
+            if let Some(ms) = deadline_ms() {
+                let limit = Duration::from_millis(ms);
+                watchdog(limit + Duration::from_secs(10));
                 spawn(async move {
-                    tokio::time::sleep(Duration::from_millis(ms)).await;
-                    let report = document::eval(&check_script()).join::<String>().await;
-                    let report = report.unwrap_or_else(|e| format!("eval failed: {e:?}"));
+                    let start = Instant::now();
+                    let report = loop {
+                        let report = document::eval(&check_script()).join::<String>().await;
+                        let report = report.unwrap_or_else(|e| format!("eval-failed:{e:?} ?"));
+                        if complete(&report) || start.elapsed() >= limit {
+                            break report;
+                        }
+                        tokio::time::sleep(Duration::from_millis(100)).await;
+                    };
                     let (sections, styled) = report.split_once(' ').unwrap_or((&report, "?"));
-                    let ok = styled == "true" && sections.split_once('/').is_some_and(|(found, all)| found == all);
-                    let status = if ok { "ok" } else { "FAILED" };
+                    let status = if complete(&report) { "ok" } else { "FAILED" };
                     println!("atelier-smoke: {status} sections={sections} styled={styled}");
-                    if !ok {
+                    if status != "ok" {
                         std::process::exit(1);
                     }
                     dioxus::desktop::window().close();
