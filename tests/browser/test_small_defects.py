@@ -61,6 +61,26 @@ class SmallDefects(harness.BrowserCase):
                     self.assertEqual(ends, b["se"] > 0 and b["ee"] > 0, f"line end rounded, others square: {where}")
         self.assertGreater(wrapped, 0, f"{name}: no attached group wrapped at any width, so nothing was checked")
 
+    @per_browser
+    def test_detaching_a_wrapped_group_stops_the_script_and_attaching_it_again_restarts_it(self, name, br):
+        pg = self.open(br, "/elements/button-group", width=320, height=800, touch=True)
+        group = pg.get_by_role("group", name="Text alignment")
+        marks = "g => [g.querySelectorAll('[data-line-start], [data-line-end]').length, Object.keys(window.__atelierLines || {}).length]"
+        pg.wait_for_function("() => document.querySelector('[data-line-end]')")
+        self.assertEqual(group.evaluate(marks), [3, 1], f"{name}: wrapped in two lines, all three buttons start or end one")
+        pg.locator("#button-group-attach").tap()
+        pg.wait_for_function("() => !document.querySelector('.button-group--attached')")
+        pg.wait_for_timeout(100)
+        self.assertEqual(group.evaluate(marks), [0, 0], f"{name}: detached, no marks and no observers are left")
+        pg.locator("#button-group-attach").tap()
+        pg.wait_for_function("() => document.querySelector('.button-group--attached [data-line-end]')")
+        self.assertEqual(group.evaluate(marks), [3, 1], f"{name}: attached again, the lines are marked again")
+        pg.evaluate("() => { history.pushState(null, '', '/elements/badge'); dispatchEvent(new PopStateEvent('popstate')) }")
+        pg.wait_for_function("() => location.pathname === '/elements/badge' && !document.querySelector('.button-group')")
+        pg.wait_for_timeout(100)
+        self.assertEqual(pg.evaluate("Object.keys(window.__atelierLines || {}).length"), 0, f"{name}: unmounted, the observers stop")
+        self.assertEqual(pg.errs, [])
+
 
 if __name__ == "__main__":
     unittest.main()

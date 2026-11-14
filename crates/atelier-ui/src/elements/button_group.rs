@@ -35,13 +35,20 @@ pub fn ButtonGroup(
     children: Element,
 ) -> Element {
     // An attached row may wrap; its id lets the script round the ends of every line, not only the first and last.
+    // The effect follows `attached` and `orientation`: it starts the script when the row can wrap and stops it (the
+    // observers disconnected, the marks removed) when it no longer can or the group goes away. Until the script's
+    // first pass, the first and last child are rounded by CSS alone, so only a row that is already wrapped can show
+    // square line ends, for the one frame before the effect runs.
     let wraps = attached && orientation == ButtonGroupOrientation::Horizontal;
-    let id = wraps.then(|| format!("button-group-{}", dioxus::core::current_scope_id().0));
-    let script = id.as_deref().map(line_ends_script);
-    use_effect(move || {
-        if let Some(script) = &script {
-            document::eval(script);
-        }
+    let base = use_hook(|| format!("button-group-{}", dioxus::core::current_scope_id().0));
+    let id = wraps.then(|| base.clone());
+    let key = base.clone();
+    use_effect(use_reactive!(|wraps| {
+        document::eval(&if wraps { line_ends_script(&key) } else { line_ends_stop_script(&key) });
+    }));
+    let gone = base.clone();
+    use_drop(move || {
+        document::eval(&line_ends_stop_script(&gone));
     });
     rsx! {
         div { class: button_group_class(orientation, attached), role: "group", aria_label: "{label}", id, {children} }
@@ -50,15 +57,24 @@ pub fn ButtonGroup(
 
 /// Marks the first and last button of each line of the group `id` with `data-line-start` and `data-line-end`, again
 /// whenever it resizes or its buttons change. A button starts a line when its centre is lower than the one before.
+/// The observers are kept in `window.__atelierLines[id]` as a function that stops them, for [`line_ends_stop_script`].
 fn line_ends_script(id: &str) -> String {
     format!(
-        "(() => {{ const g = document.getElementById('{id}'); if (!g || g.dataset.lines) return; g.dataset.lines = 'on';
+        "(() => {{ const g = document.getElementById('{id}'), all = window.__atelierLines ??= {{}}; if (!g || all['{id}']?.g === g) return;
+  all['{id}']?.();
   const mid = b => b.offsetTop + b.offsetHeight / 2;
   const mark = () => {{ const bs = [...g.children]; bs.forEach((b, i) => {{
     b.toggleAttribute('data-line-start', i === 0 || Math.abs(mid(bs[i - 1]) - mid(b)) > 4);
     b.toggleAttribute('data-line-end', i === bs.length - 1 || Math.abs(mid(bs[i + 1]) - mid(b)) > 4) }}) }};
-  new ResizeObserver(mark).observe(g); new MutationObserver(mark).observe(g, {{ childList: true }}); mark() }})()"
+  const ro = new ResizeObserver(mark), mo = new MutationObserver(mark); ro.observe(g); mo.observe(g, {{ childList: true }}); mark();
+  const stop = () => {{ ro.disconnect(); mo.disconnect(); for (const b of g.children) {{ b.removeAttribute('data-line-start'); b.removeAttribute('data-line-end') }} }};
+  stop.g = g; all['{id}'] = stop }})()"
     )
+}
+
+/// Stops what [`line_ends_script`] started for `id`, if anything: disconnects its observers and removes its marks.
+fn line_ends_stop_script(id: &str) -> String {
+    format!("(() => {{ const all = window.__atelierLines; if (all && all['{id}']) {{ all['{id}'](); delete all['{id}'] }} }})()")
 }
 
 #[cfg(test)]
@@ -130,6 +146,10 @@ mod tests {
         let script = line_ends_script("g1");
         assert!(script.contains("getElementById('g1')") && script.contains("ResizeObserver") && script.contains("MutationObserver"), "{script}");
         assert!(script.contains("data-line-start") && script.contains("data-line-end"), "{script}");
+        // It can be stopped: when the row can no longer wrap or the group unmounts, the observers go and so do the marks.
+        assert!(script.contains("ro.disconnect(); mo.disconnect()") && script.contains("removeAttribute('data-line-end')"), "{script}");
+        let stop = line_ends_stop_script("g1");
+        assert!(stop.contains("all['g1']()") && stop.contains("delete all['g1']"), "{stop}");
         let start = declarations(".button-group--horizontal.button-group--attached > .btn[data-line-start]");
         assert!(start.contains("border-start-start-radius: var(--radius-pill)") && start.contains("border-end-start-radius: var(--radius-pill)"), "{start}");
         let end = declarations(".button-group--horizontal.button-group--attached > .btn[data-line-end]");

@@ -21,11 +21,15 @@ pub fn demo() -> Element {
 /// An attached and a vertical button group.
 #[component]
 fn ButtonGroupDemo() -> Element {
+    let mut attached = use_signal(|| true);
     rsx! {
         div {
             p { class: "muted", "Attached buttons share their borders; each stays a 44px target and its own tab stop." }
             div { class: "element-row",
-                ButtonGroup { label: "Text alignment", attached: true,
+                Toggle { id: "button-group-attach", pressed: attached(), onchange: move |on| attached.set(on), "Attached" }
+            }
+            div { class: "element-row",
+                ButtonGroup { label: "Text alignment", attached: attached(),
                     Button { "Left" }
                     Button { "Centre" }
                     Button { "Right" }
@@ -48,6 +52,7 @@ mod tests {
         let html = render_at("/elements/button-group");
         assert!(html.contains(r#"class="button-group button-group--horizontal button-group--attached" role="group" aria-label="Text alignment""#), "{html}");
         assert!(html.contains(r#"class="button-group button-group--vertical" role="group" aria-label="Zoom""#), "{html}");
+        assert!(html.contains(r#"aria-pressed="true" id="button-group-attach">Attached</button>"#), "a toggle for attached: {html}");
         for text in ["label: \"Text alignment\"", "attached: true", "ButtonGroupOrientation::Vertical"] {
             assert!(super::SNIPPET.contains(text), "the example leaves out {text:?}");
         }
