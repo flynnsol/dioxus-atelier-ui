@@ -64,6 +64,24 @@ pub fn nav() -> Vec<(&'static str, Route)> {
     vec![("Home", Route::Home {}), ("Components", Route::components())]
 }
 
+/// Whether a click is a plain left click, which the router takes; one with a modifier key or another button (a new
+/// tab, a new window) is left to the browser, as the router's own `Link` leaves it.
+fn plain_click(button: Option<dioxus::html::input_data::MouseButton>, modifiers: Modifiers) -> bool {
+    button.is_none_or(|b| b == dioxus::html::input_data::MouseButton::Primary) && modifiers.is_empty()
+}
+
+/// The click handler of a library `Button` link to `to` (its `href`), so it opens `to` through the router, without a
+/// reload, as `Link` does. Called in the component's body, where the router's navigator is.
+pub fn follow(to: Route) -> impl FnMut(MouseEvent) + 'static {
+    let navigator = navigator();
+    move |e: MouseEvent| {
+        if plain_click(e.trigger_button(), e.modifiers()) {
+            e.prevent_default();
+            navigator.push(to.clone());
+        }
+    }
+}
+
 /// A component's own page, from the registry, with its live demo and code. Unknown paths show the not-found page.
 #[component]
 fn ComponentPage(category: String, slug: String) -> Element {
@@ -122,6 +140,17 @@ mod tests {
         for old in ["/foundations", "/motion", "/hover", "/widgets", "/elements"] {
             assert!(!header.contains(&format!(r#"href="{old}""#)), "the nav still links {old}");
         }
+    }
+
+    #[test]
+    fn a_button_link_follows_only_a_plain_left_click() {
+        use dioxus::html::input_data::MouseButton;
+        use dioxus::prelude::Modifiers;
+        assert!(super::plain_click(Some(MouseButton::Primary), Modifiers::empty()));
+        assert!(super::plain_click(None, Modifiers::empty()), "a keyboard Enter has no button");
+        assert!(!super::plain_click(Some(MouseButton::Auxiliary), Modifiers::empty()));
+        assert!(!super::plain_click(Some(MouseButton::Primary), Modifiers::CONTROL));
+        assert!(!super::plain_click(Some(MouseButton::Primary), Modifiers::META));
     }
 
     #[test]

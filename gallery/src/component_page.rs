@@ -1,6 +1,5 @@
 //! The layout every component page shares, so a new component needs only its data.
 
-use crate::code::Code;
 use crate::registry::Entry;
 use crate::routes::Route;
 use atelier_ui::prelude::*;
@@ -55,7 +54,8 @@ pub fn ComponentPage(
             if let Some(snippet) = code.filter(|s| !s.trim().is_empty()) {
                 div { class: "component-page-code",
                     h2 { class: "section-title", "Code" }
-                    Code { snippet }
+                    // The library CodeBlock: a copy button over a scrollable region a keyboard user can focus (DAU-189).
+                    CodeBlock { language: "Rust", label: "Code example", code: snippet }
                 }
             }
             if !rows.is_empty() {
@@ -123,7 +123,7 @@ mod tests {
         assert_eq!(html.matches("<h1").count(), 1, "{html}");
         assert!(html.contains(">Button</h1>") && html.contains("A button in several variants."), "{html}");
         assert!(html.contains("Live demo"), "{html}");
-        assert!(html.contains(r#"<pre class="code" tabindex="0" aria-label="Code example">"#), "{html}");
+        assert!(html.contains(crate::testing::CODE_EXAMPLE), "{html}");
         assert!(html.contains("<table") && html.contains("<caption") && html.contains(">variant<") && html.contains("ButtonVariant"), "{html}");
         assert!(html.contains("<li>Reachable with Tab.</li>") && html.contains("<li>Activates on Enter or Space.</li>"), "{html}");
         let order = MARKERS;

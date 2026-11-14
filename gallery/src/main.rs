@@ -1,4 +1,3 @@
-mod code;
 mod component_page;
 mod layout;
 mod pages;

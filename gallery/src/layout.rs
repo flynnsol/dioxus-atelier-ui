@@ -127,7 +127,8 @@ pub fn Shell() -> Element {
 /// a link closes it. While closed the list is `display: none`, so its links are out of the tab order.
 ///
 /// This disclosure mirrors the library `Nav` menu (crates/atelier-ui/src/elements/nav.rs): toggle, Escape and
-/// focus return must stay in sync with it until the behaviour is extracted into atelier-ui.
+/// focus return must stay in sync with it until the behaviour is extracted into atelier-ui. It is not the library
+/// `Sidebar` yet: see docs/gallery-dogfood-audit.md for why (DAU-189).
 #[component]
 fn Sidebar() -> Element {
     let mut open = use_signal(|| false);

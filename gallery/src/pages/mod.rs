@@ -86,8 +86,8 @@ mod tests {
             let (demo, code) = page.split_once(r#"class="component-page-code""#).unwrap_or_else(|| panic!("{slug} has no code: {page}"));
             assert!(demo.contains(r#"class="component-page-demo-fill""#), "{slug}: the demo does not fill its slot: {demo}");
             assert!(!own.marker.is_empty() && demo.contains(own.marker), "{slug}: the demo has no {}: {demo}", own.marker);
-            assert!(!demo.contains(r#"<pre class="code""#), "{slug}: the demo repeats the code the page shows below it: {demo}");
-            assert_eq!(code.matches(r#"<pre class="code" tabindex="0" aria-label="Code example">"#).count(), 1, "{slug}: {code}");
+            assert!(!demo.contains(crate::testing::CODE_EXAMPLE), "{slug}: the demo repeats the code the page shows below it: {demo}");
+            assert_eq!(code.matches(crate::testing::CODE_EXAMPLE).count(), 1, "{slug}: {code}");
             // A component is written `Name {`; a set of CSS classes is used as `class: "…"` for each class; a hover
             // effect shows each of its classes.
             let uses: Vec<String> = match entry.kind {

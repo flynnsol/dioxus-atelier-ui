@@ -574,12 +574,12 @@ class Elements(BrowserCase):
         self.assertEqual(len(paths), MIN_PAGES["/hover/"], f"one page per hover effect: {paths}")
         for path in paths:
             go(pg, path)
-            self.assertGreaterEqual(pg.locator("pre.code").count(), 1, f"{path} shows no example")
-            wide = pg.evaluate("[...document.querySelectorAll('pre.code')].filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.textContent.slice(0, 30))")
+            self.assertGreaterEqual(pg.locator(".component-page-code pre").count(), 1, f"{path} shows no example")
+            wide = pg.evaluate("[...document.querySelectorAll('.component-page-code pre')].filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.textContent.slice(0, 30))")
             self.assertEqual(wide, [], f"{name} {path}: this example needs sideways scrolling")
 
     def test_on_a_phone_a_long_hover_example_scrolls_inside_its_own_block(self):
-        # The narrow-container check. At 390px the examples do not fit, and by design (.code in gallery.css) they
+        # The narrow-container check. At 390px the examples do not fit, and by design (the library CodeBlock) they
         # do not wrap: each is a keyboard-focusable block that scrolls sideways on its own. The page must not.
         self.assertIn("firefox", BROWSERS)
         ctx = BROWSERS["firefox"].new_context(viewport={"width": 390, "height": 780}, has_touch=True, reduced_motion="reduce"); self.addCleanup(ctx.close)
@@ -588,7 +588,7 @@ class Elements(BrowserCase):
         self.assertEqual(len(paths), MIN_PAGES["/hover/"], paths)
         for path in paths:
             go(pg, path)
-            blocks = pg.evaluate("""[...document.querySelectorAll('pre.code')].map(e => { const r = e.getBoundingClientRect(), s = getComputedStyle(e);
+            blocks = pg.evaluate("""[...document.querySelectorAll('.component-page-code pre')].map(e => { const r = e.getBoundingClientRect(), s = getComputedStyle(e);
                 return { fits: r.left >= 0 && r.right <= innerWidth, scrolls: e.scrollWidth > e.clientWidth + 1, overflow: s.overflowX, tabindex: e.getAttribute('tabindex') } })""")
             self.assertTrue(blocks, f"{path} shows no example")
             for b in blocks:

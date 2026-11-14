@@ -23,6 +23,9 @@ pub fn render_at(path: &str) -> String {
     dioxus_ssr::render(&vdom)
 }
 
+/// The opening tag of a component page's code example: the library `CodeBlock`'s scrollable region (DAU-189).
+pub const CODE_EXAMPLE: &str = r#"<pre class="code-block-pre" role="region" aria-label="Code example" tabindex="0">"#;
+
 /// `text` as the server renderer writes it into the HTML (text and attribute values alike): `&`, `<`, `>`, `"` and
 /// `'` as numeric references. The one helper for every test that looks for a snippet or a summary in a page.
 pub fn ssr_escaped(text: &str) -> String {
@@ -351,7 +354,7 @@ mod tests {
         for entry in crate::registry::all() {
             let (path, at_least) = (entry.route().to_string(), 1);
             let html = render_at(&path);
-            let found = count(&html, r#"<pre class="code" tabindex="0" aria-label="Code example">"#);
+            let found = count(&html, crate::testing::CODE_EXAMPLE);
             assert!(found >= at_least, "{path} has {found} code examples, expected at least {at_least}");
         }
     }
@@ -367,7 +370,7 @@ mod tests {
     }
 
     fn code_blocks(html: &str) -> usize {
-        count(html, r#"<pre class="code" tabindex="0""#)
+        count(html, crate::testing::CODE_EXAMPLE)
     }
 
     #[test]
@@ -399,7 +402,7 @@ mod tests {
             let html = render_at(&entry.route().to_string());
             let demo = html.split(r#"class="component-page-demo""#).nth(1).unwrap_or_else(|| panic!("{} has no demo slot", entry.name));
             let demo = demo.split(r#"class="component-page-code""#).next().unwrap();
-            assert!(!demo.contains(r#"class="code""#), "{}: the demo has a code example inside it", entry.name);
+            assert!(!demo.contains(crate::testing::CODE_EXAMPLE), "{}: the demo has a code example inside it", entry.name);
         }
     }
 
@@ -549,5 +552,85 @@ mod tests {
         for id in ids {
             assert!(s::field::SNIPPET.contains(&format!(r#"id: "{id}""#)), "the Field example has no field with id {id}");
         }
+    }
+
+    /// Library markup written by hand in rsx, and the component that draws it (DAU-189).
+    const HAND_ROLLED: [(&str, &str); 16] = [
+        (r#"class: "btn""#, "Button"),
+        (r#"class: "btn "#, "Button"),
+        (r#"span { class: "arrow""#, "Arrow"),
+        (r#"class: "card"#, "Card"),
+        (r#"class: "hero""#, "Hero"),
+        (r#"class: "hero "#, "Hero"),
+        (r#"class: "pill"#, "Badge"),
+        (r#"class: "section "#, "Section"),
+        (r#"class: "kbd"#, "Kbd"),
+        ("pre {", "CodeBlock"),
+        ("header {", "Nav"),
+        ("footer {", "Footer"),
+        (r#"class: "nav""#, "Nav"),
+        (r#"class: "nav "#, "Nav"),
+        (r#"class: "sidebar-nav"#, "Sidebar"),
+        (r#"class: "dropdown"#, "DropdownMenu or PalettePicker"),
+    ];
+
+    /// Hand-rolled library markup the site keeps on purpose, as (file, pattern, why). See docs/gallery-dogfood-audit.md.
+    const CHROME_ALLOWED: [(&str, &str, &str); 2] = [
+        ("search.rs", r#"class: "btn "#, "Button cannot pass aria-haspopup, aria-expanded or aria-keyshortcuts"),
+        ("component_page.rs", r#"class: "section "#, "Section's title is an h2; a component page's title is its h1"),
+    ];
+
+    /// Each use of a `HAND_ROLLED` pattern in `code` (the file `name`) that `allowed` does not list.
+    fn hand_rolled(name: &str, code: &str, allowed: &[(&str, &str, &str)]) -> Vec<String> {
+        let code = code.split("#[cfg(test)]").next().unwrap();
+        HAND_ROLLED
+            .iter()
+            .filter(|(pattern, _)| code.contains(pattern) && !allowed.iter().any(|(f, p, _)| *f == name && p == pattern))
+            .map(|(pattern, use_instead)| format!("{name}: `{pattern}` is hand-written; use the library {use_instead}"))
+            .collect()
+    }
+
+    /// The site's own sources, outside the component demos: every file in src/ and the Home, not-found and page list
+    /// modules, as (name relative to src/, text). A new file in src/ is scanned without being listed.
+    fn chrome_sources() -> Vec<(String, String)> {
+        let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut names: Vec<String> = std::fs::read_dir(&src).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).filter(|n| n.ends_with(".rs")).collect();
+        names.extend(["pages/mod.rs", "pages/home.rs", "pages/not_found.rs"].map(String::from));
+        names.sort();
+        names.into_iter().map(|n| (n.clone(), std::fs::read_to_string(src.join(&n)).unwrap())).collect()
+    }
+
+    #[test]
+    fn the_site_chrome_is_built_from_library_components() {
+        let sources = chrome_sources();
+        assert!(sources.iter().any(|(n, _)| n == "layout.rs") && sources.len() >= 10, "the scan missed files: {:?}", sources.iter().map(|s| &s.0).collect::<Vec<_>>());
+        let found: Vec<String> = sources.iter().flat_map(|(name, code)| hand_rolled(name, code, &CHROME_ALLOWED)).collect();
+        assert!(found.is_empty(), "{}", found.join("\n"));
+        for (file, pattern, why) in CHROME_ALLOWED {
+            let code = &sources.iter().find(|(n, _)| n == file).unwrap_or_else(|| panic!("{file} is gone: drop it from CHROME_ALLOWED")).1;
+            assert!(code.split("#[cfg(test)]").next().unwrap().contains(pattern), "{file} no longer writes {pattern}: drop it from CHROME_ALLOWED");
+            assert!(!why.trim().is_empty(), "{file}: {pattern} is allowed with no reason");
+        }
+    }
+
+    #[test]
+    fn the_chrome_check_catches_hand_written_library_markup() {
+        let code = "rsx! { button { class: \"btn btn--primary\" } pre { class: \"x\" } }\n#[cfg(test)]\nfooter {}";
+        assert_eq!(hand_rolled("a.rs", code, &[]), ["a.rs: `class: \"btn ` is hand-written; use the library Button", "a.rs: `pre {` is hand-written; use the library CodeBlock"]);
+        assert_eq!(hand_rolled("a.rs", code, &[("a.rs", "pre {", "a reason")]).len(), 1, "an allowed pattern is let through");
+        assert_eq!(hand_rolled("b.rs", code, &[("a.rs", "pre {", "a reason")]).len(), 2, "only in its own file");
+    }
+
+    /// The selectors that open a rule at the start of a line, comments and at-rules aside.
+    fn selectors(css: &str) -> Vec<&str> {
+        css.lines().map(str::trim).filter(|l| !l.starts_with(['@', '/', '}', '*'])).filter_map(|l| l.split_once(" {").map(|(s, _)| s.trim())).collect()
+    }
+
+    #[test]
+    fn gallery_css_repeats_no_library_rule() {
+        let library = selectors(atelier_ui::styles::COMPONENTS_SRC);
+        assert!(library.contains(&".hero-lede") && library.contains(&".muted"), "the scan found {} library rules", library.len());
+        let repeated: Vec<&str> = selectors(include_str!("../assets/gallery.css")).into_iter().filter(|s| library.contains(s)).collect();
+        assert!(repeated.is_empty(), "gallery.css repeats library rules (atelier-ui.css draws them): {repeated:?}");
     }
 }

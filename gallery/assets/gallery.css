@@ -1,6 +1,5 @@
-/* Gallery styles. Tokens only: no raw colours, sizes come from the scale. */
-
-.muted { color: var(--color-text-muted); }
+/* Gallery styles. Tokens only: no raw colours, sizes come from the scale. Page and demo layout, and the few site
+   parts that are not library components (listed in docs/gallery-dogfood-audit.md, DAU-189): atelier-ui.css draws the rest. */
 
 /* ---------- Header and footer: the Nav and Footer elements carry their own styles ---------- */
 /* Palette picker in the header (the library PalettePicker; these rules are the header's only). Phone first: a swatch of the current accent and the chevron; the name is visually
@@ -100,20 +99,6 @@ main:focus { outline: none; }
 
 .demo-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-4); margin-block-end: var(--space-4); }
 .demo-head .section-title { margin: 0; }
-/* Code examples under the demos. A focusable region, so a keyboard user can scroll a long line. */
-.code {
-  margin: var(--space-6) 0 0;
-  padding: var(--space-4) var(--space-6);
-  overflow-x: auto;
-  background: var(--color-surface-alt);
-  border: 1px solid var(--color-border);
-  border-radius: var(--space-3);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 0.875rem;
-  line-height: 1.6;
-  tab-size: 4;
-}
-.code code { font: inherit; white-space: pre; }
 /* One pointer effect and its example, stacked. */
 .pointer-demo { display: grid; align-content: start; gap: var(--space-4); min-width: 0; }
 /* A framed live example of a layout component (Section, Nav, Footer). */
@@ -164,7 +149,6 @@ main:focus { outline: none; }
 .component-page-demo-fill > .hero.hero--sm { padding-block: var(--space-4); }
 .component-page-demo-fill > .hero.hero--lg { padding-block: var(--space-8); }
 .component-page-demo-fill > :is(.hero--bg-gradient, .hero--bg-image, .hero--bg-mesh, .hero--bg-media) { padding-inline: var(--space-6); }
-.component-page-code .code { margin-top: 0; }
 .component-page-notes ul { margin: 0; padding-inline-start: var(--space-6); display: grid; gap: var(--space-2); }
 
 /* ---------- Sidebar (DAU-131) ---------- */
