@@ -124,6 +124,7 @@ pub fn all() -> &'static [Entry] {
         e("ScrollArea", Elements, "scroll-area", "A named, focusable scroll box with soft shadows at the edges that have more."),
         e("Table", Elements, "table", "A data table with a caption, a sticky header and selected or disabled rows."),
         e("Calendar", Elements, "calendar", "A month grid that picks one date, with arrow, page and Home/End keys and min, max and unavailable days."),
+        e("DatePicker", Elements, "date-picker", "A date field that takes a typed YYYY-MM-DD date or opens a calendar beside it, a sheet on a phone."),
         e("Tooltip", Elements, "tooltip", "A short hint on hover or focus, after a delay, that Escape dismisses."),
         e("CodeBlock", Elements, "code-block", "A block of code with a language label and a copy button that confirms the copy."),
         e("Message", Elements, "message", "One turn of a conversation, for the person or the reply, with an author, a time and an actions slot."),

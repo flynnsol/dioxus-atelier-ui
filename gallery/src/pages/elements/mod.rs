@@ -20,6 +20,7 @@ pub mod chain_of_thought;
 pub mod chain_of_thought_step;
 pub mod checkbox;
 pub mod code_block;
+pub mod date_picker;
 pub mod drawer;
 pub mod email_capture;
 pub mod empty_state;
@@ -103,6 +104,7 @@ pub const PAGES: &[Page] = &[
     page!("scroll-area", scroll_area),
     page!("table", table),
     page!("calendar", calendar),
+    page!("date-picker", date_picker),
     page!("tooltip", tooltip),
     page!("code-block", code_block),
     page!("message", message),

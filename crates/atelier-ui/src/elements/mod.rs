@@ -14,6 +14,7 @@ mod chain_of_thought;
 mod checkbox;
 mod citation;
 mod code_block;
+mod date_picker;
 mod drawer;
 mod duration;
 mod empty_state;
@@ -72,6 +73,7 @@ pub use chain_of_thought::{ChainOfThought, ChainOfThoughtIcon, ChainOfThoughtSte
 pub use checkbox::Checkbox;
 pub use citation::{InlineCitation, Source, Sources};
 pub use code_block::CodeBlock;
+pub use date_picker::{check_typed_date, DatePicker, DateProblem};
 pub use drawer::{drag_distance, should_close, Drawer, DrawerSide, Sheet};
 pub use empty_state::EmptyState;
 pub use field::{Field, FieldControl};
