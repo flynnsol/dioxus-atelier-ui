@@ -70,10 +70,10 @@ fn ComponentPage(category: String, slug: String) -> Element {
     let Some(entry) = registry::find(&category, &slug) else {
         return rsx! { NotFound { segments: vec![category, slug] } };
     };
-    let own = crate::pages::demo(entry.category, entry.slug);
-    let code = own.as_ref().map(|o| o.code);
+    let own = crate::pages::find(entry.category, entry.slug);
+    let code = own.map(|o| o.snippet);
     // The demo slot lays its children out in a wrapping row, so the demo takes the full width of it.
-    let demo = own.map(|o| rsx! { div { class: "component-page-demo-fill", {o.view} } });
+    let demo = own.map(|o| rsx! { div { class: "component-page-demo-fill", {(o.demo)()} } });
     let (prev, next) = registry::neighbours(entry);
     let (prev, next) = (prev.map(crate::component_page::PageLink::of), next.map(crate::component_page::PageLink::of));
     rsx! { Template { title: entry.name, summary: entry.summary, demo, code, prev, next } }

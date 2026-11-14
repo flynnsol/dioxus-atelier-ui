@@ -26,7 +26,6 @@ pub fn render_at(path: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::registry::{Category, Entry};
 
     fn count(html: &str, needle: &str) -> usize {
         html.matches(needle).count()
@@ -77,7 +76,7 @@ mod tests {
         // It opens on the media at the end, as before.
         assert!(html.contains("hero--media-end"), "{html}");
         for option in ["media_position: HeroMedia::", "media_image: HeroImage::new(", "HeroImage::decorative(", "media_ratio: HeroRatio::", "media_first:", "media_frame:"] {
-            assert!(crate::snippets::HERO.contains(option), "{option}");
+            assert!(crate::pages::elements::hero::SNIPPET.contains(option), "{option}");
         }
     }
 
@@ -144,7 +143,7 @@ mod tests {
     fn each_hover_page_demos_its_effect_with_its_role() {
         use atelier_ui::prelude::Hover;
         for h in Hover::ALL {
-            let html = render_at(&format!("/hover/{}", crate::snippets::hover_slug(h)));
+            let html = render_at(&format!("/hover/{}", crate::pages::hover::slug(h)));
             for class in h.class().split_whitespace() {
                 assert!(html.contains(class), "{h:?} demo is missing class {class}");
             }
@@ -353,9 +352,9 @@ mod tests {
     fn every_hover_effect_page_has_one_code_example_with_its_class() {
         use atelier_ui::prelude::Hover;
         for hover in Hover::ALL {
-            let html = render_at(&format!("/hover/{}", crate::snippets::hover_slug(hover)));
+            let html = render_at(&format!("/hover/{}", crate::pages::hover::slug(hover)));
             assert_eq!(code_blocks(&html), 1, "{hover:?}");
-            let code = crate::snippets::hover(hover);
+            let code = crate::pages::hover::code(hover);
             assert!(code.contains(hover.class()), "the {hover:?} example must show its class {}: {code}", hover.class());
         }
     }
@@ -382,35 +381,6 @@ mod tests {
         }
     }
 
-    fn entries_of(category: Category) -> impl Iterator<Item = &'static Entry> {
-        crate::registry::all().iter().filter(move |e| e.category == category)
-    }
-
-    #[test]
-    fn every_widget_has_its_own_page_with_a_demo_and_its_code() {
-        for entry in entries_of(Category::Widgets) {
-            let html = render_at(&entry.route().to_string());
-            assert_eq!(count(&html, "<h1"), 1, "{}", entry.name);
-            assert!(html.contains(&format!(">{}</h1>", entry.name)), "{}: {html}", entry.name);
-            let demo = html.split(r#"class="component-page-demo""#).nth(1).unwrap_or_else(|| panic!("{} has no demo", entry.name));
-            let code = demo.split(r#"class="component-page-code""#).nth(1).unwrap_or_else(|| panic!("{} has no code", entry.name));
-            assert!(code.contains(&format!("{} {{", entry.name)), "{}: the code does not use it: {code}", entry.name);
-            assert!(code.contains(r#"<pre class="code" tabindex="0" aria-label="Code example">"#), "{}: the code is not a keyboard-scrollable region", entry.name);
-            // The demo fills its slot, and is the right one for this entry (aliased slugs share a demo).
-            let demo = demo.split(r#"class="component-page-code""#).next().unwrap();
-            assert!(demo.contains(r#"class="component-page-demo-fill""#), "{}: the demo does not fill its slot: {demo}", entry.name);
-            let marker = match entry.slug {
-                "accordion-group" => "accordion-group",
-                "accordion" => r#"class="accordion"#,
-                "tabs" | "tab-panel" => r#"role="tablist""#,
-                "modal" => "<dialog",
-                "carousel" => r#"aria-roledescription="carousel""#,
-                other => panic!("no demo marker for the widget {other}"),
-            };
-            assert!(demo.contains(marker), "{}: the demo has no {marker}: {demo}", entry.name);
-        }
-    }
-
     #[test]
     fn the_demo_fill_is_one_commented_css_rule() {
         let css = include_str!("../assets/gallery.css");
@@ -426,22 +396,6 @@ mod tests {
             let html = render_at(&entry.route().to_string());
             assert!(html.contains(r#"class="component-page-demo-fill""#), "{}: no demo of its own", entry.slug);
         }
-    }
-
-    #[test]
-    fn the_section_demo_and_its_code_are_built_from_the_same_data() {
-        let html = render_at("/elements/section");
-        let code = crate::snippets::section();
-        for (tone, tag, title, _) in crate::snippets::SECTION_DEMOS {
-            assert!(html.contains(&format!(">{title}<")), "the demo shows the title {title}");
-            assert!(code.contains(&format!(r#"title: "{title}""#)), "{code}");
-            if !tag.is_empty() {
-                assert!(html.contains(&format!(">{tag}<")), "the demo shows the tag {tag}");
-                assert!(code.contains(&format!(r#"tag: "{tag}""#)), "{code}");
-            }
-            assert!(code.contains(tone) || tone == "SectionTone::Base", "{tone}");
-        }
-        assert!(!code.contains("Why"), "the old example named a tag the demo does not show");
     }
 
     /// Registry pages allowed to share a snippet, demo or code, as (slug, slug, why). Empty: every page shows its own.
@@ -517,8 +471,8 @@ mod tests {
         let pages: Vec<PageParts> = crate::registry::all()
             .iter()
             .map(|e| {
-                let demo = crate::pages::demo(e.category, e.slug).unwrap_or_else(|| panic!("{} has no demo", e.slug));
-                PageParts::of(e.slug, demo.code, &render_at(&e.route().to_string()))
+                let page = crate::pages::find(e.category, e.slug).unwrap_or_else(|| panic!("{} has no demo", e.slug));
+                PageParts::of(e.slug, page.snippet, &render_at(&e.route().to_string()))
             })
             .collect();
         let alike = alike_pages(&pages, &ALIKE_ON_PURPOSE);
@@ -549,13 +503,13 @@ mod tests {
     /// What each demo shows (visible text and ids) must be in its code, or the example leaves things out.
     #[test]
     fn each_example_shows_everything_its_demo_shows() {
-        use crate::snippets as s;
+        use crate::pages::elements as s;
         for (name, code, shown) in [
-            ("nav", s::NAV, vec!["Docs", "Pricing", "About", "Sign up", "Brand"]),
-            ("footer", s::FOOTER, vec!["Brand", "A short line about the brand.", "© 2026 Brand", "Privacy", "Terms"]),
-            ("hero", s::HERO, vec!["Split hero", "Text on one side, the product on the other", "The media can be a screenshot, a device or any block.", "Get started", "Learn more"]),
-            ("button", s::BUTTON, vec!["Clicked", "Disabled", "A link that looks like a button", "A disabled link", "With an arrow", "Arrow {}", "disabled: true", "href:"]),
-            ("field", s::FIELD, vec!["Email", "Nickname", "Role", "About you", "Plan", "Sign up", "We never share it.", "Choose a role", "Designer", "Developer", "Manager"]),
+            ("nav", s::nav::SNIPPET, vec!["Docs", "Pricing", "About", "Sign up", "Brand"]),
+            ("footer", s::footer::SNIPPET, vec!["Brand", "A short line about the brand.", "© 2026 Brand", "Privacy", "Terms"]),
+            ("hero", s::hero::SNIPPET, vec!["Split hero", "Text on one side, the product on the other", "The media can be a screenshot, a device or any block.", "Get started", "Learn more"]),
+            ("button", s::button::SNIPPET, vec!["Clicked", "Disabled", "A link that looks like a button", "A disabled link", "With an arrow", "Arrow {}", "disabled: true", "href:"]),
+            ("field", s::field::SNIPPET, vec!["Email", "Nickname", "Role", "About you", "Plan", "Sign up", "We never share it.", "Choose a role", "Designer", "Developer", "Manager"]),
         ] {
             let html = render_at(&format!("/elements/{name}"));
             for text in shown {
@@ -571,7 +525,7 @@ mod tests {
         let ids: Vec<&str> = form.split(r#"<label class="field-label" for=""#).skip(1).map(|p| p.split('"').next().unwrap()).collect();
         assert!(ids.len() >= 5, "{ids:?}");
         for id in ids {
-            assert!(s::FIELD.contains(&format!(r#"id: "{id}""#)), "the Field example has no field with id {id}");
+            assert!(s::field::SNIPPET.contains(&format!(r#"id: "{id}""#)), "the Field example has no field with id {id}");
         }
     }
 }

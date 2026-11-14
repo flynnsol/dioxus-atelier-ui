@@ -233,7 +233,7 @@ mod tests {
                 EntryKind::HoverEffect => {
                     let hover = Hover::ALL.into_iter().find(|h| format!("{h:?}") == entry.name);
                     let hover = hover.filter(|_| entry.category == Category::Hover).unwrap_or_else(|| panic!("{} is not a hover effect", entry.name));
-                    assert!(crate::snippets::hover(hover).contains(hover.class()), "{} has no example in the gallery", entry.name);
+                    assert!(crate::pages::hover::code(hover).contains(hover.class()), "{} has no example in the gallery", entry.name);
                 }
                 EntryKind::CssClasses(classes) => {
                     let code = crate::snippets::snippet(entry.slug).unwrap_or_else(|| panic!("{} has no example", entry.name));

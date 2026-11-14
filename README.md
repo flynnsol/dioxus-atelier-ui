@@ -153,6 +153,20 @@ Work is test-first: write the failing test, then the code. Tests render componen
 .venv/bin/python tests/browser/test_navigation.py          # or one file
 ```
 
+### Adding a component
+
+Each gallery page lives in one file, so a new component touches only its own file plus one line in two lists.
+
+1. Create the library component in `crates/atelier-ui` (a `#[component] pub fn Name`), test-first.
+2. Add `gallery/src/pages/<category>/<slug>.rs`, named after the slug with `_` for `-` (`radio-group` is `radio_group.rs`). It holds:
+   - `pub fn demo() -> Element`, the live demo (usually `rsx! { NameDemo {} }` with the demo component below it);
+   - `pub const SNIPPET: &str`, the code example shown under the demo;
+   - `pub const MARKER: &str`, markup that only this page's demo renders;
+   - a `#[cfg(test)] mod tests` for anything specific to this page.
+3. In `gallery/src/pages/<category>/mod.rs`, add `pub mod <slug>;` and a `page!("<slug>", <slug>),` row to `PAGES`. The route, `snippets::snippet`, `snippets::all` and the shared page tests all read `PAGES`, so the new page's marker, snippet and code checks run without further edits. (Hover effects share one demo and are rows in the `effects!` list in `gallery/src/pages/hover.rs` instead.)
+4. Add the registry line (name, category, slug, summary) to `gallery/src/registry.rs`, where it decides the sidebar, the URL and the previous and next links.
+5. Run `cargo test -p gallery`.
+
 ## License
 
 MIT. See [LICENSE](LICENSE).

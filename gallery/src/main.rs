@@ -5,6 +5,7 @@ mod pages;
 mod registry;
 mod routes;
 mod search;
+#[cfg(test)]
 mod snippets;
 #[cfg(test)]
 mod testing;
