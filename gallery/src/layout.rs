@@ -194,24 +194,6 @@ fn sidebar_attrs(open: bool) -> (&'static str, &'static str) {
     if open { ("true", "sidebar-panel is-open") } else { ("false", "sidebar-panel") }
 }
 
-/// Chooses one of the seven Atelier palettes. The current accent is drawn as a swatch; the name shows from 64rem.
-#[component]
-fn PalettePicker() -> Element {
-    let theme = use_theme();
-    let options: Vec<SelectOption> = Palette::ALL.iter().map(|p| SelectOption::new(p.as_str(), p.label())).collect();
-    rsx! {
-        Select {
-            id: "palette-picker",
-            class: "palette-picker",
-            aria_label: "Palette",
-            options,
-            value: theme.palette().as_str(),
-            leading: rsx! { span { class: "palette-swatch" } },
-            oninput: move |v: String| theme.set_palette(Palette::parse(&v)),
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::{sidebar_attrs, sidebar_step, SidebarInput};

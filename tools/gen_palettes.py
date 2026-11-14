@@ -144,7 +144,13 @@ def main(path):
             css.append(sel + " {")
             css += [f"  {k}: {v[k]};" for k in ORDER]
             css += ["}", ""]
-    out = Path(__file__).resolve().parents[1] / "crates/atelier-ui/assets/atelier-palettes.css"
+    # Every palette's accent at once, for a palette picker's swatches (PalettePicker): each option shows its own.
+    for mode, sel in (("light", ":root"), ("dark", ':root[data-theme="dark"]')):
+        css.append(f"/* Swatches, {mode}: each palette's accent, whichever palette is shown. */")
+        css.append(sel + " {")
+        css += [f"  --swatch-{n.lower().replace(' ', '-')}: {palettes[n][mode]['--color-accent']};" for n in names]
+        css += ["}", ""]
+    out =Path(__file__).resolve().parents[1] / "crates/atelier-ui/assets/atelier-palettes.css"
     out.write_text("\n".join(css))
     print(f"wrote {out}")
 

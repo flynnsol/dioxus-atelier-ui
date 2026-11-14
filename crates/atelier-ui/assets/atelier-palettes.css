@@ -200,3 +200,25 @@
   --color-accent-text: #c26bff;
   --color-accent-contrast: #14081a;
 }
+
+/* Swatches, light: each palette's accent, whichever palette is shown. */
+:root {
+  --swatch-olive-mist: #667713;
+  --swatch-ember-night: #f2c200;
+  --swatch-meadow-cream: #1fc45a;
+  --swatch-emerald-lab: #0fb58a;
+  --swatch-ink-and-coral: #d63a1c;
+  --swatch-ocean-glass: #1766d9;
+  --swatch-plum-dusk: #8b2fc9;
+}
+
+/* Swatches, dark: each palette's accent, whichever palette is shown. */
+:root[data-theme="dark"] {
+  --swatch-olive-mist: #a6bd3a;
+  --swatch-ember-night: #ffd400;
+  --swatch-meadow-cream: #3fdc7a;
+  --swatch-emerald-lab: #2fe0b0;
+  --swatch-ink-and-coral: #ff7a5e;
+  --swatch-ocean-glass: #4a9bff;
+  --swatch-plum-dusk: #c26bff;
+}

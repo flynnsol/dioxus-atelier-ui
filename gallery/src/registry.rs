@@ -182,6 +182,7 @@ pub fn all() -> &'static [Entry] {
         e("Textarea", Elements, "textarea", "A multi-line text input."),
         e("Select", Elements, "select", "A dropdown that picks one option, with keyboard support."),
         e("ThemeToggle", Elements, "theme-toggle", "A 44px round button that switches between the light and dark themes and is remembered, named for what it does."),
+        e("PalettePicker", Elements, "palette-picker", "A drop-down of the seven palettes, each with its own accent swatch, that applies the choice to the page and remembers it."),
         e("Combobox", Elements, "combobox", "A text input with a list of options that narrows as you type, picked by mouse or keyboard, with free text if you allow it."),
         e("Hero", Elements, "hero", "The opening block of a page, with media beside, above, below or behind the text, or none."),
         e("HeroStats", Elements, "hero-stats", "A named row of key figures for a hero, each a value and a label, that can count up."),

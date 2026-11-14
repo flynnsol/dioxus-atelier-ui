@@ -65,6 +65,7 @@ pub mod navigation_panel;
 pub mod navigation_trigger;
 pub mod otp_input;
 pub mod pagination;
+pub mod palette_picker;
 pub mod plan;
 pub mod popover;
 pub mod progress;
@@ -188,6 +189,7 @@ pub const PAGES: &[Page] = &[
     page!("textarea", textarea),
     page!("select", select),
     page!("theme-toggle", theme_toggle),
+    page!("palette-picker", palette_picker),
     page!("combobox", combobox),
     page!("hero", hero),
     page!("hero-stats", hero_stats),

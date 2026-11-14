@@ -1096,6 +1096,8 @@ html:has(dialog.modal[open]) { overflow: hidden; scrollbar-gutter: stable; }
 .dropdown-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dropdown-leading { display: inline-flex; flex: none; }
 .dropdown-leading + .dropdown-label { margin-inline-end: auto; }
+.dropdown-option-leading { display: inline-flex; flex: none; }
+.dropdown-option-leading + .dropdown-option-label { margin-inline-end: auto; }
 .dropdown-label.is-placeholder { color: var(--color-text-muted); }
 /* A chevron drawn from two borders: it takes the text colour and needs no image. */
 .select-chevron {
@@ -4093,3 +4095,9 @@ a.item-main[href], button.item-main:not(:disabled) { cursor: pointer; }
    the shared .icon-pop, which the tokens' reduced-motion rule stills; nothing else here moves. */
 .btn.theme-toggle { width: 44px; height: 44px; padding: 0; justify-content: center; }
 /* end ThemeToggle */
+
+/* PalettePicker: a Select whose button shows a swatch of the current accent and whose options each show their own
+   palette's accent (--swatch-*, from atelier-palettes.css, set inline). A hairline ring keeps a pale accent visible on
+   a pale surface. */
+.palette-swatch { display: block; width: var(--space-4); height: var(--space-4); border-radius: var(--radius-pill); background: var(--color-accent); box-shadow: 0 0 0 1px var(--color-border); }
+/* end PalettePicker */

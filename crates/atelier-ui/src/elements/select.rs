@@ -142,6 +142,8 @@ pub fn Select(
     #[props(default)] aria_label: String,
     /// Shown before the current label inside the button (a colour swatch, an icon). Decorative.
     #[props(default)] leading: Option<Element>,
+    /// Shown before each option's label in the list, given the option's index (a swatch, an icon). Decorative.
+    #[props(default)] option_leading: Option<Callback<usize, Element>>,
     #[props(default)] oninput: EventHandler<String>,
 ) -> Element {
     let base = if id.is_empty() { format!("dropdown-{}", current_scope_id().0) } else { id };
@@ -297,6 +299,9 @@ pub fn Select(
                                 open.set(false);
                             }
                         },
+                        if let Some(lead) = option_leading {
+                            span { class: "dropdown-option-leading", aria_hidden: "true", {lead.call(i)} }
+                        }
                         span { class: "dropdown-option-label", "{option.label}" }
                         span { class: "dropdown-check", aria_hidden: "true" }
                     }
@@ -507,5 +512,20 @@ mod tests {
             rsx! { Select { options: plans() } }
         }
         assert!(!render(plain).contains("dropdown-leading"), "nothing is drawn without one");
+    }
+
+    #[test]
+    fn an_option_leading_element_sits_before_each_option_label_and_is_hidden_from_assistive_technology() {
+        fn app() -> Element {
+            let lead = use_callback(|i: usize| rsx! { i { "{i}" } });
+            rsx! { Select { id: "p", options: plans(), value: "pro", option_leading: lead } }
+        }
+        let html = render(app);
+        assert!(html.contains(r#"<span class="dropdown-option-leading" aria-hidden="true"><i>1</i></span><span class="dropdown-option-label">"#), "{html}");
+        assert_eq!(html.matches("dropdown-option-leading").count(), plans().len(), "{html}");
+        fn plain() -> Element {
+            rsx! { Select { options: plans(), value: "pro" } }
+        }
+        assert!(!render(plain).contains("dropdown-option-leading"), "nothing is drawn without one");
     }
 }
