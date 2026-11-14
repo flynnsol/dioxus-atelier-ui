@@ -209,7 +209,7 @@ class Modal(BrowserCase):
         y = pg.evaluate("scrollY"); pg.mouse.move(640, 400); pg.mouse.wheel(0, 600); self.settle(pg, 300)
         self.assertEqual(pg.evaluate("scrollY"), y, "the page behind does not scroll")
         self.assertAlmostEqual(h1_left(), left0, delta=0.5, msg="opening does not shift the layout")
-        pg.locator(".modal-body h2").click(); self.settle(pg, 300)
+        pg.locator("main .modal-body h2").click(); self.settle(pg, 300)
         self.assertTrue(is_open(), "a click inside does not close it")
         pg.keyboard.press("Escape"); self.settle(pg, 500)
         self.assertFalse(is_open())
@@ -222,7 +222,7 @@ class Modal(BrowserCase):
             if how == "backdrop":
                 pg.mouse.click(5, 5)
             elif how == "close button":
-                pg.locator(".modal-close").click()
+                pg.locator("main .modal-close").click()
             else:
                 pg.locator("button:has-text('Not now')").click()
             self.settle(pg, 500)
