@@ -8,13 +8,24 @@ use dioxus::prelude::*;
 /// One choice in a [`Select`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SelectOption {
+    /// The value `oninput` receives.
     pub value: String,
+    /// What the reader sees, in the button and the list.
     pub label: String,
+    /// A muted line under the label in the open list, if any ("Fast and capable").
+    pub description: Option<String>,
 }
 
 impl SelectOption {
+    /// A choice with `value` and `label` and no description.
     pub fn new(value: impl Into<String>, label: impl Into<String>) -> Self {
-        Self { value: value.into(), label: label.into() }
+        Self { value: value.into(), label: label.into(), description: None }
+    }
+
+    /// Adds the line shown under the label in the open list.
+    pub fn describe(mut self, description: impl Into<String>) -> Self {
+        self.description = Some(description.into());
+        self
     }
 }
 
@@ -121,6 +132,8 @@ pub(crate) fn reveal(active: &str) {
 /// Keys: Enter, Space and the arrows open the list; the arrows, Home and End move; Enter or Space
 /// chooses; Escape, Tab and clicking elsewhere close it; typing jumps to a matching label. On a phone
 /// the open list becomes a sheet at the bottom of the screen.
+///
+/// An option's `description`, when it has one, is a muted line under its label in the list (not in the button).
 ///
 /// Controlled: pass `value` and update it from `oninput`. A non-empty `placeholder` shows while
 /// `value` is empty. State attributes are written only when they apply, because the browser treats the
@@ -302,7 +315,14 @@ pub fn Select(
                         if let Some(lead) = option_leading {
                             span { class: "dropdown-option-leading", aria_hidden: "true", {lead.call(i)} }
                         }
-                        span { class: "dropdown-option-label", "{option.label}" }
+                        if let Some(description) = &option.description {
+                            span { class: "dropdown-option-text",
+                                span { class: "dropdown-option-label", "{option.label}" }
+                                span { class: "dropdown-option-description", "{description}" }
+                            }
+                        } else {
+                            span { class: "dropdown-option-label", "{option.label}" }
+                        }
                         span { class: "dropdown-check", aria_hidden: "true" }
                     }
                 }
@@ -324,6 +344,20 @@ mod tests {
         let at = html.find(&format!(r#" {name}=""#)).unwrap_or_else(|| panic!("{name} missing: {html}"));
         let start = at + name.len() + 3;
         &html[start..start + html[start..].find('"').unwrap()]
+    }
+
+    #[test]
+    fn an_option_with_a_description_shows_it_under_its_label() {
+        fn app() -> Element {
+            rsx! { Select { id: "m", options: vec![SelectOption::new("a", "Opus").describe("Most capable"), SelectOption::new("b", "Haiku")], value: "a" } }
+        }
+        let html = render(app);
+        assert!(
+            html.contains(r#"<span class="dropdown-option-text"><span class="dropdown-option-label">Opus</span><span class="dropdown-option-description">Most capable</span></span>"#),
+            "{html}"
+        );
+        assert!(html.contains(r#"aria-selected="false"><span class="dropdown-option-label">Haiku</span><span class="dropdown-check""#), "{html}");
+        assert!(html.contains(r#"<span class="dropdown-label">Opus</span>"#), "the button shows the label only: {html}");
     }
 
     // ---- behaviour that does not need a browser

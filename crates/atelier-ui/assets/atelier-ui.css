@@ -1162,6 +1162,9 @@ html:has(dialog.modal[open]) { overflow: hidden; scrollbar-gutter: stable; }
   cursor: pointer;
 }
 .dropdown-option.is-active { background: var(--color-surface-alt); }
+.dropdown-option-text { display: grid; gap: var(--space-1); min-width: 0; }
+/* The description reads in the text colour's muted tone, at the normal weight even on the chosen option. */
+.dropdown-option-description { color: var(--color-text-muted); font-size: var(--text-small); font-weight: 400; line-height: 1.4; }
 .dropdown-option[aria-selected="true"] { color: var(--color-accent-text); font-weight: 600; }
 .dropdown-check { flex: none; width: 6px; height: 11px; }
 .dropdown-option[aria-selected="true"] .dropdown-check {
@@ -2910,6 +2913,18 @@ html:has(dialog.modal[open]) { overflow: hidden; scrollbar-gutter: stable; }
   .context-meter-breakdown, .context-meter[data-state="open"] .context-meter-breakdown { transition: visibility 0s linear; }
 }
 /* end ContextMeter */
+
+/* ModelSelector: two labelled Selects in a row, each label over its button. On a phone each field takes the line's
+   width and the effort menu wraps under the model menu; from the breakpoint the lists drop down wider than their
+   compact buttons, so the descriptions under the labels have room. */
+.model-selector { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-3) var(--space-4); }
+.model-selector-field { display: grid; flex: 1 1 calc(var(--space-32) + var(--space-16)); gap: var(--space-1); min-width: 0; }
+.model-selector-label { color: var(--color-text); font-size: var(--text-small); font-weight: 600; }
+@media (min-width: 48rem) {
+  .model-selector-field { flex: 0 1 calc(var(--space-32) + var(--space-12)); }
+  .model-selector .dropdown-list { inset-inline-end: auto; width: calc(var(--space-32) * 2.5); }
+}
+/* end ModelSelector */
 
 /* Attachment: a file chip with a type icon or image preview, the name, kind and size, and a 44px
    remove button. Colours come from tokens, so it follows the light and dark themes. */

@@ -60,6 +60,7 @@ pub mod logo_strip;
 pub mod menubar;
 pub mod message;
 pub mod message_scroller;
+pub mod model_selector;
 pub mod nav;
 pub mod navigation_item;
 pub mod navigation_link_card;
@@ -185,6 +186,7 @@ pub const PAGES: &[Page] = &[
     page!("test-results", test_results),
     page!("checkpoint", checkpoint),
     page!("context-meter", context_meter),
+    page!("model-selector", model_selector),
     page!("toast-region", toast_region),
     page!("message-scroller", message_scroller),
     page!("drawer", drawer),

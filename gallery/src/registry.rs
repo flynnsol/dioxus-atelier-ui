@@ -173,6 +173,7 @@ pub fn all() -> &'static [Entry] {
         e("TestResults", Elements, "test-results", "A test run summed up: pass, fail and skip counts with a bar, suites that open on their failures and a Failed filter."),
         e("Checkpoint", Elements, "checkpoint", "A marker in a conversation to return to: a rule with a label and a time, and a Restore button on the past ones."),
         e("ContextMeter", Elements, "context-meter", "How much of a context window is used, with a breakdown by kind on hover or focus and warnings near the limit."),
+        e("ModelSelector", Elements, "model-selector", "Two labelled menus in a row: one picks the model, the other how hard it thinks, each option with a line on what it is for."),
         e("ToastRegion", Elements, "toast-region", "A polite live region of queued toasts that go by themselves, pause on hover or focus and can carry an action."),
         e("MessageScroller", Elements, "message-scroller", "A transcript that stays pinned to the newest text while it streams and lets go when the reader scrolls up."),
         e("Drawer", Elements, "drawer", "A modal panel that slides in from any edge, keeps focus inside and closes on Escape, the backdrop or a drag."),
