@@ -2967,6 +2967,29 @@ html:has(dialog.alert-dialog[open]) { overflow: hidden; scrollbar-gutter: stable
 }
 /* end HoverCard */
 
+/* Combobox: an .input with a filtered listbox, reusing the Select's .dropdown-list and .dropdown-option. Unlike the
+   Select's, its list drops below the input on a phone too (above it when there is no room below: data-placement,
+   set by place_list in select.rs), since a sheet at the bottom of the screen would sit under the on-screen keyboard.
+   The chevron is decorative; the input is the touch target (.input sets its height). Tokens only; the only length of its own is the list's
+   height (the Select's 18rem, or 40dvh on a short screen, so it fits below a mid-screen input). Reduced motion drops the turn of the chevron (the list's own fade is the Select's). */
+.combobox-input { padding-inline-end: calc(var(--space-4) * 2 + var(--space-2)); }
+.combobox-chevron { position: absolute; inset-inline-end: var(--space-4); top: calc(50% - var(--space-1)); }
+.combobox.is-open .combobox-chevron { transform: translateY(25%) rotate(225deg); }
+.combobox .dropdown-list {
+  position: absolute;
+  inset-inline: 0;
+  top: calc(100% + var(--space-1));
+  bottom: auto;
+  max-height: min(18rem, 40dvh);
+  border-radius: var(--space-3);
+}
+.combobox .dropdown-list[data-placement="top"] { top: auto; bottom: calc(100% + var(--space-1)); }
+.combobox-empty { padding: var(--space-3); color: var(--color-text-muted); cursor: default; }
+@media (prefers-reduced-motion: reduce) {
+  .combobox-chevron { transition: none; }
+}
+/* end Combobox */
+
 /* NavigationMenu. Phone first: the items stack and a panel opens in place, as a disclosure. From 48rem they sit in a
    row and a panel is a card under its trigger that fades and slides in; Rust measures it on opening and sets
    --navigation-panel-shift and --navigation-panel-max so it stays inside the viewport. A closed panel is not displayed

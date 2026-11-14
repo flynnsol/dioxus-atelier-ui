@@ -99,8 +99,8 @@ fn js_str(s: &str) -> String {
 }
 
 /// Open the list below the button, or above it when there is little room below, and keep the
-/// highlighted option in view.
-fn place_list(button: &str, list: &str, active: &str) {
+/// highlighted option in view. Shared with Combobox.
+pub(crate) fn place_list(button: &str, list: &str, active: &str) {
     let (b, l, a) = (js_str(button), js_str(list), js_str(active));
     document::eval(&format!(
         "(() => {{ const b = document.getElementById('{b}'), l = document.getElementById('{l}'); if (!b || !l) return; \
@@ -109,7 +109,7 @@ fn place_list(button: &str, list: &str, active: &str) {
     ));
 }
 
-fn reveal(active: &str) {
+pub(crate) fn reveal(active: &str) {
     document::eval(&format!("document.getElementById('{}')?.scrollIntoView({{ block: 'nearest' }})", js_str(active)));
 }
 

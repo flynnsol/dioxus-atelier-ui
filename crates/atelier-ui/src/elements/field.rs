@@ -1,3 +1,4 @@
+use super::combobox::Combobox;
 use super::input::{non_empty, Input, InputType};
 use super::select::{Select, SelectOption};
 use super::textarea::Textarea;
@@ -14,9 +15,11 @@ pub enum FieldControl {
     Textarea,
     /// The custom drop-down, [`Select`]; pass `options`.
     Select,
+    /// A text input with a filtered list, [`Combobox`]; pass `options`.
+    Combobox,
 }
 
-/// A labelled control (a text input, a textarea or a drop-down) with an optional hint and error, wired for assistive technology: the label's
+/// A labelled control (a text input, a textarea, a drop-down or a combobox) with an optional hint and error, wired for assistive technology: the label's
 /// `for` points at the input, `aria-describedby` lists the hint and the error that are present, and
 /// `aria-invalid` is set while there is an error.
 ///
@@ -92,6 +95,20 @@ pub fn Field(
                 },
                 FieldControl::Select => rsx! {
                     Select {
+                        id: base.clone(),
+                        name,
+                        options,
+                        value,
+                        placeholder,
+                        required,
+                        disabled,
+                        invalid,
+                        describedby: described.join(" "),
+                        oninput,
+                    }
+                },
+                FieldControl::Combobox => rsx! {
+                    Combobox {
                         id: base.clone(),
                         name,
                         options,
@@ -231,6 +248,30 @@ mod tests {
         assert!(html.contains(r#"for="plan""#) && html.contains(r#"id="plan""#) && html.contains("Choose a plan"), "{html}");
         assert!(html.contains(r#"aria-describedby="plan-error""#) && html.contains(r#"aria-invalid="true""#) && html.contains(r#"aria-required="true""#), "{html}");
         assert!(html.contains(r#"role="option""#) && html.contains("Pro"), "{html}");
+    }
+
+    #[test]
+    fn a_combobox_field_labels_its_input_and_describes_it_with_the_hint_and_error() {
+        fn app() -> Element {
+            rsx! {
+                Field {
+                    label: "City",
+                    id: "city",
+                    control: FieldControl::Combobox,
+                    options: vec![SelectOption::new("lisbon", "Lisbon"), SelectOption::new("porto", "Porto")],
+                    hint: "Type to narrow the list.",
+                    error: "Pick a city.",
+                    required: true,
+                }
+            }
+        }
+        let html = render(app);
+        assert!(html.contains(r#"<label class="field-label" for="city">"#), "{html}");
+        let input = &html[html.find(r#"<input class="input combobox-input" id="city""#).expect("the combobox input takes the id")..];
+        let input = &input[..input.find('>').unwrap()];
+        assert!(input.contains(r#"role="combobox""#) && input.contains(r#"aria-describedby="city-hint city-error""#), "{input}");
+        assert!(input.contains(r#"aria-invalid="true""#) && input.contains(r#"aria-required="true""#), "{input}");
+        assert_eq!(html.matches(r#"role="option""#).count(), 2, "{html}");
     }
 
     #[test]

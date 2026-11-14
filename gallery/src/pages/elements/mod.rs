@@ -21,6 +21,7 @@ pub mod chain_of_thought;
 pub mod chain_of_thought_step;
 pub mod checkbox;
 pub mod code_block;
+pub mod combobox;
 pub mod date_picker;
 pub mod drawer;
 pub mod email_capture;
@@ -147,6 +148,7 @@ pub const PAGES: &[Page] = &[
     page!("otp-input", otp_input),
     page!("textarea", textarea),
     page!("select", select),
+    page!("combobox", combobox),
     page!("hero", hero),
     page!("hero-stats", hero_stats),
     page!("logo-strip", logo_strip),
