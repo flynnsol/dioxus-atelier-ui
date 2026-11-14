@@ -73,15 +73,70 @@ fn badge_class(tone: BadgeTone, fill: BadgeFill, size: BadgeSize) -> String {
     [Some(tone.class()), fill.class(), size.class()].into_iter().flatten().collect::<Vec<_>>().join(" ")
 }
 
+/// [`badge_class`], then `pill--parts` when a dot, an icon or a remove button sits beside the text (it spaces them)
+/// and `pill--removable` for the remove button. A plain badge keeps exactly its original classes.
+fn badge_classes(tone: BadgeTone, fill: BadgeFill, size: BadgeSize, parts: bool, removable: bool) -> String {
+    let mut class = badge_class(tone, fill, size);
+    if parts || removable {
+        class.push_str(" pill--parts");
+    }
+    if removable {
+        class.push_str(" pill--removable");
+    }
+    class
+}
+
 /// A pill-shaped label, such as a status or a section tag.
+///
+/// It can lead with a `dot` or an `icon`, both decoration hidden from screen readers: the text says the status, so
+/// it never rests on colour alone. `removable` adds a native remove button after the text (Enter and Space press
+/// it), named by `remove_label` (say which badge, such as "Remove Rust"), with a small cross and a 44px hit area;
+/// `onremove` is called when it is pressed. Without these props a badge renders exactly as before.
 #[component]
 pub fn Badge(
     #[props(default)] tone: BadgeTone,
     #[props(default)] fill: BadgeFill,
     #[props(default)] size: BadgeSize,
+    /// A small leading dot in the badge's colour.
+    #[props(default)]
+    dot: bool,
+    /// A leading icon, as tall as the text.
+    #[props(default)]
+    icon: Option<Element>,
+    /// Adds a remove button.
+    #[props(default)]
+    removable: bool,
+    /// The remove button's accessible name.
+    #[props(default = "Remove".to_string(), into)]
+    remove_label: String,
+    /// Called when the remove button is pressed.
+    #[props(default)]
+    onremove: EventHandler<()>,
     children: Element,
 ) -> Element {
-    rsx! { span { class: badge_class(tone, fill, size), {children} } }
+    let class = badge_classes(tone, fill, size, dot || icon.is_some(), removable);
+    rsx! {
+        span { class,
+            if dot {
+                span { class: "pill-dot", aria_hidden: "true" }
+            }
+            if let Some(icon) = icon {
+                span { class: "pill-icon", aria_hidden: "true", {icon} }
+            }
+            {children}
+            if removable {
+                button {
+                    class: "pill-remove",
+                    r#type: "button",
+                    aria_label: "{remove_label}",
+                    onclick: move |_| onremove.call(()),
+                    svg { view_box: "0 0 16 16", fill: "none", stroke: "currentColor", stroke_width: "2", stroke_linecap: "round", "aria-hidden": "true", "focusable": "false",
+                        path { d: "M4 4l8 8M12 4l-8 8" }
+                    }
+                }
+            }
+        }
+    }
 }
 
 #[cfg(test)]
@@ -188,6 +243,70 @@ mod tests {
             }
             assert!(declarations(&format!(".pill--solid.pill--{name}")).contains("color: var(--color-bg)"));
         }
+    }
+
+    #[test]
+    fn a_plain_badge_renders_exactly_as_before() {
+        fn app() -> Element {
+            rsx! { Badge { tone: BadgeTone::Success, fill: BadgeFill::Soft, "Paid" } }
+        }
+        assert_eq!(render(app), r#"<span class="pill pill--success pill--soft">Paid</span>"#);
+        assert_eq!(badge_classes(BadgeTone::Neutral, BadgeFill::Outline, BadgeSize::Medium, false, false), "pill");
+    }
+
+    #[test]
+    fn parts_add_one_modifier_and_removable_another() {
+        let (t, f, s) = (BadgeTone::Info, BadgeFill::Soft, BadgeSize::Small);
+        assert_eq!(badge_classes(t, f, s, true, false), "pill pill--info pill--soft pill--sm pill--parts");
+        assert_eq!(badge_classes(t, f, s, true, true), "pill pill--info pill--soft pill--sm pill--parts pill--removable");
+        assert_eq!(badge_classes(BadgeTone::Neutral, BadgeFill::Outline, BadgeSize::Medium, false, true), "pill pill--parts pill--removable");
+    }
+
+    #[test]
+    fn a_dot_and_an_icon_lead_the_text_hidden_from_screen_readers() {
+        fn app() -> Element {
+            rsx! {
+                Badge { tone: BadgeTone::Success, dot: true, "Online" }
+                Badge { icon: rsx! { svg { class: "probe" } }, "Pinned" }
+            }
+        }
+        let html = render(app);
+        assert!(html.contains(r#"<span class="pill pill--success pill--parts"><span class="pill-dot" aria-hidden="true"></span>Online</span>"#), "{html}");
+        assert!(html.contains(r#"<span class="pill pill--parts"><span class="pill-icon" aria-hidden="true"><svg class="probe"></svg></span>Pinned</span>"#), "{html}");
+    }
+
+    #[test]
+    fn removable_adds_a_named_native_button_after_the_text() {
+        fn app() -> Element {
+            rsx! {
+                Badge { removable: true, remove_label: "Remove Rust", "Rust" }
+                Badge { removable: true, "Go" }
+            }
+        }
+        let html = render(app);
+        assert!(html.contains(r#"<span class="pill pill--parts pill--removable">Rust<button class="pill-remove" type="button" aria-label="Remove Rust"><svg"#), "{html}");
+        assert!(html.contains(r#"aria-label="Remove""#), "a default name: {html}");
+        assert_eq!(html.matches(r#"aria-hidden="true""#).count(), 2, "the cross is decoration: {html}");
+    }
+
+    /// The lengths the badge parts may write themselves, each with its reason; everything else comes from a token.
+    const OWN_LENGTHS: [&str; 4] = [
+        "44px", // the remove button's hit area, a touch target, while the cross stays small
+        "2px",  // the focus ring, as wide as the page's own
+        "1em",  // an icon is as tall as the badge's text
+        "16%",  // the hover tint, the badge's own colour mixed in as the soft accent badge mixes its accent
+    ];
+
+    #[test]
+    fn parts_are_drawn_from_tokens_with_a_44px_remove_target_that_holds_still_for_reduced_motion() {
+        crate::styles::css::assert_tokens_only("Badge parts", &OWN_LENGTHS);
+        let css = crate::styles::css::section("Badge parts");
+        let rule = |s| crate::styles::css::rule(css, s);
+        let hit = rule(".pill-remove::after");
+        assert!(hit.contains("inset: calc((var(--space-4) - 44px) / 2)"), "{hit}");
+        assert!(rule(".pill-remove").contains("width: var(--space-4)") && rule(".pill-remove").contains("height: var(--space-4)"), "{css}");
+        assert!(rule(".pill-remove:focus-visible").contains("outline: 2px solid"), "{css}");
+        assert!(rule(".pill-dot").contains("background: currentColor"), "{css}");
     }
 
     fn hex(v: &str) -> [f64; 3] {
