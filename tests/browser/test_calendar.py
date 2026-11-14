@@ -80,13 +80,33 @@ class Calendar(harness.BrowserCase):
         pg.keyboard.press("End")
         self.at(pg, monday + datetime.timedelta(6), f"{name} End is Sunday")
         sunday = monday + datetime.timedelta(6)
+        on = add_months(sunday, 1)
         pg.keyboard.press("PageDown")
-        self.at(pg, add_months(sunday, 1), f"{name} PageDown is a month on")
+        self.at(pg, on, f"{name} PageDown is a month on")
         pg.keyboard.press("PageUp")
-        self.at(pg, sunday, f"{name} PageUp is a month back")
+        # From the 29th to the 31st the month on may be shorter (clamped), so the month back is not always the same day.
+        self.at(pg, add_months(on, -1), f"{name} PageUp is a month back")
         pg.keyboard.press("Shift+PageDown")
         self.at(pg, t + datetime.timedelta(90), f"{name} Shift+PageDown stops at max")
         self.assertEqual(pg.locator(CAL + " [role=gridcell][tabindex='0']").count(), 1)
+        self.assertEqual(pg.errs, [], name)
+
+    @per_browser
+    def test_keys_with_alt_ctrl_or_meta_are_left_to_the_browser(self, name, br):
+        pg = self.ready(br)
+        t = self.today(pg)
+        pg.locator(self.cell(t)).focus()
+        pg.keyboard.press("ArrowRight")
+        day = t + datetime.timedelta(1)
+        self.at(pg, day, f"{name} ArrowRight")
+        # Not prevented: a listener after the grid's sees the default still allowed. (Alt+ArrowLeft would go Back.)
+        pg.evaluate("window.__dataaPrevented = null; addEventListener('keydown', e => { window.__dataaPrevented = e.defaultPrevented; e.preventDefault() })")
+        for key in ("Alt+ArrowLeft", "Control+ArrowRight", "Shift+ArrowDown", "Alt+PageDown"):
+            pg.keyboard.press(key)
+            self.at(pg, day, f"{name} {key} does not move")
+            self.assertIs(pg.evaluate("window.__dataaPrevented"), False, f"{name} {key} was prevented")
+        pg.keyboard.press("Alt+Enter")
+        expect(pg.locator(CAL + " [aria-selected=true]")).to_have_attribute("id", f"visit-calendar-{t.isoformat()}")
         self.assertEqual(pg.errs, [], name)
 
     @per_browser
@@ -118,7 +138,7 @@ class Calendar(harness.BrowserCase):
         pg = self.ready(br)
         t = self.today(pg)
         prev, nxt = pg.locator(CAL + "-previous"), pg.locator(CAL + "-next")
-        expect(prev).to_be_disabled()
+        expect(prev).to_have_attribute("aria-disabled", "true")
         nxt.click()
         on = add_months(t, 1)
         expect(pg.locator(CAL + "-title")).to_have_text(f"{MONTHS[on.month - 1]} {on.year}")
@@ -126,7 +146,10 @@ class Calendar(harness.BrowserCase):
         expect(nxt).to_be_focused()   # the button keeps focus
         prev.click()
         expect(pg.locator(CAL + "-title")).to_have_text(f"{MONTHS[t.month - 1]} {t.year}")
-        expect(prev).to_be_disabled()
+        expect(prev).to_have_attribute("aria-disabled", "true")
+        expect(prev).to_be_focused()   # turning off at min does not drop focus on the page
+        pg.keyboard.press("Enter")     # and pressing it then does nothing
+        expect(pg.locator(CAL + "-title")).to_have_text(f"{MONTHS[t.month - 1]} {t.year}")
         self.assertEqual(pg.errs, [], name)
 
     @per_browser
@@ -135,9 +158,9 @@ class Calendar(harness.BrowserCase):
             pg = self.ready(br, width=width, height=800)
             box = pg.locator(STOP).bounding_box()
             self.assertGreaterEqual(round(box["height"]), 44, f"{name} {width}")
-            # The documented exception: where seven 44px columns do not fit (the gallery's padded demo on a phone, about
-            # 42px at 390 and 32 to 34px at 320, with the scrollbar) the cells narrow, never under WCAG 2.5.8's 24px.
-            self.assertGreaterEqual(round(box["width"]), 44 if width >= 1280 else 24, f"{name} {width}: {box}")
+            # The documented exception: where seven 44px columns do not fit (the gallery's padded demo on a phone) the
+            # cells narrow: about 42px at 390 and 32 to 34px at 320 (with the scrollbar), well over WCAG 2.5.8's 24px.
+            self.assertGreaterEqual(round(box["width"]), {1280: 44, 390: 41, 320: 31}[width], f"{name} {width}: {box}")
             self.assertLessEqual(pg.evaluate("document.documentElement.scrollWidth"), width, f"{name} {width}")
             right = pg.evaluate("document.querySelector('#visit-calendar').getBoundingClientRect().right")
             self.assertLessEqual(right, width, f"{name} {width}")

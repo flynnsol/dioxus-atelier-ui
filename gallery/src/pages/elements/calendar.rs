@@ -6,8 +6,8 @@ pub const MARKER: &str = r#"id="visit-calendar""#;
 
 pub const SNIPPET: &str = r#"let today = CivilDate::today();
 let mut visit = use_signal(|| Some(today));
-// Sundays are closed: they show struck through and cannot be chosen.
-let sundays = (0..=90).map(|i| today.add_days(i)).filter(|d| d.weekday() == Weekday::Sunday).collect();
+// Sundays from tomorrow are closed: they show struck through and cannot be chosen (today stays open).
+let sundays = (1..=90).map(|i| today.add_days(i)).filter(|d| d.weekday() == Weekday::Sunday).collect();
 Calendar {
     id: "visit-calendar",
     value: visit(),
@@ -29,7 +29,7 @@ pub fn demo() -> Element {
 fn CalendarDemo() -> Element {
     let today = CivilDate::today();
     let mut visit = use_signal(|| Some(today));
-    let sundays: Vec<CivilDate> = (0..=90).map(|i| today.add_days(i)).filter(|d| d.weekday() == Weekday::Sunday).collect();
+    let sundays: Vec<CivilDate> = (1..=90).map(|i| today.add_days(i)).filter(|d| d.weekday() == Weekday::Sunday).collect();
     rsx! {
         div { style: "display: grid; gap: var(--space-4); justify-items: start;",
             p { class: "muted", "Tab reaches the chosen day. The arrows move by a day or a week, PageUp and PageDown by a month (Shift for a year), Home and End to the ends of the week." }
@@ -61,7 +61,7 @@ mod tests {
         assert!(html.contains(r#"role="grid" aria-labelledby="visit-calendar-title""#), "{html}");
         let chosen = format!(r#"id="visit-calendar-{today}" role="gridcell" tabindex="0" aria-selected="true" aria-current="date""#);
         assert!(html.contains(&chosen), "today is chosen and the tab stop: {html}");
-        assert!(html.contains(r#"id="visit-calendar-previous""#) && html.contains("disabled"), "nothing before today: {html}");
+        assert!(html.contains(r#"id="visit-calendar-previous" type="button" aria-label="Previous month" aria-disabled="true""#), "nothing before today: {html}");
         assert!(html.contains(&format!("Visit on {today}")), "{html}");
         for text in ["Calendar {", "value:", "onchange:", "min:", "max:", "disabled_dates:", "week_start:", "labels:", "visit-calendar"] {
             assert!(super::SNIPPET.contains(text), "the example leaves out {text:?}");

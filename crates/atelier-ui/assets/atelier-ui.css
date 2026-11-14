@@ -3124,7 +3124,7 @@ html:has(dialog.drawer[open]) { overflow: hidden; scrollbar-gutter: stable; }
   cursor: pointer;
   transition: background-color var(--dur-fast) var(--ease-out);
 }
-.calendar-nav:disabled { color: var(--color-text-muted); cursor: not-allowed; }
+.calendar-nav[aria-disabled="true"] { color: var(--color-text-muted); cursor: not-allowed; }
 .calendar-chevron { width: calc(var(--space-4) + var(--space-1)); height: calc(var(--space-4) + var(--space-1)); }
 .calendar-grid { display: grid; }
 .calendar-row { display: grid; grid-template-columns: repeat(7, minmax(0, 44px)); }
@@ -3151,7 +3151,7 @@ html:has(dialog.drawer[open]) { overflow: hidden; scrollbar-gutter: stable; }
 .calendar-day[aria-selected="true"] { background: var(--color-accent); color: var(--color-accent-contrast); font-weight: 700; }
 .calendar-day[aria-disabled="true"] { color: var(--color-text-muted); text-decoration: line-through; cursor: not-allowed; }
 @media (hover: hover) and (pointer: fine) {
-  .calendar-nav:not(:disabled):hover { background: var(--color-surface-alt); }
+  .calendar-nav:not([aria-disabled="true"]):hover { background: var(--color-surface-alt); }
   .calendar-day[aria-selected="false"]:not([aria-disabled="true"]):hover { background: var(--color-surface-alt); }
 }
 /* Instant, not the near-zero duration the tokens give everything else: important and more specific than their `*`. */

@@ -49,8 +49,9 @@ pub(crate) fn css_section(name: &str) -> &'static str {
 pub(crate) fn assert_tokens_only(css: &str, own: &[&str]) {
     assert!(!css.contains('#'), "raw colour in {css}");
     for word in css.split(|c: char| !(c.is_ascii_alphanumeric() || c == '.' || c == '%')) {
-        let is_length = word.starts_with(|c: char| c.is_ascii_digit() || c == '.')
-            && ["px", "em", "rem", "vw", "vh", "ch", "%"].iter().any(|u| word.ends_with(u));
+        // A number, or a fraction such as .5em; not a class such as .item, which also ends in "em".
+        let number = word.trim_start_matches('.').starts_with(|c: char| c.is_ascii_digit());
+        let is_length = number && ["px", "em", "rem", "vw", "vh", "ch", "%"].iter().any(|u| word.ends_with(u));
         assert!(!is_length || own.contains(&word), "raw length {word} in {css}");
     }
     for (property, token) in [("border-radius:", "var(--radius-"), ("font-size:", "var(--text-")] {
@@ -64,6 +65,35 @@ pub(crate) fn assert_tokens_only(css: &str, own: &[&str]) {
     }
 }
 
+/// The shared helpers above by section name, with a rule finder, for the tests of the Calendar, DatePicker and Item
+/// blocks.
+#[cfg(test)]
+pub(crate) mod css {
+    /// The block of `atelier-ui.css` from its `/* {name}` comment to `/* end {name} */`.
+    pub(crate) fn section(name: &str) -> &'static str {
+        super::css_section(name)
+    }
+
+    /// The declarations of the first rule in `css` whose selector, at the start of a line, is exactly `selector`.
+    pub(crate) fn rule(css: &'static str, selector: &str) -> &'static str {
+        let at = css.find(&format!("\n{selector} {{")).unwrap_or_else(|| panic!("{selector} rule missing"));
+        let body = &css[at..];
+        &body[body.find('{').unwrap() + 1..body.find('}').unwrap()]
+    }
+
+    /// [`super::assert_tokens_only`] on the block `name`, plus balanced braces and, when it moves, a reduced-motion
+    /// block that turns its transitions off outright (the tokens only shorten them to near zero).
+    pub(crate) fn assert_tokens_only(name: &str, own: &[&str]) {
+        let css = section(name);
+        super::assert_tokens_only(css, own);
+        assert_eq!(css.matches('{').count(), css.matches('}').count(), "{name} braces");
+        if css.contains("transition:") {
+            let reduced = css.split("@media (prefers-reduced-motion: reduce) {").nth(1).unwrap_or_else(|| panic!("{name} moves but has no reduced-motion block"));
+            assert!(reduced.contains("transition: none !important"), "{name}: {reduced}");
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -71,7 +101,8 @@ mod tests {
     #[test]
     fn the_tokens_only_guard_lets_tokens_and_listed_lengths_through_and_catches_the_rest() {
         assert_tokens_only(".a { width: var(--space-4); border: 1px solid var(--color-border); font-size: var(--text-small); }", &["1px"]);
-        for bad in [".a { width: 3px; }", ".a { width: 2rem; }", ".a { width: 50%; }", ".a { width: 10vw; }", ".a { color: #fff; }", ".a { font-size: 1rem; }", "@media (max-width: 4rem) {}"] {
+        assert_tokens_only(".item .system { width: var(--space-4); }", &[]);   // class names ending in "em" are not lengths
+        for bad in [".a { width: .5em; }", ".a { width: 3px; }", ".a { width: 2rem; }", ".a { width: 50%; }", ".a { width: 10vw; }", ".a { color: #fff; }", ".a { font-size: 1rem; }", "@media (max-width: 4rem) {}"] {
             assert!(std::panic::catch_unwind(|| assert_tokens_only(bad, &["4rem", "1rem"])).is_err(), "{bad} got through");
         }
     }
