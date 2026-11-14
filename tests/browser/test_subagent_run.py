@@ -101,6 +101,19 @@ class SubagentRun(harness.BrowserCase):
             self.assert_demo_fits(pg, f"{name} {width}px")
 
     @per_browser
+    def test_an_open_runs_header_keeps_the_layout_gap_above_its_first_step(self, name, br):
+        # The body had no top padding, so the first ToolCall's toggle sat 1px (its card border) under the run's
+        # header toggle, closer than the 4px the Layout guard allows (test_widgets.Layout).
+        for width in (1280, 390):
+            pg = self.open(br, PAGE, width=width, height=900, reduced="reduce")
+            for head in (OUTER_HEAD, INNER_HEAD):
+                run = head.rsplit(" > .subagent-head", 1)[0]
+                step = pg.locator(run + " > .subagent-body .subagent-steps > * button").first
+                step.wait_for()
+                gap = step.bounding_box()["y"] - (lambda b: b["y"] + b["height"])(pg.locator(head).bounding_box())
+                self.assertGreaterEqual(round(gap, 2), 4, f"{name} {width}px {head}: {gap:.2f}px")
+
+    @per_browser
     def test_the_running_icon_holds_still_for_reduced_motion(self, name, br):
         pg = self.open(br, PAGE, reduced="reduce")
         svg = pg.locator(OUTER + " > .subagent-head .task-icon--running svg")

@@ -2295,7 +2295,7 @@ html:has(dialog.modal[open]) { overflow: hidden; scrollbar-gutter: stable; }
 .subagent.open > .subagent-body { grid-template-rows: 1fr; }
 .subagent-inner { min-width: 0; overflow: hidden; visibility: hidden; transition: visibility 0s linear var(--dur-base); }
 .subagent.open > .subagent-body > .subagent-inner { visibility: inherit; transition-delay: 0s; }  /* inherit: a closed parent keeps an open child hidden */
-.subagent-content { display: grid; gap: var(--space-3); min-width: 0; padding: 0 var(--space-3) var(--space-3); }
+.subagent-content { display: grid; gap: var(--space-3); min-width: 0; padding: var(--space-1) var(--space-3) var(--space-3); }  /* top: the first step's toggle keeps clear of the header's */
 .subagent-steps { display: grid; gap: var(--space-2); min-width: 0; margin-inline-start: var(--space-2); padding-inline-start: var(--space-3); border-inline-start: 1px solid var(--color-border); }
 .subagent-steps:empty { display: none; }
 .subagent--deep > .subagent-body .subagent-steps { margin-inline-start: 0; padding-inline-start: 0; border-inline-start: 0; }
