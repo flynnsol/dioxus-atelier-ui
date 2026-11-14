@@ -3758,3 +3758,61 @@ a.item-main[href], button.item-main:not(:disabled) { cursor: pointer; }
   .command-palette-option { transition: none !important; }
 }
 /* end CommandPalette */
+
+/* Chart: BarChart, LineChart and AreaChart. The SVG fills its container's width and its viewBox follows the measured
+   width, so the axis text stays at the label size. Series take --chart-1 to --chart-6 as --series, and differ by
+   pattern (bars) or by marker shape and dash (lines) as well. The focused or hovered point gets a ring in the text
+   colour and an inverted tooltip like the Tooltip's. Nothing draws in or animates, so reduced motion needs nothing. */
+.chart { display: grid; gap: var(--space-3); min-width: 0; margin: 0; color: var(--color-text); }
+.chart-title { font-family: var(--font-display); font-weight: 600; }
+.chart-plot { position: relative; min-width: 0; }
+.chart-svg { display: block; width: 100%; height: auto; overflow: hidden; font-family: var(--font-body); }
+.chart-grid { stroke: var(--color-border); stroke-width: 1; }
+.chart-grid--zero { stroke: var(--color-text-muted); }
+.chart-tick { fill: currentColor; color: var(--color-text-muted); font-size: var(--text-label); font-variant-numeric: tabular-nums; }
+.chart-series-1 { --series: var(--chart-1); }
+.chart-series-2 { --series: var(--chart-2); }
+.chart-series-3 { --series: var(--chart-3); }
+.chart-series-4 { --series: var(--chart-4); }
+.chart-series-5 { --series: var(--chart-5); }
+.chart-series-6 { --series: var(--chart-6); }
+.chart-fill { fill: var(--series); }
+.chart-hatch { fill: none; stroke: var(--color-surface); stroke-width: 2; }
+.chart-dot { fill: var(--color-surface); }
+.chart-bar { stroke: var(--series); stroke-width: 1; }
+.chart-line { fill: none; stroke: var(--series); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.chart-line--2 { stroke-dasharray: 8 4; }
+.chart-line--3 { stroke-dasharray: 2 4; }
+.chart-line--4 { stroke-dasharray: 12 4 2 4; }
+.chart-line--5 { stroke-dasharray: 4 4; }
+.chart-line--6 { stroke-dasharray: 16 6; }
+.chart-area { fill: var(--series); fill-opacity: 0.16; stroke: none; }
+.chart-mark { fill: var(--series); stroke: var(--color-surface); stroke-width: 1.5; }
+.chart-hit { fill: transparent; }
+.chart-point { outline: none; cursor: default; }
+.chart-point:focus-visible .chart-mark { stroke: var(--color-text); stroke-width: 3; }
+.chart-point[data-active] .chart-mark { stroke: var(--color-text); stroke-width: 3; }
+.chart-legend { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); margin: 0; padding: 0; list-style: none; font-size: var(--text-small); }
+.chart-legend li { display: inline-flex; align-items: center; gap: var(--space-2); }
+.chart-legend .chart-line { stroke-width: 2; }
+.chart-swatch { flex: none; width: var(--space-6); height: var(--space-4); }
+.chart-tip {
+  position: absolute;
+  z-index: 20;
+  translate: -50% calc(-100% - var(--space-3));
+  width: max-content;
+  max-width: calc(var(--space-32) * 2);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--color-text);
+  color: var(--color-bg);
+  font-size: var(--text-small);
+  line-height: 1.4;
+  pointer-events: none;
+}
+.chart-tip--start { translate: calc(-1 * var(--space-3)) calc(-100% - var(--space-3)); }
+.chart-tip--end { translate: calc(-100% + var(--space-3)) calc(-100% - var(--space-3)); }
+.chart-tip strong, .chart-tip span { display: block; }
+/* The data table is .sr-only and clipped away; a fixed layout stops it growing to its content's width as well. */
+.chart-table { table-layout: fixed; }
+/* end Chart */

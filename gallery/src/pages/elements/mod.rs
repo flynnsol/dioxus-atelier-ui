@@ -5,12 +5,14 @@ use dioxus::prelude::*;
 
 pub mod alert;
 pub mod alert_dialog;
+pub mod area_chart;
 pub mod aspect_ratio;
 pub mod attachment;
 pub mod attachments;
 pub mod avatar;
 pub mod avatar_group;
 pub mod badge;
+pub mod bar_chart;
 pub mod breadcrumb;
 pub mod bubble;
 pub mod button;
@@ -39,6 +41,7 @@ pub mod input_group;
 pub mod item;
 pub mod item_group;
 pub mod kbd;
+pub mod line_chart;
 pub mod logo_strip;
 pub mod menubar;
 pub mod message;
@@ -114,6 +117,9 @@ pub const PAGES: &[Page] = &[
     page!("button-group", button_group),
     page!("scroll-area", scroll_area),
     page!("table", table),
+    page!("bar-chart", bar_chart),
+    page!("line-chart", line_chart),
+    page!("area-chart", area_chart),
     page!("calendar", calendar),
     page!("date-picker", date_picker),
     page!("item", item),
