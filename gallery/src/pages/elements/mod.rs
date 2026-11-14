@@ -29,6 +29,7 @@ pub mod field;
 pub mod footer;
 pub mod hero;
 pub mod hero_stats;
+pub mod hover_card;
 pub mod inline_citation;
 pub mod input;
 pub mod input_group;
@@ -124,6 +125,7 @@ pub const PAGES: &[Page] = &[
     page!("sources", sources),
     page!("streaming", streaming),
     page!("popover", popover),
+    page!("hover-card", hover_card),
     page!("tool-call", tool_call),
     page!("chain-of-thought", chain_of_thought),
     page!("chain-of-thought-step", chain_of_thought_step),

@@ -141,6 +141,7 @@ pub fn all() -> &'static [Entry] {
         e("Sources", Elements, "sources", "A named, numbered list of sources whose numbers match the citations, with safe links."),
         e("Streaming", Elements, "streaming", "Text still arriving, followed by a blinking caret or pulse that holds still for reduced motion."),
         e("Popover", Elements, "popover", "A button that opens a small non-modal dialog beside it, closed by Escape or a click outside."),
+        e("HoverCard", Elements, "hover-card", "A link or button that opens a rich preview card on hover or focus; the pointer can move onto it and Escape dismisses it."),
         e("ToolCall", Elements, "tool-call", "One tool call in a reply, from input to output, marked running, done or failed in text."),
         e("ChainOfThought", Elements, "chain-of-thought", "A summary of what a reply thought through, which expands into the steps it took and says how long it took."),
         e("ChainOfThoughtStep", Elements, "chain-of-thought-step", "Part of ChainOfThought: one step it took, with an icon for a search, a read, a write or a check and an optional detail."),

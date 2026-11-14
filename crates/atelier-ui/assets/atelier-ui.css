@@ -2904,6 +2904,69 @@ html:has(dialog.alert-dialog[open]) { overflow: hidden; scrollbar-gutter: stable
 }
 /* end AlertDialog */
 
+/* HoverCard: a 44px link or button trigger and a rich preview card. Phone first, like the popover panel and the
+   citation card: the open card is a sheet at the bottom of the screen (the top when the trigger is in the lower half:
+   data-sheet, set by keep_clear_script in popover.rs), above the toast region. From 48rem it opens under (or over)
+   its trigger, with a bridge over the gap so the pointer can cross onto it. Closed it is display: none, so it takes
+   no room and its links are out of the tab order; allow-discrete keeps it shown while it fades out. Tokens only; the
+   only lengths of its own are the 1px border, the 44px target, the widest card (20rem) and the breakpoint. Reduced
+   motion drops the fade and slide. */
+.hover-card { position: relative; display: inline-block; }
+.hover-card-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--color-accent-text);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-thickness: from-font;
+  text-underline-offset: var(--space-1);
+  cursor: pointer;
+}
+.hover-card-panel {
+  position: fixed;
+  inset: auto var(--space-4) calc(var(--space-4) + env(safe-area-inset-bottom));
+  z-index: 40;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: var(--text-small);
+  line-height: 1.5;
+  text-align: start;
+  box-shadow: 0 var(--space-3) var(--space-8) color-mix(in srgb, var(--color-text) 14%, transparent);
+  display: none;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(var(--space-1));
+  transition: opacity var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out), visibility var(--dur-fast), display var(--dur-fast);
+  transition-behavior: allow-discrete;
+}
+.hover-card-panel[data-sheet="top"] { inset: calc(var(--space-4) + env(safe-area-inset-top)) var(--space-4) auto; }
+.hover-card-panel::before { content: ""; position: absolute; inset: calc(-1 * var(--space-3)) 0; z-index: -1; }
+.hover-card[data-state="open"] .hover-card-panel { display: grid; opacity: 1; visibility: visible; pointer-events: auto; transform: none; }
+@starting-style {
+  .hover-card[data-state="open"] .hover-card-panel { opacity: 0; transform: translateY(var(--space-1)); }
+}
+@media (min-width: 48rem) {
+  .hover-card-panel, .hover-card-panel[data-sheet] { position: absolute; inset: auto; inset-inline-start: 0; z-index: 30; width: max-content; max-width: min(20rem, 90vw); }
+  .hover-card--top .hover-card-panel { bottom: calc(100% + var(--space-2)); }
+  .hover-card--bottom .hover-card-panel { top: calc(100% + var(--space-2)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hover-card-panel { transition: visibility 0s linear; transform: none; }
+}
+/* end HoverCard */
+
 /* NavigationMenu. Phone first: the items stack and a panel opens in place, as a disclosure. From 48rem they sit in a
    row and a panel is a card under its trigger that fades and slides in; Rust measures it on opening and sets
    --navigation-panel-shift and --navigation-panel-max so it stays inside the viewport. A closed panel is not displayed
