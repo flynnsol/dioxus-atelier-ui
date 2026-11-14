@@ -141,6 +141,20 @@ mod tests {
     }
 
     #[test]
+    fn heading_levels_outside_2_to_6_are_kept_to_them() {
+        fn app() -> Element {
+            rsx! {
+                FeatureGrid { id: "low", heading_level: 1, features: vec![Feature::new(rsx! { span {} }, "Low", "")] }
+                FeatureGrid { id: "high", heading_level: 9, features: vec![Feature::new(rsx! { span {} }, "High", "")] }
+            }
+        }
+        let html = render(app);
+        assert!(html.contains(r#"<h2 class="feature-title" id="low-0-title">Low</h2>"#), "1 is kept to 2, under the page's h1: {html}");
+        assert!(html.contains(r#"<h6 class="feature-title" id="high-0-title">High</h6>"#), "9 is kept to 6: {html}");
+        assert!(!html.contains("<h1"), "{html}");
+    }
+
+    #[test]
     fn without_an_id_each_grid_makes_its_own() {
         fn app() -> Element {
             rsx! {
