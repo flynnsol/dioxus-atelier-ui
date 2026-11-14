@@ -3833,28 +3833,37 @@ a.item-main[href], button.item-main:not(:disabled) { cursor: pointer; }
 /* end Chart */
 
 /* FlowChart: nodes in columns joined by bands (filled ribbons as wide as their amount) in the colour of the node they
-   leave. The drawing fills its box; when it needs more room than a phone has, it keeps its width and the box scrolls
-   sideways (named, and a tab stop then), never the page. Hovering or focusing an item dims the others; the dimming
-   fades, and holds still for reduced motion. Labels in the middle columns sit over the bands, so they get a halo in
-   the surface colour. Its title and data table share the Chart's .chart-title and .chart-table. */
+   leave, outlined in it so each band's edge is 3:1 or more on the surface. The drawing fills its box; when it needs
+   more room than a phone has, it keeps its width and the box scrolls sideways (named, and a tab stop then), never the
+   page. Hovering or focusing an item dims the other shapes, never the labels, so every label keeps its contrast; the
+   dimming fades, and holds still for reduced motion. Labels in the middle columns sit over the bands, so they get a
+   halo in the surface colour. In forced colours the shapes take the system colours. Its title and data table share
+   the Chart's .chart-title and .chart-table. */
 .flow-chart { display: grid; gap: var(--space-3); min-width: 0; margin: 0; color: var(--color-text); }
 .flow-chart-scroll { min-width: 0; overflow-x: auto; overscroll-behavior-x: contain; }
 .flow-chart-svg { display: block; min-width: 100%; max-width: none; height: auto; font-family: var(--font-body); }
-.flow-band { fill: var(--series); fill-opacity: 0.45; }
+.flow-band { fill: var(--series); fill-opacity: 0.45; stroke: var(--series); stroke-width: 1; }
 .flow-band-hit { fill: none; stroke: transparent; stroke-width: 12; }
 .flow-node { fill: var(--series); }
 .flow-label { fill: currentColor; color: var(--color-text); font-size: var(--text-label); }
 .flow-label--over { paint-order: stroke; stroke: var(--color-surface); stroke-width: 3; stroke-linejoin: round; }
-.flow-item { outline: none; transition: opacity var(--dur-fast) var(--ease-out); }
-.flow-chart--focus .flow-item { opacity: 0.3; }
-.flow-chart--focus .flow-item[data-lit] { opacity: 1; }
+.flow-item { outline: none; }
+.flow-band, .flow-node { transition: opacity var(--dur-fast) var(--ease-out); }
+.flow-chart--focus .flow-item:not([data-lit]) .flow-band { opacity: 0.25; }
+.flow-chart--focus .flow-item:not([data-lit]) .flow-node { opacity: 0.25; }
 .flow-item[data-lit] .flow-band { fill-opacity: 0.7; }
 .flow-item--node:focus-visible .flow-node { stroke: var(--color-text); stroke-width: 3; }
 .flow-item--band:focus-visible .flow-band { fill-opacity: 0.9; stroke: var(--color-text); stroke-width: 2; }
 .flow-chart-readout { margin: 0; color: var(--color-text-muted); font-size: var(--text-small); }
 @media (prefers-reduced-motion: reduce) {
-  .flow-item { transition: none !important; }
+  .flow-band, .flow-node { transition: none !important; }
 }
+@media (forced-colors: active) {
+  .flow-band { fill: Canvas; stroke: CanvasText; }
+  .flow-node, .flow-label { fill: CanvasText; }
+  .flow-item--band:focus-visible .flow-band, .flow-item[data-lit] .flow-band { fill: Highlight; }
+}
+
 /* end FlowChart */
 
 /* DataTable: the Table's markup and styles (.table-scroll, .table, .table-row) with sort buttons in the headers, a

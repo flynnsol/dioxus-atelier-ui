@@ -97,7 +97,7 @@ pub use date_picker::{check_typed_date, DatePicker, DateProblem};
 pub use drawer::{drag_distance, should_close, Drawer, DrawerSide, Sheet};
 pub use empty_state::EmptyState;
 pub use field::{Field, FieldControl};
-pub use flow_chart::{band_path, flow_layout, flow_lit, flow_step, flow_width, FlowBand, FlowChart, FlowItem, FlowLayout, FlowLink, FlowNode, FlowNodeBox, FLOW_GAP, FLOW_HEIGHT, FLOW_MIN_BAND, FLOW_MIN_NODE};
+pub use flow_chart::{band_path, flow_item_in, flow_layout, flow_lit, flow_step, flow_width, FlowBand, FlowChart, FlowItem, FlowLayout, FlowLink, FlowNode, FlowNodeBox, FLOW_GAP, FLOW_HEIGHT, FLOW_MIN_BAND, FLOW_MIN_NODE};
 pub use footer::Footer;
 pub use hero::{Hero, HeroAlign, HeroBackground, HeroImage, HeroMedia, HeroRatio, HeroSize, HeroVariant, HeroWidth};
 pub use hero_layouts::{EmailCapture, HeroStat, HeroStats, LogoItem, LogoStrip};

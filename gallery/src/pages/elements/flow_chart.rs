@@ -8,10 +8,10 @@ pub const SNIPPET: &str = r#"FlowChart {
     title: "Where the month's money went",
     id: "budget-flow",
     nodes: vec![
-        FlowNode::new("salary", "Salary"), FlowNode::new("freelance", "Freelance"), FlowNode::new("rental", "Rental"),
+        FlowNode::new("salary", "Wages (main job)"), FlowNode::new("freelance", "Freelance"), FlowNode::new("rental", "Rental"),
         FlowNode::new("dividends", "Dividends"), FlowNode::new("gifts", "Gifts"),
-        FlowNode::new("rent", "Rent"), FlowNode::new("groceries", "Groceries"), FlowNode::new("transport", "Transport"),
-        FlowNode::new("savings", "Savings"), FlowNode::new("leisure", "Leisure"),
+        FlowNode::new("rent", "Mortgage payments"), FlowNode::new("groceries", "Groceries"), FlowNode::new("transport", "Transport"),
+        FlowNode::new("savings", "Savings"), FlowNode::new("leisure", "Music and leisure"),
     ],
     links: vec![
         FlowLink::new("salary", "rent", 1400.0),   // from id, to id, amount: the band's width
@@ -39,15 +39,15 @@ fn FlowChartDemo() -> Element {
     let node = |id: &str, label: &str| FlowNode::new(id, label);
     rsx! {
         div { style: "display: grid; gap: var(--space-4);",
-            p { class: "muted", "Hover over or focus a source or a kind of spending to light its flows. Tab reaches the chart; Up and Down move along a column, Right and Left follow a flow to the other side." }
+            p { class: "muted", "Hover over or focus a source or a kind of spending to light its flows. Tab reaches the chart; Up and Down move along a column, Right and Left follow a flow to the other side. Where the labels need more room than the screen has, the chart scrolls sideways in its own box." }
             FlowChart {
                 title: "Where the month's money went",
                 id: "budget-flow",
                 nodes: vec![
-                    node("salary", "Salary"), node("freelance", "Freelance"), node("rental", "Rental"),
+                    node("salary", "Wages (main job)"), node("freelance", "Freelance"), node("rental", "Rental"),
                     node("dividends", "Dividends"), node("gifts", "Gifts"),
-                    node("rent", "Rent"), node("groceries", "Groceries"), node("transport", "Transport"),
-                    node("savings", "Savings"), node("leisure", "Leisure"),
+                    node("rent", "Mortgage payments"), node("groceries", "Groceries"), node("transport", "Transport"),
+                    node("savings", "Savings"), node("leisure", "Music and leisure"),
                 ],
                 links: vec![
                     FlowLink::new("salary", "rent", 1400.0),
@@ -77,7 +77,7 @@ mod tests {
         let html = render_at("/elements/flow-chart");
         assert!(html.contains(r#"<figure class="flow-chart" id="budget-flow">"#), "{html}");
         assert!(html.contains("Flow chart of 11 flows between 10 nodes in 2 columns."), "{html}");
-        assert!(html.contains(r#"aria-label="Salary to Rent, $1,400""#), "{html}");
+        assert!(html.contains(r#"aria-label="Wages (main job) to Mortgage payments, $1,400""#), "{html}");
         assert!(html.contains("<td>Gifts</td><td>Savings</td><td>$90</td>"), "{html}");
         for text in ["FlowChart {", "FlowNode::new", "FlowLink::new", "ChartFormat::new().prefix(\"$\")", "title:"] {
             assert!(super::SNIPPET.contains(text), "the example leaves out {text:?}");

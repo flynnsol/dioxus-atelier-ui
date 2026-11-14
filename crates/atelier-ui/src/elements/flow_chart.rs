@@ -2,6 +2,7 @@
 //! pure layout behind it.
 
 use std::collections::HashMap;
+use std::rc::Rc;
 
 use dioxus::prelude::*;
 
@@ -65,9 +66,10 @@ pub struct FlowNodeBox {
 pub struct FlowBand {
     /// The link's index in the links passed in.
     pub link: usize,
-    /// The index of the node box it leaves (the same as the node's index).
+    /// The index in [`FlowLayout::nodes`] of the box it leaves. That is the input node's index only when no id repeats;
+    /// `layout.nodes[band.from].node` is always the input node.
     pub from: usize,
-    /// The index of the node box it reaches.
+    /// The index in [`FlowLayout::nodes`] of the box it reaches (see `from`).
     pub to: usize,
     /// The link's amount.
     pub value: f64,
@@ -79,8 +81,8 @@ pub struct FlowBand {
     pub y1: f64,
 }
 
-/// What [`flow_layout`] returns: a box per node (in node order), a band per link it kept, the number of columns,
-/// the drawing's height and the links it ignored.
+/// What [`flow_layout`] returns: a box per node (in node order, without repeated ids), a band per link it kept, the
+/// number of columns, the drawing's height and the links it ignored. [`FlowItem`]s index `nodes` and `bands`.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct FlowLayout {
     /// One per node, in the order passed in (a node with a repeated id gets none).
@@ -104,19 +106,42 @@ pub const FLOW_MIN_NODE: f64 = 4.0;
 /// The thinnest band, so a small flow is still seen.
 pub const FLOW_MIN_BAND: f64 = 1.5;
 
-/// Whether `to` can be reached from `from` along `out`.
-fn reaches(out: &[Vec<usize>], from: usize, to: usize) -> bool {
-    let mut seen = vec![false; out.len()];
-    let mut stack = vec![from];
-    while let Some(n) = stack.pop() {
-        if n == to {
+/// Reachability along the links kept so far, with its buffers kept between questions: a visit stamp per node instead
+/// of a fresh `seen` list, and one stack.
+struct Reach {
+    seen: Vec<u32>,
+    stamp: u32,
+    stack: Vec<usize>,
+}
+
+impl Reach {
+    fn new(count: usize) -> Self {
+        Self { seen: vec![0; count], stamp: 0, stack: Vec::new() }
+    }
+
+    /// Whether `to` can be reached from `from` along `out`. A node with nothing flowing out (most targets, as links
+    /// usually arrive in column order) answers at once.
+    fn reaches(&mut self, out: &[Vec<usize>], from: usize, to: usize) -> bool {
+        if from == to {
             return true;
         }
-        if !std::mem::replace(&mut seen[n], true) {
-            stack.extend(&out[n]);
+        if out[from].is_empty() {
+            return false;
         }
+        self.stamp += 1;
+        self.stack.clear();
+        self.stack.push(from);
+        while let Some(n) = self.stack.pop() {
+            if n == to {
+                return true;
+            }
+            if self.seen[n] != self.stamp {
+                self.seen[n] = self.stamp;
+                self.stack.extend(&out[n]);
+            }
+        }
+        false
     }
-    false
 }
 
 /// Lays a flow chart out: nodes in columns, bands between them.
@@ -130,6 +155,12 @@ fn reaches(out: &[Vec<usize>], from: usize, to: usize) -> bool {
 /// nodes are [`FLOW_GAP`] apart, so they never overlap (the height grows if the minimums need it). Each column is
 /// centred. A band leaves its source and reaches its target in the order of the nodes at its other end, which keeps
 /// crossings down. With no amounts at all every node is the minimum height.
+///
+/// A node whose id repeats an earlier one is left out, so `nodes` of the layout can be shorter than the nodes passed
+/// in: a band's `from` and `to` index the layout's boxes, and `layout.nodes[band.from].node` is the node passed in.
+///
+/// The work is linear in nodes plus links, apart from the cycle check, which walks the kept links from a target only
+/// when that target already has links out.
 pub fn flow_layout(nodes: &[FlowNode], links: &[FlowLink]) -> FlowLayout {
     let mut index: HashMap<&str, usize> = HashMap::new();
     let mut kept_nodes = Vec::new();
@@ -141,15 +172,11 @@ pub fn flow_layout(nodes: &[FlowNode], links: &[FlowLink]) -> FlowLayout {
     }
     let count = kept_nodes.len();
     let mut out: Vec<Vec<usize>> = vec![Vec::new(); count];
+    let mut reach = Reach::new(count);
     let (mut kept, mut ignored) = (Vec::new(), Vec::new());
     for (li, l) in links.iter().enumerate() {
-        let ends = (index.get(l.from.as_str()), index.get(l.to.as_str()));
-        let ok = match ends {
-            (Some(&a), Some(&b)) => a != b && l.value.is_finite() && l.value > 0.0 && !reaches(&out, b, a),
-            _ => false,
-        };
-        match (ok, ends) {
-            (true, (Some(&a), Some(&b))) => {
+        match (index.get(l.from.as_str()), index.get(l.to.as_str())) {
+            (Some(&a), Some(&b)) if a != b && l.value.is_finite() && l.value > 0.0 && !reach.reaches(&out, b, a) => {
                 out[a].push(b);
                 kept.push((li, a, b, l.value));
             }
@@ -157,18 +184,20 @@ pub fn flow_layout(nodes: &[FlowNode], links: &[FlowLink]) -> FlowLayout {
         }
     }
 
-    // Columns: the longest path in, found by relaxing in rounds (a DAG settles within `count` rounds).
+    // Columns: the longest path in, over the nodes in topological order (Kahn), once.
+    let mut indegree = vec![0usize; count];
+    for &(_, _, b, _) in &kept {
+        indegree[b] += 1;
+    }
     let mut column = vec![0usize; count];
-    for _ in 0..count {
-        let mut changed = false;
-        for &(_, a, b, _) in &kept {
-            if column[b] < column[a] + 1 {
-                column[b] = column[a] + 1;
-                changed = true;
+    let mut queue: std::collections::VecDeque<usize> = (0..count).filter(|n| indegree[*n] == 0).collect();
+    while let Some(a) = queue.pop_front() {
+        for &b in &out[a] {
+            column[b] = column[b].max(column[a] + 1);
+            indegree[b] -= 1;
+            if indegree[b] == 0 {
+                queue.push_back(b);
             }
-        }
-        if !changed {
-            break;
         }
     }
     let columns = if count == 0 { 0 } else { column.iter().max().unwrap() + 1 };
@@ -179,7 +208,10 @@ pub fn flow_layout(nodes: &[FlowNode], links: &[FlowLink]) -> FlowLayout {
         inflow[b] += v;
     }
     let value: Vec<f64> = (0..count).map(|n| f64::max(inflow[n], outflow[n])).collect();
-    let members: Vec<Vec<usize>> = (0..columns).map(|c| (0..count).filter(|n| column[*n] == c).collect()).collect();
+    let mut members: Vec<Vec<usize>> = vec![Vec::new(); columns];
+    for n in 0..count {
+        members[column[n]].push(n);
+    }
     let k = members
         .iter()
         .filter_map(|m| {
@@ -190,12 +222,13 @@ pub fn flow_layout(nodes: &[FlowNode], links: &[FlowLink]) -> FlowLayout {
     let k = if k.is_finite() { k } else { 0.0 };
 
     let width: Vec<f64> = kept.iter().map(|(_, _, _, v)| (v * k).max(FLOW_MIN_BAND)).collect();
-    let (mut band_in, mut band_out) = (vec![0.0; count], vec![0.0; count]);
+    let (mut leaving, mut arriving): (Vec<Vec<usize>>, Vec<Vec<usize>>) = (vec![Vec::new(); count], vec![Vec::new(); count]);
     for (j, &(_, a, b, _)) in kept.iter().enumerate() {
-        band_out[a] += width[j];
-        band_in[b] += width[j];
+        leaving[a].push(j);
+        arriving[b].push(j);
     }
-    let height: Vec<f64> = (0..count).map(|n| (value[n] * k).max(band_in[n]).max(band_out[n]).max(FLOW_MIN_NODE)).collect();
+    let sum = |js: &[usize]| js.iter().map(|j| width[*j]).sum::<f64>();
+    let height: Vec<f64> = (0..count).map(|n| (value[n] * k).max(sum(&arriving[n])).max(sum(&leaving[n])).max(FLOW_MIN_NODE)).collect();
     let totals: Vec<f64> = members.iter().map(|m| m.iter().map(|n| height[*n]).sum::<f64>() + FLOW_GAP * (m.len() as f64 - 1.0).max(0.0)).collect();
     let full = totals.iter().copied().fold(FLOW_HEIGHT, f64::max);
     let mut y = vec![0.0; count];
@@ -210,17 +243,15 @@ pub fn flow_layout(nodes: &[FlowNode], links: &[FlowLink]) -> FlowLayout {
     // Band ends: stacked down each node in the order of the other end's position.
     let (mut y0, mut y1) = (vec![0.0; kept.len()], vec![0.0; kept.len()]);
     for n in 0..count {
-        let mut leaving: Vec<usize> = (0..kept.len()).filter(|j| kept[*j].1 == n).collect();
-        leaving.sort_by(|a, b| y[kept[*a].2].total_cmp(&y[kept[*b].2]).then(a.cmp(b)));
+        leaving[n].sort_by(|a, b| y[kept[*a].2].total_cmp(&y[kept[*b].2]).then(a.cmp(b)));
         let mut at = y[n];
-        for j in leaving {
+        for &j in &leaving[n] {
             y0[j] = at + width[j] / 2.0;
             at += width[j];
         }
-        let mut arriving: Vec<usize> = (0..kept.len()).filter(|j| kept[*j].2 == n).collect();
-        arriving.sort_by(|a, b| y[kept[*a].1].total_cmp(&y[kept[*b].1]).then(a.cmp(b)));
+        arriving[n].sort_by(|a, b| y[kept[*a].1].total_cmp(&y[kept[*b].1]).then(a.cmp(b)));
         let mut at = y[n];
-        for j in arriving {
+        for &j in &arriving[n] {
             y1[j] = at + width[j] / 2.0;
             at += width[j];
         }
@@ -339,9 +370,35 @@ pub fn flow_lit(active: FlowItem, layout: &FlowLayout) -> (Vec<usize>, Vec<usize
     }
 }
 
-/// About 6.5 per character at the label size, plus the 6 between label and node and a little to spare.
-fn label_room(labels: impl Iterator<Item = usize>) -> f64 {
-    labels.max().unwrap_or(0) as f64 * 6.5 + 10.0
+/// `item` if it is still in `layout`, or `None`: hover, focus and the tab stop are kept as indices, which the next
+/// layout (new nodes or links) may no longer have.
+pub fn flow_item_in(item: Option<FlowItem>, layout: &FlowLayout) -> Option<FlowItem> {
+    item.filter(|i| match i {
+        FlowItem::Node(n) => *n < layout.nodes.len(),
+        FlowItem::Band(b) => *b < layout.bands.len(),
+    })
+}
+
+/// About how wide `label` is at the label size (12px Inter), by kinds of character: wide capitals such as W and M,
+/// other capitals and digits, narrow ones (i, l, t, punctuation, spaces) and the rest, times 1.15 to spare. Used to
+/// leave room for the labels beside the first and last columns.
+pub(crate) fn label_width(label: &str) -> f64 {
+    let width: f64 = label
+        .chars()
+        .map(|c| match c {
+            'W' | 'M' | 'm' | 'w' | '@' | '%' | '&' => 11.0,
+            'i' | 'l' | 'j' | 't' | 'f' | 'r' | 'I' | '.' | ',' | ':' | ';' | '\'' | '!' | '|' | ' ' | '(' | ')' => 4.0,
+            c if c.is_ascii_uppercase() || c.is_ascii_digit() => 8.0,
+            c if c.is_ascii() => 6.8,
+            _ => 11.0,
+        })
+        .sum();
+    width * 1.15
+}
+
+/// The room for the widest of `labels`, plus the 6 between label and node and a little to spare.
+fn label_room<'a>(labels: impl Iterator<Item = &'a str>) -> f64 {
+    labels.map(label_width).fold(0.0, f64::max) + 10.0
 }
 
 /// The width of a node bar.
@@ -351,19 +408,94 @@ const MIN_SPAN: f64 = 56.0;
 /// Room above and below the nodes.
 const PAD: f64 = 8.0;
 
+/// Everything about a flow chart that does not depend on its width or on hover: worked out once per change of props.
+#[derive(Clone, Debug, PartialEq)]
+struct FlowModel {
+    layout: FlowLayout,
+    /// The label of each box.
+    labels: Vec<String>,
+    /// Each box's colour class: by its place in its column.
+    colour: Vec<String>,
+    /// (item, accessible name, readout) for every band, then every node.
+    items: Vec<(FlowItem, String, String)>,
+    left: f64,
+    right: f64,
+    middle: f64,
+    first: Option<FlowItem>,
+    summary: String,
+}
+
+fn flow_model(nodes: &[FlowNode], links: &[FlowLink], format: &ChartFormat) -> FlowModel {
+    let layout = flow_layout(nodes, links);
+    let labels: Vec<String> = layout.nodes.iter().map(|b| nodes[b.node].label.clone()).collect();
+    let last = layout.columns.saturating_sub(1);
+    let room = |c: usize| label_room(layout.nodes.iter().zip(&labels).filter(|(b, _)| b.column == c).map(|(_, l)| l.as_str()));
+    let (mut to, mut from): (Vec<Vec<usize>>, Vec<Vec<usize>>) = (vec![Vec::new(); labels.len()], vec![Vec::new(); labels.len()]);
+    for band in &layout.bands {
+        to[band.from].push(band.to);
+        from[band.to].push(band.from);
+    }
+    let names = |ends: &[usize]| and_list(&ends.iter().map(|e| labels[*e].as_str()).collect::<Vec<_>>());
+    let bands = layout.bands.iter().enumerate().map(|(b, band)| {
+        let (a, z, v) = (&labels[band.from], &labels[band.to], format_value(band.value, format));
+        (FlowItem::Band(b), format!("{a} to {z}, {v}"), format!("{a} to {z}: {v}"))
+    });
+    let boxes = layout.nodes.iter().enumerate().map(|(n, b)| {
+        let v = format_value(b.value, format);
+        let mut name = format!("{}, {v}", labels[n]);
+        if !from[n].is_empty() {
+            name.push_str(&format!(", flows from {}", names(&from[n])));
+        }
+        if !to[n].is_empty() {
+            name.push_str(&format!(", flows to {}", names(&to[n])));
+        }
+        (FlowItem::Node(n), name, format!("{}: {v}", labels[n]))
+    });
+    let items = bands.chain(boxes).collect();
+    let mut seen = vec![0usize; layout.columns];
+    let colour = layout.nodes.iter().map(|b| {
+        seen[b.column] += 1;
+        series_class(seen[b.column] - 1)
+    }).collect();
+    let plural = |n: usize| if n == 1 { "" } else { "s" };
+    let summary = format!(
+        "Flow chart of {} flow{} between {} node{} in {} column{}. Tab to it and use the arrow keys to move between nodes and flows, or read the table of flows.",
+        layout.bands.len(),
+        plural(layout.bands.len()),
+        layout.nodes.len(),
+        plural(layout.nodes.len()),
+        layout.columns,
+        plural(layout.columns),
+    );
+    let first = (0..layout.nodes.len()).filter(|n| layout.nodes[*n].column == 0).min_by(|a, b| layout.nodes[*a].y.total_cmp(&layout.nodes[*b].y)).map(FlowItem::Node);
+    FlowModel {
+        left: room(0),
+        right: if last == 0 { 12.0 } else { room(last) },
+        middle: (1..last).map(room).fold(0.0, f64::max),
+        layout,
+        labels,
+        colour,
+        items,
+        first,
+        summary,
+    }
+}
+
 /// A flow (Sankey) chart: labelled nodes in columns joined by curved bands whose width shows the amount.
 ///
 /// The layout is [`flow_layout`]'s (see it for how columns are found and which links are ignored). Bands take the
-/// colour of the node they leave (`--chart-1` to `--chart-6` down each column) and nodes are labelled directly, so
-/// colour is not the only way to tell them apart. Hovering or focusing a node brightens its bands and dims the rest;
-/// a band brightens itself and its two nodes. One Tab reaches the chart; the arrow keys walk it (see [`flow_step`]),
-/// and each node and band is named (`Salary, 4,200, flows to Rent and Savings`; `Salary to Rent, 1,500`). The SVG is
-/// a `role="group"` named by the title, and a visually hidden table lists every flow as From, To and Amount.
+/// colour of the node they leave (`--chart-1` to `--chart-6` down each column) with an outline in it, and nodes are
+/// labelled directly, so colour is not the only way to tell them apart. Hovering or focusing a node brightens its
+/// bands and dims the other shapes (never the labels); a band brightens itself and its two nodes. One Tab reaches the
+/// chart; the arrow keys walk it (see [`flow_step`]), and each node and band is named (`Salary, 4,200, flows to Rent
+/// and Savings`; `Salary to Rent, 1,500`). The SVG is a `role="group"` named by the title, and a visually hidden
+/// table lists every flow as From, To and Amount.
 ///
 /// Phone first: the chart fills its container, whose measured width becomes the viewBox, so labels stay at the label
-/// size. When the columns and labels need more room than that (about 56 between columns), the drawing keeps its
-/// needed width and scrolls sideways inside its own region, which is then a named tab stop; the page never scrolls
-/// sideways. The dimming fades, and holds still for reduced motion.
+/// size. When the columns and labels need more room than that (about 56 between columns, and room for the first and
+/// last columns' labels), the drawing keeps its needed width and scrolls sideways inside its own region, which is
+/// then a named tab stop; the page never scrolls sideways. The layout, names and label room are a memo of the props;
+/// hover only changes which items are lit. The dimming fades, and holds still for reduced motion.
 #[component]
 pub fn FlowChart(
     #[props(into)] title: String,
@@ -377,59 +509,30 @@ pub fn FlowChart(
     let mut hovered = use_signal(|| None::<FlowItem>);
     let mut focused = use_signal(|| None::<FlowItem>);
     let mut stop = use_signal(|| None::<FlowItem>);
-    let layout = flow_layout(&nodes, &links);
-    let active = hovered().or(focused());
-    let (lit_nodes, lit_bands) = active.map(|a| flow_lit(a, &layout)).unwrap_or_default();
+    let mut ready = use_signal(|| false);
+    use_effect(move || ready.set(true));
+    let model = use_memo(use_reactive((&nodes, &links, &format), |(nodes, links, format)| Rc::new(flow_model(&nodes, &links, &format))));
+    let model = model();
+    let layout = &model.layout;
+    let active = flow_item_in(hovered(), layout).or(flow_item_in(focused(), layout));
+    let (lit_nodes, lit_bands) = active.map(|a| flow_lit(a, layout)).unwrap_or_default();
 
-    let label = |n: usize| nodes[layout.nodes[n].node].label.clone();
     let last = layout.columns.saturating_sub(1);
-    let left = label_room(layout.nodes.iter().filter(|b| b.column == 0).map(|b| nodes[b.node].label.chars().count()));
-    let right = if last == 0 { 12.0 } else { label_room(layout.nodes.iter().filter(|b| b.column == last).map(|b| nodes[b.node].label.chars().count())) };
-    let middle = (1..last).map(|c| label_room(layout.nodes.iter().filter(|b| b.column == c).map(|b| nodes[b.node].label.chars().count()))).fold(0.0, f64::max);
-    let needed = left + right + NODE_WIDTH * layout.columns as f64 + MIN_SPAN.max(middle) * last as f64;
+    let (left, right) = (model.left, model.right);
+    let needed = left + right + NODE_WIDTH * layout.columns as f64 + MIN_SPAN.max(model.middle) * last as f64;
     let (w, scrolls) = flow_width(measured(), needed);
     let h = layout.height + 2.0 * PAD;
     let x = |c: usize| if last == 0 { (w - NODE_WIDTH) / 2.0 } else { left + c as f64 * (w - left - right - NODE_WIDTH) / last as f64 };
-
-    let first = (0..layout.nodes.len()).filter(|n| layout.nodes[*n].column == 0).min_by(|a, b| layout.nodes[*a].y.total_cmp(&layout.nodes[*b].y)).map(FlowItem::Node);
-    let tab_stop = stop().or(first);
+    let tab_stop = flow_item_in(stop(), layout).or(model.first);
     let readout = match active {
-        Some(FlowItem::Node(n)) => format!("{}: {}", label(n), format_value(layout.nodes[n].value, &format)),
-        Some(FlowItem::Band(b)) => {
-            let band = &layout.bands[b];
-            format!("{} to {}: {}", label(band.from), label(band.to), format_value(band.value, &format))
-        }
+        Some(item) => model.items.iter().find(|(i, _, _)| *i == item).map(|(_, _, r)| r.clone()).unwrap_or_default(),
         None => "Hover over or focus a node or a band to read its amount.".to_string(),
     };
-    let node_name = |n: usize| {
-        let names = |ends: Vec<usize>| and_list(&ends.iter().map(|e| nodes[layout.nodes[*e].node].label.as_str()).collect::<Vec<_>>());
-        let to: Vec<usize> = layout.bands.iter().filter(|b| b.from == n).map(|b| b.to).collect();
-        let from: Vec<usize> = layout.bands.iter().filter(|b| b.to == n).map(|b| b.from).collect();
-        let mut text = format!("{}, {}", label(n), format_value(layout.nodes[n].value, &format));
-        if !from.is_empty() {
-            text.push_str(&format!(", flows from {}", names(from)));
-        }
-        if !to.is_empty() {
-            text.push_str(&format!(", flows to {}", names(to)));
-        }
-        text
-    };
-    let summary = format!(
-        "Flow chart of {} flow{} between {} node{} in {} column{}. Tab to it and use the arrow keys to move between nodes and flows, or read the table of flows.",
-        layout.bands.len(),
-        if layout.bands.len() == 1 { "" } else { "s" },
-        layout.nodes.len(),
-        if layout.nodes.len() == 1 { "" } else { "s" },
-        layout.columns,
-        if layout.columns == 1 { "" } else { "s" },
-    );
-    // Colour: each node by its place in its column; each band by the node it leaves.
-    let colour: Vec<String> = layout.nodes.iter().enumerate().map(|(n, b)| series_class(layout.nodes[..n].iter().filter(|o| o.column == b.column).count())).collect();
     let move_to = {
         let base = base.clone();
-        let layout = layout.clone();
+        let model = model.clone();
         move |key: &str, at: FlowItem| -> bool {
-            let Some(next) = flow_step(key, at, &layout) else { return false };
+            let Some(next) = flow_step(key, at, &model.layout) else { return false };
             stop.set(Some(next));
             let id = match next {
                 FlowItem::Node(n) => format!("{base}-n{n}"),
@@ -439,15 +542,11 @@ pub fn FlowChart(
             true
         }
     };
-    let items: Vec<(FlowItem, String)> = (0..layout.bands.len())
-        .map(|b| (FlowItem::Band(b), format!("{} to {}, {}", label(layout.bands[b].from), label(layout.bands[b].to), format_value(layout.bands[b].value, &format))))
-        .chain((0..layout.nodes.len()).map(|n| (FlowItem::Node(n), node_name(n))))
-        .collect();
 
     rsx! {
-        figure { class: if active.is_some() { "flow-chart flow-chart--focus" } else { "flow-chart" }, id: "{base}",
+        figure { class: if active.is_some() { "flow-chart flow-chart--focus" } else { "flow-chart" }, id: "{base}", "data-ready": ready().then_some("true"),
             figcaption { class: "chart-title", id: "{base}-title", "{title}" }
-            p { class: "sr-only", id: "{base}-summary", "{summary}" }
+            p { class: "sr-only", id: "{base}-summary", "{model.summary}" }
             div {
                 class: "flow-chart-scroll",
                 role: "region",
@@ -468,13 +567,14 @@ pub fn FlowChart(
                     "role": "group",
                     "aria-labelledby": "{base}-title",
                     "aria-describedby": "{base}-summary",
-                    for (item, name) in items {
+                    for (item, name, _) in model.items.iter() {
                         {
+                            let item = *item;
                             let (lit, key, id, shape) = match item {
                                 FlowItem::Band(b) => {
                                     let band = &layout.bands[b];
                                     let (x0, x1) = (x(layout.nodes[band.from].column) + NODE_WIDTH, x(layout.nodes[band.to].column));
-                                    let class = format!("flow-band {}", colour[band.from]);
+                                    let class = format!("flow-band {}", model.colour[band.from]);
                                     // A thin band gets an invisible 12-wide target along its middle.
                                     let hit = (band.width < 12.0).then(|| centre_line(x0, PAD + band.y0, x1, PAD + band.y1));
                                     let shape = rsx! {
@@ -494,14 +594,14 @@ pub fn FlowChart(
                                     };
                                     let middle_column = node.column > 0 && node.column < last;
                                     let shape = rsx! {
-                                        rect { class: "flow-node {colour[n]}", x: "{nx:.2}", y: "{PAD + node.y:.2}", width: "{NODE_WIDTH}", height: "{node.height:.2}" }
+                                        rect { class: "flow-node {model.colour[n]}", x: "{nx:.2}", y: "{PAD + node.y:.2}", width: "{NODE_WIDTH}", height: "{node.height:.2}" }
                                         text {
                                             class: if middle_column { "flow-label flow-label--over" } else { "flow-label" },
                                             x: "{tx:.2}",
                                             y: "{PAD + node.y + node.height / 2.0:.2}",
                                             text_anchor: anchor,
                                             dominant_baseline: "middle",
-                                            {label(n)}
+                                            "{model.labels[n]}"
                                         }
                                     };
                                     (lit_nodes.contains(&n), format!("n{n}"), format!("{base}-n{n}"), shape)
@@ -550,8 +650,8 @@ pub fn FlowChart(
                 tbody {
                     for (b, band) in layout.bands.iter().enumerate() {
                         tr { key: "{b}",
-                            td { {label(band.from)} }
-                            td { {label(band.to)} }
+                            td { "{model.labels[band.from]}" }
+                            td { "{model.labels[band.to]}" }
                             td { {format_value(band.value, &format)} }
                         }
                     }
@@ -640,6 +740,52 @@ mod tests {
         assert!((to_x.y0 - (a.y + to_x.width / 2.0)).abs() < 1e-9);
         assert!((to_y.y0 - (a.y + to_x.width + to_y.width / 2.0)).abs() < 1e-9);
         assert!((to_x.y1 - (layout.nodes[1].y + to_x.width / 2.0)).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_repeated_id_is_left_out_and_bands_index_the_layout_boxes_which_map_back_to_the_input() {
+        let nodes = [FlowNode::new("a", "first a"), FlowNode::new("a", "second a"), n("b"), n("c")];
+        let layout = flow_layout(&nodes, &[l("a", "c", 2.0), l("b", "c", 1.0)]);
+        assert_eq!(layout.nodes.iter().map(|b| b.node).collect::<Vec<_>>(), vec![0, 2, 3], "the second a has no box");
+        let band = &layout.bands[1];
+        assert_eq!((band.from, band.to), (1, 2), "box indices, not input indices");
+        assert_eq!((nodes[layout.nodes[band.from].node].id.as_str(), nodes[layout.nodes[band.to].node].id.as_str()), ("b", "c"));
+        assert_eq!(nodes[layout.nodes[layout.bands[0].from].node].label, "first a");
+    }
+
+    #[test]
+    fn stale_items_from_an_older_layout_are_dropped_not_indexed() {
+        let layout = two_columns();
+        assert_eq!(flow_item_in(Some(FlowItem::Node(3)), &layout), Some(FlowItem::Node(3)));
+        assert_eq!(flow_item_in(Some(FlowItem::Node(4)), &layout), None);
+        assert_eq!(flow_item_in(Some(FlowItem::Band(2)), &layout), Some(FlowItem::Band(2)));
+        assert_eq!(flow_item_in(Some(FlowItem::Band(3)), &layout), None);
+        assert_eq!(flow_item_in(None, &layout), None);
+        assert_eq!(flow_lit(FlowItem::Node(40), &layout), (vec![40], vec![]), "lit only names it; nothing indexes it");
+        assert_eq!(flow_step("ArrowDown", FlowItem::Node(40), &layout), None);
+    }
+
+    #[test]
+    fn wide_labels_get_more_room_than_narrow_ones_of_the_same_length() {
+        assert!(label_width("WWWWWWWW") > 1.5 * label_width("iiiiiiii"));
+        assert!(label_width("WWWWWWWW") >= 8.0 * 11.0, "a W is about 11 wide at the label size: {}", label_width("WWWWWWWW"));
+        assert!(label_width("Groceries") > 9.0 * 6.0);
+        assert_eq!(label_width(""), 0.0);
+        assert!(label_room(["Rent", "Wages (main job)"].into_iter()) > label_width("Wages (main job)"));
+    }
+
+    #[test]
+    fn a_large_flow_is_laid_out_quickly() {
+        // 3,000 nodes in a long chain with links to each next node and a skip link: linear work, so well under a second.
+        let nodes: Vec<FlowNode> = (0..3000).map(|i| FlowNode::new(format!("n{i}"), format!("N{i}"))).collect();
+        let mut links: Vec<FlowLink> = (1..3000).map(|i| FlowLink::new(format!("n{}", i - 1), format!("n{i}"), 1.0)).collect();
+        links.extend((2..3000).step_by(2).map(|i| FlowLink::new(format!("n{}", i - 2), format!("n{i}"), 1.0)));
+        links.push(FlowLink::new("n2999", "n0", 1.0));
+        let started = std::time::Instant::now();
+        let layout = flow_layout(&nodes, &links);
+        assert!(started.elapsed().as_millis() < 1500, "{:?}", started.elapsed());
+        assert_eq!(layout.columns, 3000);
+        assert_eq!(layout.ignored, vec![links.len() - 1], "the link back closes a cycle");
     }
 
     #[test]
@@ -781,7 +927,11 @@ mod tests {
         assert!(css::rule(section, ".flow-chart-scroll").contains("overflow-x: auto"));
         assert!(css::rule(section, ".flow-band").contains("fill: var(--series)"));
         assert!(css::rule(section, ".flow-chart-svg").contains("max-width: none"), "the base svg max-width would squash it instead of scrolling");
-        assert!(css::rule(section, ".flow-chart--focus .flow-item").contains("opacity"), "the rest dims");
+        assert!(css::rule(section, ".flow-chart--focus .flow-item:not([data-lit]) .flow-band").contains("opacity"), "the other bands dim");
+        assert!(css::rule(section, ".flow-chart--focus .flow-item:not([data-lit]) .flow-node").contains("opacity"), "and nodes");
+        assert!(!section.contains(".flow-label { opacity") && !section.contains("not([data-lit]) .flow-label"), "labels never dim");
+        assert!(css::rule(section, ".flow-band").contains("stroke: var(--series)"), "an outline at 3:1");
+        assert!(section.contains("@media (forced-colors: active)"));
         assert!(css::rule(section, ".flow-label").contains("fill: currentColor"));
         assert!(section.contains("@media (prefers-reduced-motion: reduce)"));
     }
