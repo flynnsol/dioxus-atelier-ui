@@ -117,12 +117,4 @@ mod tests {
         // Static, so there is nothing for reduced motion to switch off.
         assert!(!base.contains("transition") && !base.contains("animation"), "{base}");
     }
-
-    #[test]
-    fn the_separator_rules_sit_at_the_top_level_of_the_stylesheet() {
-        // An unclosed block would swallow every rule after it into a media query.
-        let opens = COMPONENTS_SRC.matches('{').count();
-        let closes = COMPONENTS_SRC.matches('}').count();
-        assert_eq!(opens, closes, "unbalanced braces in atelier-ui.css");
-    }
 }

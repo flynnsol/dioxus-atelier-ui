@@ -652,9 +652,16 @@ mod tests {
         // Static, so there is nothing for reduced motion to switch off.
         assert!(!css.contains("transition") && !css.contains("animation"), "Typography does not animate");
         assert_eq!(css.matches('{').count(), css.matches('}').count(), "Typography braces");
-        assert_eq!(COMPONENTS_SRC.matches('{').count(), COMPONENTS_SRC.matches('}').count(), "atelier-ui.css braces");
         // On the accent fill the muted and accent-text colours are too faint.
         assert!(css.contains(".section--accent"), "Typography follows the accent section");
+    }
+
+    #[test]
+    fn every_stylesheet_keeps_its_braces_balanced() {
+        // An unclosed block would swallow every rule after it into a media query.
+        for (name, css) in [("atelier-tokens.css", TOKENS_SRC), ("atelier-ui.css", COMPONENTS_SRC), ("atelier-palettes.css", PALETTES_SRC)] {
+            assert_eq!(css.matches('{').count(), css.matches('}').count(), "unbalanced braces in {name}");
+        }
     }
 
     #[test]

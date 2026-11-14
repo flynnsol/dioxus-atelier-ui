@@ -382,7 +382,6 @@ pub(crate) mod tests {
         for side in ["top", "bottom", "start", "end"] {
             assert!(media_rule("(min-width: 48rem)", &format!(".popover--{side} .popover-panel")).contains("var(--space-2)"), "{side}");
         }
-        assert_eq!(COMPONENTS_SRC.matches('{').count(), COMPONENTS_SRC.matches('}').count(), "unbalanced braces");
     }
 
     #[test]

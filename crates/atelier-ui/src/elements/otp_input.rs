@@ -264,7 +264,6 @@ mod tests {
         for rule in [".otp", ".otp-cell", ".otp-cell:focus-visible"] {
             assert!(!declarations(rule).contains('#'), "{rule} must use tokens only");
         }
-        assert_eq!(COMPONENTS_SRC.matches('{').count(), COMPONENTS_SRC.matches('}').count(), "unbalanced braces");
     }
 
     #[test]

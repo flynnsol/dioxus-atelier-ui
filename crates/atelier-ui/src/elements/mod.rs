@@ -1,106 +1,120 @@
 //! Core elements: the everyday building blocks, driven by tokens.
 
+mod alert;
+mod aspect_ratio;
+mod attachment;
+mod avatar;
 mod badge;
+mod breadcrumb;
 mod button;
+mod button_group;
 mod card;
 mod checkbox;
+mod citation;
+mod code_block;
+mod drawer;
+mod empty_state;
 mod field;
 mod footer;
 mod hero;
 mod hero_layouts;
 mod input;
+mod input_group;
+mod kbd;
+mod message;
+mod message_scroller;
 mod nav;
+mod navigation_menu;
+mod otp_input;
+mod pagination;
+mod popover;
+mod progress;
+mod prompt_input;
+mod radio_group;
+mod reasoning;
+mod scroll_area;
 mod section;
 mod select;
-mod spinner;
-mod textarea;
-mod kbd;
-mod aspect_ratio;
 mod separator;
 mod skeleton;
-mod switch;
-mod radio_group;
-mod progress;
-mod empty_state;
-mod alert;
-mod breadcrumb;
-mod avatar;
 mod slider;
-mod toggle;
-mod button_group;
-mod input_group;
-mod pagination;
-mod scroll_area;
-mod table;
-mod otp_input;
-mod tooltip;
-mod code_block;
-mod message;
-mod prompt_input;
-mod suggestion;
-mod reasoning;
-mod attachment;
-mod citation;
+mod spinner;
 mod streaming;
-mod tool_call;
+mod suggestion;
+mod switch;
+mod table;
+mod textarea;
 mod toast;
-mod message_scroller;
-mod popover;
-mod drawer;
-mod navigation_menu;
+mod toggle;
+mod tool_call;
+mod tooltip;
 
+pub use alert::{Alert, AlertTone};
+pub use aspect_ratio::AspectRatio;
+pub use attachment::{format_size, Attachment, AttachmentKind, Attachments};
+pub use avatar::{Avatar, AvatarGroup, AvatarPerson, AvatarSize};
 pub use badge::{Badge, BadgeFill, BadgeSize, BadgeTone};
+pub use breadcrumb::{Breadcrumb, BreadcrumbItem};
 pub use button::{Button, ButtonSize, ButtonVariant};
+pub use button_group::{ButtonGroup, ButtonGroupOrientation};
 pub use card::Card;
 pub use checkbox::Checkbox;
+pub use citation::{InlineCitation, Source, Sources};
+pub use code_block::CodeBlock;
+pub use drawer::{drag_distance, should_close, Drawer, DrawerSide, Sheet};
+pub use empty_state::EmptyState;
 pub use field::{Field, FieldControl};
 pub use footer::Footer;
 pub use hero::{Hero, HeroAlign, HeroBackground, HeroImage, HeroMedia, HeroRatio, HeroSize, HeroVariant, HeroWidth};
 pub use hero_layouts::{EmailCapture, HeroStat, HeroStats, LogoItem, LogoStrip};
 pub use input::{Input, InputType};
+pub use input_group::InputGroup;
+pub use kbd::Kbd;
+pub use message::{Bubble, Message, MessageRole};
+pub use message_scroller::{is_at_bottom, scroller_jump_behavior, scroller_pinned, MessageScroller};
 pub use nav::{Nav, NavVariant};
+pub use navigation_menu::{NavigationItem, NavigationLinkCard, NavigationLinkCardStyle, NavigationMenu, NavigationMenuStyle, NavigationPanel, NavigationPanelLayout, NavigationTrigger};
+pub use otp_input::{otp_backspace, otp_move, otp_type, OtpInput};
+pub use pagination::{pagination_items, PageItem, Pagination};
+pub use popover::{popover_flip, Popover, PopoverPlacement, PopoverRect};
+pub use progress::Progress;
+pub use prompt_input::{prompt_can_send, prompt_rows, prompt_sends_on, PromptInput};
+pub use radio_group::RadioGroup;
+pub use reasoning::Reasoning;
+pub use scroll_area::{ScrollArea, ScrollAreaOrientation};
 pub use section::{Section, SectionTone};
 pub use select::{Select, SelectOption};
-pub use spinner::Spinner;
-pub use textarea::Textarea;
-pub use kbd::Kbd;
-pub use aspect_ratio::AspectRatio;
 pub use separator::{Separator, SeparatorOrientation};
 pub use skeleton::{Skeleton, SkeletonShape};
-pub use switch::Switch;
-pub use radio_group::RadioGroup;
-pub use progress::Progress;
-pub use empty_state::EmptyState;
-pub use alert::{Alert, AlertTone};
-pub use breadcrumb::{Breadcrumb, BreadcrumbItem};
-pub use avatar::{Avatar, AvatarGroup, AvatarPerson, AvatarSize};
 pub use slider::Slider;
-pub use toggle::{Toggle, ToggleGroup};
-pub use button_group::{ButtonGroup, ButtonGroupOrientation};
-pub use input_group::InputGroup;
-pub use pagination::{pagination_items, PageItem, Pagination};
-pub use scroll_area::{ScrollArea, ScrollAreaOrientation};
-pub use table::{Table, TableAlign, TableColumn, TableRow, TableRowState};
-pub use otp_input::{otp_backspace, otp_move, otp_type, OtpInput};
-pub use tooltip::{Tooltip, TooltipPlacement};
-pub use code_block::CodeBlock;
-pub use message::{Bubble, Message, MessageRole};
-pub use prompt_input::{prompt_can_send, prompt_rows, prompt_sends_on, PromptInput};
-pub use suggestion::{Suggestion, Suggestions};
-pub use reasoning::Reasoning;
-pub use attachment::{format_size, Attachment, AttachmentKind, Attachments};
-pub use citation::{InlineCitation, Source, Sources};
+pub use spinner::Spinner;
 pub use streaming::{Streaming, StreamingMarker};
-pub use tool_call::{ToolCall, ToolCallState};
+pub use suggestion::{Suggestion, Suggestions};
+pub use switch::Switch;
+pub use table::{Table, TableAlign, TableColumn, TableRow, TableRowState};
+pub use textarea::Textarea;
 pub use toast::{use_toasts, Toast, ToastQueue, ToastRegion, Toasts};
-pub use message_scroller::{is_at_bottom, scroller_jump_behavior, scroller_pinned, MessageScroller};
-pub use popover::{popover_flip, Popover, PopoverPlacement, PopoverRect};
-pub use drawer::{drag_distance, should_close, Drawer, DrawerSide, Sheet};
-pub use navigation_menu::{NavigationItem, NavigationLinkCard, NavigationLinkCardStyle, NavigationMenu, NavigationMenuStyle, NavigationPanel, NavigationPanelLayout, NavigationTrigger};
+pub use toggle::{Toggle, ToggleGroup};
+pub use tool_call::{ToolCall, ToolCallState};
+pub use tooltip::{Tooltip, TooltipPlacement};
 
 #[cfg(test)]
 pub(crate) fn render(app: fn() -> dioxus::prelude::Element) -> String {
     let mut vdom = dioxus::prelude::VirtualDom::new(app);
     vdom.rebuild_in_place();
     dioxus_ssr::render(&vdom)
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_mod_and_pub_use_lines_are_in_alphabetical_order() {
+        let src = include_str!("mod.rs");
+        for prefix in ["mod ", "pub use "] {
+            let names: Vec<&str> = src.lines().filter_map(|l| l.strip_prefix(prefix)).filter(|n| *n != "tests {").collect();
+            let mut sorted = names.clone();
+            sorted.sort_unstable();
+            assert_eq!(names, sorted, "`{prefix}` lines are out of order");
+        }
+    }
 }
