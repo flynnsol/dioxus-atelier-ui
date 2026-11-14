@@ -154,6 +154,7 @@ pub fn all() -> &'static [Entry] {
         e("DropdownMenuSeparator", Elements, "dropdown-menu-separator", "Part of DropdownMenu: a hairline between sets of items that the arrow keys pass over."),
         e("DropdownMenuGroup", Elements, "dropdown-menu-group", "Part of DropdownMenu: a set of items under a small label that names it."),
         e("DropdownMenuSub", Elements, "dropdown-menu-sub", "Part of DropdownMenu: an item that opens a submenu beside it, by the right arrow or a resting pointer, in place on a phone."),
+        e("ContextMenu", Elements, "context-menu", "A menu for an area that opens at the pointer on a right click or a long press, or from the keyboard with Shift+F10; a sheet on a phone."),
         e("ToolCall", Elements, "tool-call", "One tool call in a reply, from input to output, marked running, done or failed in text."),
         e("ChainOfThought", Elements, "chain-of-thought", "A summary of what a reply thought through, which expands into the steps it took and says how long it took."),
         e("ChainOfThoughtStep", Elements, "chain-of-thought-step", "Part of ChainOfThought: one step it took, with an icon for a search, a read, a write or a check and an optional detail."),

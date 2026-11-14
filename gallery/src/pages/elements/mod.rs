@@ -26,6 +26,7 @@ pub mod code_block;
 pub mod combobox;
 pub mod command_palette;
 pub mod confirmation;
+pub mod context_menu;
 pub mod data_table;
 pub mod date_picker;
 pub mod drawer;
@@ -157,6 +158,7 @@ pub const PAGES: &[Page] = &[
     page!("dropdown-menu-separator", dropdown_menu_separator),
     page!("dropdown-menu-group", dropdown_menu_group),
     page!("dropdown-menu-sub", dropdown_menu_sub),
+    page!("context-menu", context_menu),
     page!("tool-call", tool_call),
     page!("chain-of-thought", chain_of_thought),
     page!("chain-of-thought-step", chain_of_thought_step),
