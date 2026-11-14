@@ -257,7 +257,7 @@ pub(crate) fn plain_click(button: Option<dioxus::html::input_data::MouseButton>,
     button.is_none_or(|b| b == dioxus::html::input_data::MouseButton::Primary) && modifiers.is_empty()
 }
 
-/// Focus `id` on the next turn. DropdownMenu and the Menubar also try a synchronous `focus_now` first, so keys
+/// Focus `id` on the next turn. DropdownMenu and the Menubar also try the synchronous `focus_now` (menu_core.rs), so keys
 /// pressed faster than frames still reach the new item; the top-level row here moves one item at a time.
 fn focus(id: &str) {
     document::eval(&format!("document.getElementById('{}')?.focus()", js_str(id)));

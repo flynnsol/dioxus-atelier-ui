@@ -5,6 +5,7 @@ use std::rc::Rc;
 
 use dioxus::prelude::*;
 
+use super::menu_core::{focus_now, menu_type_ahead};
 use super::popover::{js_str, outside_press_script, stop_listening, Listening};
 
 /// What a [`MenubarItem`] is: a command, a check box, one of a set of radio choices, or a rule between groups.
@@ -241,11 +242,11 @@ fn step_enabled(entries: &[(&str, bool)], from: usize, forward: bool) -> Option<
 
 /// The next enabled entry after `from` whose label starts with `c` (ignoring case), wrapping round to `from` itself.
 ///
-/// One character only; DropdownMenu's `menu_type_ahead` (dropdown_menu.rs) keeps a 500ms buffer of several letters.
+/// One character only, through the shared `menu_type_ahead` (menu_core.rs), which DropdownMenu feeds a 500ms buffer.
 fn typeahead(entries: &[(&str, bool)], from: usize, c: char) -> Option<usize> {
-    let n = entries.len();
-    let starts = |i: usize| entries[i].1 && entries[i].0.trim_start().chars().next().and_then(|f| f.to_lowercase().next()) == Some(c);
-    (1..=n).map(|k| (from + k) % n).find(|&i| starts(i))
+    let labels: Vec<&str> = entries.iter().map(|e| e.0.trim_start()).collect();
+    let disabled: Vec<bool> = entries.iter().map(|e| !e.1).collect();
+    menu_type_ahead(&labels, &disabled, Some(from), &c.to_string())
 }
 
 /// The item `onselect` is called with when `e` happens in state `s`: an item chosen with Enter, Space or a press.
@@ -294,7 +295,7 @@ pub(crate) fn menubar_duplicate_id(menus: &[MenubarMenu]) -> Option<&str> {
 /// Focus the element `id` and send whether focus landed. With `wait` (a menu that has just opened, drawn on the next
 /// frame or so) it tries for 20 frames; otherwise only now.
 ///
-/// Not DropdownMenu's `focus_script(id)` (dropdown_menu.rs), which also waits for the item to be visible and sends
+/// Not the shared `focus_script(id)` (menu_core.rs), which also waits for the item to be visible and sends
 /// nothing, nor Popover's `focus_script` (popover.rs), which returns focus to a popover's trigger.
 fn focus_script(id: &str, wait: bool) -> String {
     format!(
@@ -324,24 +325,6 @@ fn place_script(trigger: &str, popup: &str) -> String {
         t = js_str(trigger),
         p = js_str(popup),
     )
-}
-
-/// Focus `id` at once when it is shown (a button, or an item of a menu already open). Only in the browser.
-///
-/// DropdownMenu has its own `focus_now` (dropdown_menu.rs), which also checks that focus landed; one could serve both.
-#[cfg(all(target_arch = "wasm32", feature = "web"))]
-fn focus_now(id: &str) -> bool {
-    use wasm_bindgen::JsCast;
-    let el = web_sys::window().and_then(|w| w.document()).and_then(|d| d.get_element_by_id(id)).and_then(|e| e.dyn_into::<web_sys::HtmlElement>().ok());
-    match el {
-        Some(el) if el.offset_width() > 0 || el.offset_height() > 0 => el.focus().is_ok(),
-        _ => false,
-    }
-}
-
-#[cfg(not(all(target_arch = "wasm32", feature = "web")))]
-fn focus_now(_id: &str) -> bool {
-    false
 }
 
 /// Whether the element `id` is laid out right to left, read when a key is pressed. Only in the browser.
@@ -862,6 +845,14 @@ mod tests {
         assert_eq!(from_button(st(0, None, None), 2), st(2, None, None));
         assert_eq!(from_button(st(0, Some(0), None), 2), st(2, Some(0), None));
         assert_eq!(from_item(st(1, Some(1), None), 1, 3), st(1, Some(1), Some(3)));
+    }
+
+    #[test]
+    fn one_letter_typeahead_ignores_leading_space_and_skips_disabled_entries() {
+        let entries = [("  Paste", true), ("Print", false), ("Cut", true)];
+        assert_eq!(typeahead(&entries, 2, 'p'), Some(0), "the label's leading space is ignored, Print is disabled");
+        assert_eq!(typeahead(&entries, 0, 'p'), Some(0), "the only match is the item itself");
+        assert_eq!(typeahead(&[], 0, 'a'), None);
     }
 
     #[test]

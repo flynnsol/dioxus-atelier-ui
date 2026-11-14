@@ -45,6 +45,7 @@ mod input_group;
 mod item;
 mod kbd;
 mod marquee;
+mod menu_core;
 mod menubar;
 mod message;
 mod message_scroller;

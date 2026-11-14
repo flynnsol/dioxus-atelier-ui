@@ -15,12 +15,13 @@ use dioxus::core::{current_scope_id, Task};
 use dioxus::prelude::*;
 
 use super::input::non_empty;
+// The typeahead and focus helpers live in menu_core.rs; TreeView, Rating and Dropzone take them from here.
+pub(crate) use super::menu_core::{focus_script, menu_type_ahead, typeahead_buffer};
+use super::menu_core::{focus_now, TYPEAHEAD_MS};
 use super::navigation_menu::{panel_place, GUTTER};
 use super::popover::{focus_back_script, js_str, keep_clear_script, outside_press_script, popover_flip, stop_listening, Listening, PopoverPlacement, PopoverRect};
-use super::select::{now_ms, type_ahead};
+use super::select::now_ms;
 
-/// How long typeahead keeps the letters typed so far: after a longer pause the next letter starts a new search.
-pub(crate) const TYPEAHEAD_MS: f64 = 500.0;
 /// The space between a menu and its trigger, in CSS pixels (`--space-2`).
 const GAP: f64 = 8.0;
 
@@ -95,26 +96,6 @@ pub(crate) fn menu_step(disabled: &[bool], current: Option<usize>, key: MenuKey)
     }
 }
 
-/// The typeahead search after `key`, given the letters typed `so_far`, the last at `at` and now `now` (in ms): a
-/// pause longer than [`TYPEAHEAD_MS`] starts again.
-pub(crate) fn typeahead_buffer(so_far: &str, at: f64, now: f64, key: &str) -> String {
-    if now - at > TYPEAHEAD_MS {
-        key.to_string()
-    } else {
-        format!("{so_far}{key}")
-    }
-}
-
-/// The item typeahead lands on: the next enabled label after the `current` one that starts with `buffer` (ignoring
-/// case), wrapping; one letter typed again cycles through the labels that start with it. The Select's search, with
-/// disabled items left out. The Menubar's `typeahead` (menubar.rs) matches one character only, without a buffer.
-pub(crate) fn menu_type_ahead(labels: &[&str], disabled: &[bool], current: Option<usize>, buffer: &str) -> Option<usize> {
-    let shown: Vec<&str> = labels.iter().zip(disabled).map(|(l, d)| if *d { "" } else { *l }).collect();
-    let last = shown.len().checked_sub(1)?;
-    // With nothing focused, start from the last so that the search begins at the top.
-    type_ahead(&shown, current.unwrap_or(last), buffer)
-}
-
 /// On a closed menu's trigger, Down opens it at the first item and Up at the last; Enter and Space click it.
 pub(crate) fn trigger_key(key: &str) -> Option<MenuKey> {
     match key {
@@ -155,39 +136,6 @@ pub(crate) fn menu_place(placement: DropdownMenuPlacement, trigger: PopoverRect,
     };
     let start = if rtl { vw - GUTTER - (trigger.x + trigger.width) } else { trigger.x - GUTTER };
     (side, panel_place(start, width, vw - 2.0 * GUTTER).0)
-}
-
-/// Focus the element `id` as soon as it can take focus (it is shown and visible), for up to 30 frames.
-///
-/// Not the Menubar's `focus_script(id, wait)` (menubar.rs), which waits on its own popup's state, nor Popover's
-/// `focus_script` (popover.rs), which puts focus back on a popover's trigger.
-pub(crate) fn focus_script(id: &str) -> String {
-    format!(
-        "(() => {{ let n = 30; const go = () => {{ const e = document.getElementById('{id}'); \
-         if (e && e.getClientRects().length && getComputedStyle(e).visibility === 'visible') return e.focus(); \
-         if (n-- > 0) requestAnimationFrame(go); }}; requestAnimationFrame(go); }})()",
-        id = js_str(id)
-    )
-}
-
-/// Focus the element `id` at once, inside the key or pointer handler, and say whether it took focus. An item of an
-/// open menu does, so the next key goes to it even when keys come faster than frames; an item of a menu that is
-/// still opening (hidden until it renders) does not, and [`focus_script`] waits for it. Off the browser, never.
-/// The Menubar has its own `focus_now` (menubar.rs) doing the same; one could serve both.
-fn focus_now(id: &str) -> bool {
-    #[cfg(target_arch = "wasm32")]
-    {
-        use wasm_bindgen::JsCast;
-        let document = web_sys::window().and_then(|w| w.document());
-        let element = document.as_ref().and_then(|d| d.get_element_by_id(id)).and_then(|e| e.dyn_into::<web_sys::HtmlElement>().ok());
-        if let (Some(document), Some(element)) = (document, element) {
-            let _ = element.focus();
-            return document.active_element().is_some_and(|a| a == *element);
-        }
-    }
-    #[cfg(not(target_arch = "wasm32"))]
-    let _ = id;
-    false
 }
 
 /// Whether the mouse has really moved over the menu whose top panel is `panel` since it opened: the open script marks
