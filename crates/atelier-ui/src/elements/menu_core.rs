@@ -192,10 +192,15 @@ pub(crate) fn use_direction(id: &str) {
     let _ = id;
 }
 
-/// Says whether the element `id` is laid out right to left (false when it is not in the page).
+/// Says whether the element `id` is laid out right to left (false when it is not in the page). On mount the page's
+/// edits and this script reach the webview separately, so it waits up to 60 frames for the element to be there.
 #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 fn direction_script(id: &str) -> String {
-    format!("const e = document.getElementById('{}'); return !!e && getComputedStyle(e).direction === 'rtl';", js_str(id))
+    format!(
+        "const e = await new Promise((r) => {{ let n = 60; const go = () => {{ const e = document.getElementById('{}'); \
+         if (e || n-- <= 0) r(e); else requestAnimationFrame(go); }}; go(); }}); return !!e && getComputedStyle(e).direction === 'rtl';",
+        js_str(id)
+    )
 }
 
 /// Marks the element `id` with the direction Rust now holds for it (`data-direction`, off the browser only), so a
@@ -361,6 +366,8 @@ mod tests {
         assert_eq!(d.lookup("bar"), (false, true), "forgotten (unmounted, or the read failed): read again");
         let script = direction_script("a'b");
         assert!(script.contains(r"getElementById('a\'b')") && script.contains("direction === 'rtl'") && script.starts_with("const e"), "{script}");
+        // The page's edits and the scripts reach the webview separately, so a just-mounted element may not be there yet.
+        assert!(script.contains("requestAnimationFrame(go)") && script.contains("n-- <= 0"), "it waits a few frames for the element: {script}");
         assert_eq!(direction_mark_script("a'b", true), r"document.getElementById('a\'b')?.setAttribute('data-direction', 'rtl');");
         assert!(direction_mark_script("x", false).contains("'ltr'"));
     }

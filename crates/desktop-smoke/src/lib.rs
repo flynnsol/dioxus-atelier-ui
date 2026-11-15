@@ -308,6 +308,19 @@ pub const END_STATES: &[(&str, &str)] = &[
         el(id).dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })); return false; } \
         return el('smoke-rtl-rating-3')?.getAttribute('aria-checked') === 'true' && el('smoke-rtl-tree-item-main')?.tabIndex === 0 \
         && el('smoke-rtl-bar-trigger-1')?.tabIndex === 0 && +el('smoke-rtl-split-handle-1')?.getAttribute('aria-valuenow') > 50; })()"),
+    // A drag mirrors too (`Drag.rtl` comes from the same cached direction): once `rtl-arrows` has moved the handle,
+    // a press and a move 80px to the left must grow the first panel, which right to left is the one on the right.
+    // The move is sent again on each poll until the webview has measured the panels.
+    ("rtl-resizable-drag", "(() => { const h = document.getElementById('smoke-rtl-split-handle-1'), s = window.__smokeRtlDrag ??= {}; \
+        if (!h || !window.__smokeRtl?.sent || h.getAttribute('aria-valuenow') === '50') return false; \
+        const send = (type, dx) => h.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 2, \
+          pointerType: 'mouse', isPrimary: true, button: type === 'pointermove' ? -1 : 0, buttons: type === 'pointerup' ? 0 : 1, \
+          clientX: s.x + dx, clientY: s.y })); \
+        if (s.from === undefined) { const r = h.getBoundingClientRect(); Object.assign(s, { x: r.left + r.width / 2, y: r.top + r.height / 2, \
+          from: +h.getAttribute('aria-valuenow') }); send('pointerdown', 0); return false; } \
+        const now = +h.getAttribute('aria-valuenow'); \
+        if (!s.up) { if (now <= s.from) { send('pointermove', -80); return false; } send('pointerup', -80); s.up = true; } \
+        return now > s.from; })()"),
     // DAU-200: from 48rem a mouse opens a HoverCard, the width read from the webview ahead of the pointer. A mouse
     // that enters and leaves at once must not open it (no answer arriving after the leave); one that stays must.
     // It starts counting once the window is wide (after the page's resize), so the card's answer is in by the moves.
