@@ -58,6 +58,23 @@ fn capture_pointer(e: &PointerEvent) {
     }
 }
 
+/// Off the web renderer (desktop), where [`capture_pointer`] has no web-sys: the script that captures `pointer` on the
+/// track whose `data-carousel` is `key` (see [`next_track_key`]). It is sent from the press, so a pointer released
+/// before it arrives is simply not captured.
+#[cfg_attr(all(target_arch = "wasm32", feature = "web"), allow(dead_code))]
+pub(crate) fn capture_script(key: &str, pointer: i32) -> String {
+    let key: String = key.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-').collect();
+    format!(r#"try {{ document.querySelector('[data-carousel="{key}"]')?.setPointerCapture({pointer}); }} catch (_) {{}}"#)
+}
+
+/// Off the web renderer: a track key no other carousel has had in this process, rendered as `data-carousel` (only
+/// there; the web renderer captures through the event itself) so [`capture_script`] finds the track.
+#[cfg_attr(all(target_arch = "wasm32", feature = "web"), allow(dead_code))]
+fn next_track_key() -> String {
+    static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    format!("atelier-carousel-{}", NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
+}
+
 /// Slides in a row. `label` names the carousel for assistive technology; `items` are the slides'
 /// contents. The active slide is at full size and colour; the others are dimmed, hidden from
 /// assistive technology and `inert`, so their contents cannot take focus. Previous and Next stay
@@ -72,6 +89,10 @@ pub fn Carousel(label: String, items: Vec<Element>, #[props(default)] initial: u
     // Set when a drag was long enough to be a swipe, so the click that follows it is cancelled.
     let mut swiped = use_signal(|| false);
     let current = active();
+    #[cfg(not(all(target_arch = "wasm32", feature = "web")))]
+    let track_key = Some(use_hook(next_track_key));
+    #[cfg(all(target_arch = "wasm32", feature = "web"))]
+    let track_key: Option<String> = None;
 
     rsx! {
         div {
@@ -82,11 +103,15 @@ pub fn Carousel(label: String, items: Vec<Element>, #[props(default)] initial: u
             style: "--active: {current}",
             div {
                 class: "carousel-track",
+                "data-carousel": track_key.clone(),
                 onpointerdown: move |e: PointerEvent| {
                     swiped.set(false);
                     drag_start.set(Some(e.client_coordinates().x));
                     #[cfg(all(target_arch = "wasm32", feature = "web"))]
                     capture_pointer(&e);
+                    if let Some(key) = &track_key {
+                        document::eval(&capture_script(key, e.pointer_id()));
+                    }
                 },
                 onpointerup: move |e: PointerEvent| {
                     if let Some(start) = drag_start.take() {
@@ -244,6 +269,22 @@ mod tests {
         }
         let html = render(app);
         assert!(html.contains("--active: 2") && html.contains("Slide 3 of 3"), "{html}");
+    }
+
+    #[test]
+    fn off_the_web_renderer_the_webview_captures_the_pointer_on_a_track_found_by_its_own_key() {
+        fn two() -> Element {
+            rsx! { Carousel { label: "A", items: vec![rsx! { "a" }] } Carousel { label: "B", items: vec![rsx! { "b" }] } }
+        }
+        let html = render(two);
+        let keys: Vec<&str> = html.split(r#"data-carousel=""#).skip(1).map(|s| s.split('"').next().unwrap()).collect();
+        assert_eq!(keys.len(), 2, "{html}");
+        assert_ne!(keys[0], keys[1], "each track has its own key");
+        assert!(html.contains(&format!(r#"class="carousel-track" data-carousel="{}""#, keys[0])), "{html}");
+        let script = capture_script(keys[0], 7);
+        assert!(script.contains(&format!(r#"[data-carousel="{}"]')?.setPointerCapture(7)"#, keys[0])), "{script}");
+        assert!(script.starts_with("try {"), "a pointer that is gone must not throw: {script}");
+        assert!(capture_script(r#"x"]'); alert(1); //"#, 1).contains(r#"[data-carousel="xalert1"]"#), "anything that could end the selector is dropped");
     }
 
     #[test]

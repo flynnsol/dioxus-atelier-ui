@@ -245,6 +245,20 @@ pub const END_STATES: &[(&str, &str)] = &[
         if (!s.done && h.getAttribute('aria-valuenow') !== s.want) { send('pointermove'); return false; } \
         if (!s.done) { send('pointerup'); s.done = true; } \
         return h.getAttribute('aria-valuenow') === s.want && !q('resizable', '.resizable[data-dragging]'); })()"),
+    // Pointer capture is web-sys on the web; on desktop the webview must be asked to capture on the track. Script-made
+    // events never hold a real capture, so the check watches `setPointerCapture`: a press on a slide must capture that
+    // pointer on the track. Then a release 80px to the left, on the track, must show the second slide.
+    ("carousel-swipe", "(() => { const t = q('carousel', '.carousel-track'), s = window.__smokeSwipe ??= {}; \
+        if (!t || !q('carousel', '.carousel-card.active p')) return false; \
+        const send = (type, el, dx) => el.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 7, \
+          pointerType: 'touch', isPrimary: true, button: 0, buttons: type === 'pointerup' ? 0 : 1, clientX: s.x + dx, clientY: s.y })); \
+        if (!s.x) { const r = t.getBoundingClientRect(), own = Element.prototype.setPointerCapture; \
+          Object.assign(s, { x: r.left + r.width / 2, y: r.top + r.height / 2, own }); \
+          Element.prototype.setPointerCapture = function (id) { if (this === t && id === 7) s.captured = true; return own.call(this, id); }; \
+          send('pointerdown', q('carousel', '.carousel-card.active p'), 0); return false; } \
+        if (!s.captured) return false; \
+        if (!s.up) { Element.prototype.setPointerCapture = s.own; send('pointerup', t, -80); s.up = true; } \
+        return q('carousel', '.carousel-card.active')?.getAttribute('aria-label') === '2 of 2'; })()"),
 ];
 
 /// The script the binary runs in the webview once the page is up: how many sections hold their marker, whether
