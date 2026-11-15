@@ -18,6 +18,8 @@ import base64, json, os, signal, socket, subprocess, time, urllib.error, urllib.
 
 MINIBROWSER = "/usr/lib/webkit2gtk-4.1/MiniBrowser"
 ELEMENT = "element-6066-11e4-a52e-4f735466cecf"   # the W3C key of an element reference
+# Every request is to 127.0.0.1: no http_proxy from the environment may get in the way.
+OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 
 def webkitgtk(binary=MINIBROWSER, args=("--automation",)):
@@ -27,10 +29,10 @@ def webkitgtk(binary=MINIBROWSER, args=("--automation",)):
 
 
 # WebDriver's code points for the keys the checks press (W3C WebDriver, "Keyboard actions").
-KEYS = {"Backspace": "", "Tab": "", "Enter": "", "Shift": "", "Control": "",
-        "Alt": "", "Escape": "", "Space": " ", "PageUp": "", "PageDown": "",
-        "End": "", "Home": "", "ArrowLeft": "", "ArrowUp": "", "ArrowRight": "",
-        "ArrowDown": "", "Delete": "", "Meta": ""}
+KEYS = {"Backspace": "\ue003", "Tab": "\ue004", "Enter": "\ue007", "Shift": "\ue008", "Control": "\ue009",
+        "Alt": "\ue00a", "Escape": "\ue00c", "Space": " ", "PageUp": "\ue00e", "PageDown": "\ue00f",
+        "End": "\ue010", "Home": "\ue011", "ArrowLeft": "\ue012", "ArrowUp": "\ue013", "ArrowRight": "\ue014",
+        "ArrowDown": "\ue015", "Delete": "\ue017", "Meta": "\ue03d"}
 
 
 def key(name):
@@ -64,18 +66,52 @@ def request(url, method="GET", body=None, timeout=120):
     data = json.dumps(body).encode() if body is not None else None
     req = urllib.request.Request(url, data=data, method=method, headers={"Content-Type": "application/json"})
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
+        with OPENER.open(req, timeout=timeout) as resp:
             return json.load(resp).get("value")
     except urllib.error.HTTPError as e:
-        value = (json.load(e) or {}).get("value") or {}
+        with e:
+            value = (json.load(e) or {}).get("value") or {}
         raise WebDriverError(value.get("error", f"HTTP {e.code}"), value.get("message", "")) from None
 
 
+def _stat(pid):
+    """(parent pid, state) of a live process, or None."""
+    try:
+        with open(f"/proc/{pid}/stat") as f:
+            fields = f.read().rsplit(")", 1)[1].split()
+    except (FileNotFoundError, ProcessLookupError, IndexError):
+        return None
+    return int(fields[1]), fields[0]
+
+
+def descendants(root):
+    """Every live process below `root`, from /proc."""
+    children = {}
+    for entry in os.listdir("/proc"):
+        if entry.isdigit():
+            st = _stat(entry)
+            if st:
+                children.setdefault(st[0], []).append(int(entry))
+    found, todo = [], [root]
+    while todo:
+        for child in children.get(todo.pop(), []):
+            found.append(child)
+            todo.append(child)
+    return found
+
+
+def alive(pid):
+    st = _stat(pid)
+    return st is not None and st[1] != "Z"
+
+
 class Driver:
-    """The driver process (WebKitWebDriver by default) on a free port, in its own process group."""
+    """The driver process (WebKitWebDriver by default) on a free port, in its own process group. Stopping it kills
+    the group and every process found below the driver, even one that left the group (a browser calling setsid)."""
 
     def __init__(self, argv=("WebKitWebDriver",), extra=()):
         self.argv, self.extra, self.proc = list(argv), list(extra), None
+        self.spawned = set()   # every process seen below the driver, for `leftovers`
         self.port = free_port()
         self.url = f"http://127.0.0.1:{self.port}"
 
@@ -95,9 +131,11 @@ class Driver:
         raise RuntimeError(f"{self.argv[0]} did not answer on port {self.port} within {timeout}s")
 
     def stop(self):
-        """Kills the whole process group (the driver and any browser it started), then reaps the driver."""
+        """Kills the whole process group (the driver and any browser it started) and every process below the
+        driver, then reaps the driver."""
         if self.proc is None:
             return
+        self.spawned.update(descendants(self.proc.pid))
         for sig in (signal.SIGTERM, signal.SIGKILL):
             try:
                 os.killpg(self.proc.pid, sig)
@@ -112,7 +150,27 @@ class Driver:
             except ProcessLookupError:
                 pass
             break
+        for sig in (signal.SIGTERM, signal.SIGKILL):
+            left = self.leftovers()
+            for pid in left:
+                try:
+                    os.kill(pid, sig)
+                except ProcessLookupError:
+                    pass
+            deadline = time.time() + 3
+            while left and time.time() < deadline:
+                left = [p for p in left if alive(p)]
+                time.sleep(0.05)
         self.proc = None
+
+    def note_children(self):
+        """Records the processes below the driver now (call while a browser is open)."""
+        if self.proc is not None:
+            self.spawned.update(descendants(self.proc.pid))
+
+    def leftovers(self):
+        """The processes ever seen below the driver that are still alive."""
+        return sorted(p for p in self.spawned if alive(p))
 
     def __enter__(self):
         return self.start()
@@ -129,8 +187,8 @@ class Session:
         self.base = f"{driver_url}/session/{created['sessionId']}"
         self.capabilities = created.get("capabilities", {})
 
-    def call(self, method, path, body=None):
-        return request(self.base + path, method, body if body is not None or method != "POST" else {})
+    def call(self, method, path, body=None, timeout=120):
+        return request(self.base + path, method, body if body is not None or method != "POST" else {}, timeout)
 
     def get(self, url):
         self.call("POST", "/url", {"url": url})
@@ -175,14 +233,16 @@ class Session:
         self.call("DELETE", "/actions")
 
     def wait(self, script, *args, timeout=5.0, message=None):
-        """Polls `script` (a function body returning truthy when done) until it holds; returns its value."""
+        """Polls `script` (a function body returning truthy when done) until it holds; returns its value. `message`
+        may be a function, called only on a timeout, so it describes the state then."""
         deadline, value = time.time() + timeout, None
         while True:
             value = self.execute(script, *args)
             if value:
                 return value
             if time.time() > deadline:
-                raise AssertionError(message or f"timed out after {timeout}s waiting for: {script}")
+                raise AssertionError((message() if callable(message) else message)
+                                     or f"timed out after {timeout}s waiting for: {script}")
             time.sleep(0.05)
 
     def window(self, width, height):
@@ -196,6 +256,6 @@ class Session:
 
     def close(self):
         try:
-            self.call("DELETE", "")
+            self.call("DELETE", "", timeout=5)
         except (OSError, WebDriverError):
             pass

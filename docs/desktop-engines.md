@@ -72,11 +72,15 @@ each ported from a browser suite) through it:
 
 It needs no Python packages: `tests/desktop/webdriver.py` is a small WebDriver client on the standard library. The
 gallery is built and served as the browser harness serves it (a release web build; `GALLERY_URL` and
-`ATELIER_UI_TARGET_DIR` work the same). If WebKitWebDriver, MiniBrowser or a display (`DISPLAY` or `WAYLAND_DISPLAY`)
-is missing, it says which and exits 2; it never passes silently. MiniBrowser opens real windows on the display, one
-per check. `ATELIER_WEBKITWEBDRIVER` and `ATELIER_MINIBROWSER` pick other binaries, and a failing check saves a
-screenshot to `ATELIER_WEBKIT_SHOTS` (default: a new temp directory, printed with the failure). The driver's process
-group is killed when the run ends, so no browser is left behind.
+`ATELIER_UI_TARGET_DIR` work the same). Exit status: 0 when every check passes, 1 when a check fails, 2 when a
+prerequisite is missing. Prerequisites are WebKitWebDriver, MiniBrowser, a display (`DISPLAY` or `WAYLAND_DISPLAY`),
+a gallery build that works (`dx` present and the build passing), a driver that starts, and a first browser session.
+It says which one is missing, never counts it as a check failure, and never passes silently. MiniBrowser opens real
+windows on the display, one per check. `ATELIER_WEBKITWEBDRIVER` and `ATELIER_MINIBROWSER` pick other binaries, and
+a failing check saves a screenshot to `ATELIER_WEBKIT_SHOTS` (default: a temp directory made on the first failure,
+printed with it). When the run ends, the driver's process group is killed, and so is every process ever seen below
+the driver (MiniBrowser, its WebKit processes and their bwrap sandboxes), even one that left the group. If any of
+those, or any MiniBrowser in automation mode, is still running afterwards, the run reports a `teardown` failure.
 
 How it differs from the Playwright harness:
 
@@ -90,15 +94,20 @@ How it differs from the Playwright harness:
 - Keys and clicks are real: W3C key actions reach the page as trusted events with the right modifiers, and element
   clicks are pointer clicks at the element's centre.
 - Clipboard: the gallery is served from 127.0.0.1, a secure context, so `navigator.clipboard.writeText` exists and
-  resolves after a click. The copy check uses the real clipboard and falls back to the stub (and records that) only
-  if the engine refuses.
+  would write to the desktop's real clipboard. The copy check therefore installs the clipboard stub before its first
+  click, so it never touches the user's clipboard, and asserts the stub got the link. It tests a refused copy
+  separately, with a clipboard that rejects and an `execCommand` that fails.
+- Waiting: every wait polls. A page is ready once its heading is there and the DOM has gone 250ms without a change.
+  A state that must not change (a click inside the modal, Escape keeping a choice) must hold for 400ms. A failure
+  message describes the state at the timeout.
+- Requests to the driver and the gallery ignore `http_proxy` and its kin.
 
 ### Status: system webkit2gtk
 
 Engine: webkit2gtk-4.1 2.52.5 (Arch package 2.52.5-2) through WebKitWebDriver, MiniBrowser `--automation`; user
 agent `Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/60.5 Safari/605.1.15`.
 `WebKitWebDriver --version` prints only its usage, so the version is the session's `browserVersion`. Run on Arch
-Linux, November 2026, three full runs in a row, all passing.
+Linux, November 2026: several full runs in a row, all passing.
 
 | Check | Ported from | Result | Notes |
 | --- | --- | --- | --- |
@@ -110,7 +119,7 @@ Linux, November 2026, three full runs in a row, all passing.
 | rating | test_rating | pass | includes the half-star steps |
 | accordion | test_widgets.Accordion | pass | |
 | command_palette | test_navigation (gallery search) | pass | Ctrl+K opens it, typing filters, Enter goes to the entry |
-| copy_button | test_copy_button | pass | the real clipboard: no stub needed |
+| copy_button | test_copy_button | pass | a stub clipboard (the real one is never touched); a refused copy says to select the text |
 | dropzone | test_dropzone | pass | files chosen through the input (WebDriver send keys on the file input) |
 | tree_view | test_tree_view | pass | |
 | console | (every suite's `pg.errs == []`) | pass | 15 pages, no page error, rejection or console.error |
