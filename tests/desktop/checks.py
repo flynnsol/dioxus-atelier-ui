@@ -391,6 +391,41 @@ def tree_view(s, base):
     errors(s)
 
 
+def pointer(s, *steps):
+    """Real mouse actions, each ("move", x, y), ("down",) or ("up",) at viewport coordinates. The input state is kept
+    between calls, so a press can be held while the page is checked."""
+    acts = [{"type": "pointerMove", "x": int(st[1]), "y": int(st[2]), "origin": "viewport", "duration": 0} if st[0] == "move"
+            else {"type": "pointerDown" if st[0] == "down" else "pointerUp", "button": 0} for st in steps]
+    s.call("POST", "/actions", {"actions": [{"type": "pointer", "id": "mouse", "parameters": {"pointerType": "mouse"}, "actions": acts}]})
+
+
+def resizable(s, base):
+    """test_resizable (a pointer drag): pressing the handle and moving well off it and the group still resizes, as the
+    pointer is captured; the panel stops at its limit, and after the release a move changes nothing."""
+    split, handle, panel = "#editor-split", "#editor-split-handle-1", "#editor-split-panel-0"
+    open_page(s, base, "/elements/resizable", ready=f"return !!document.querySelector('{split}[data-ready]')")
+    s.execute("document.querySelector(arguments[0]).scrollIntoView({ block: 'center' })", split)
+    s.wait(quiet(), timeout=10, message="the page kept changing after the scroll")
+    width = f"return document.querySelector('{panel}').getBoundingClientRect().width"
+    before = s.execute(width)
+    x, y = s.execute("const r = document.querySelector(arguments[0]).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]", handle)
+    try:
+        pointer(s, ("move", x, y), ("down",))
+        until_attr(s, split, "data-dragging", "true", "pressing the handle starts a drag")
+        pointer(s, *[("move", x + 20 * k, y + 40 * k) for k in range(1, 6)])
+        until(s, f"{width} > arguments[0] + 97", before, message=lambda: f"panel 0 is {s.execute(width)}px, was {before}px (want +100)")
+        check(s.execute(width) < before + 103, f"panel 0 grew past the pointer: {s.execute(width)}px from {before}px")
+        pointer(s, ("move", max(1, x - 400), y))
+        until_attr(s, handle, "aria-valuenow", "10", "dragged past the left, Files stops at its 10% minimum")
+        pointer(s, ("up",))
+        until(s, f"return !document.querySelector('{split}').hasAttribute('data-dragging')", message="the release does not end the drag")
+        pointer(s, ("move", x + 300, y))
+        still(s, handle, "aria-valuenow", "10", "a move after the release changed the size")
+    finally:
+        s.call("DELETE", "/actions")
+    errors(s)
+
+
 # Pages for the console and sideways checks: Home, the pages above, and a few wide or dense demos.
 PAGES = ("/", "/widgets/modal", "/elements/dropdown-menu", "/elements/select", "/elements/combobox", "/widgets/tabs",
          "/elements/rating", "/widgets/accordion-group", "/elements/command-palette", "/elements/copy-button",
@@ -469,6 +504,7 @@ CHECKS = [
     ("copy_button", "CopyButton: copies into a stub clipboard, back to idle; a refused copy says so", copy_button),
     ("dropzone", "Dropzone: choose files through the input, limits and reasons", dropzone),
     ("tree_view", "TreeView: arrows, Home/End, Right/Left, Enter", tree_view),
+    ("resizable", "Resizable: a real pointer drag, captured off the handle, stops at the limit, ends on release", resizable),
     ("console", f"{len(PAGES)} pages load without errors", console),
     ("sideways", f"No sideways scroll at 390 and 1280 ({len(PAGES)} pages)", sideways),
 ]

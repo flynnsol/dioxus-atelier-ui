@@ -10,7 +10,8 @@ How it was found: a grep of `crates/atelier-ui/src` for `target_arch`, `web_sys`
 `ResizeObserver`/`MutationObserver`/`IntersectionObserver` and `performance`.
 
 "Window" means the real desktop window: `cargo test -p desktop-smoke` (`tests/launch.rs`) opens it, and the page must
-reach each named end state in `END_STATES` (`crates/desktop-smoke/src/lib.rs`) with no clicks or keys. "Lib test"
+reach each named end state in `END_STATES` (`crates/desktop-smoke/src/lib.rs`) with no clicks or keys; an end state
+that needs a pointer dispatches script-made pointer events from inside the webview itself. "Lib test"
 means a native unit or `dioxus-ssr` test in the library.
 
 ## Rust paths that are wasm-only
@@ -26,7 +27,7 @@ means a native unit or `dioxus-ssr` test in the library.
 | `elements/drawer.rs` `size()` | The panel's size via web-sys | 0, so a drag on the handle closes the Drawer only as a flick (≥ 0.5 px/ms), not past a third of the panel. The close button, Escape and the backdrop work as before | Read from the code; DAU-196 (touch and drag) |
 | `widgets/modal.rs` `use_native_dialog` (Modal, Drawer, AlertDialog) | `showModal()`, `close()` and the `close` listener via web-sys | Was a no-op: **no Modal, Drawer or AlertDialog ever opened on desktop.** **Fixed:** off the web renderer, scripts in the webview open and close the `<dialog>`, found by a `data-dialog` key that only non-web builds render. The key is a process-wide counter, not the scope id, because scope ids are reused once a scope drops. Nothing is sent until the dialog's `onmounted` arrives. From then on, a listener reports a native `close` to the owner, as `report_close` does on the web. On unmount, a script removes the listener and then closes the dialog if it is still open. The webview's own top layer and focus handling apply. The extra Tab wrap stays web-only | Lib tests `off_the_web_renderer_the_webview_opens_and_closes_the_dialog`, `on_unmount_the_listener_goes_before_the_dialog_closes`, `dialog_keys_are_never_reused`, `a_dialog_that_never_mounted_unmounts_quietly`, `off_the_web_renderer_every_native_dialog_carries_the_key_the_scripts_find_it_by`; window `modal-opens` (an open-on-load Modal). Closing, the `close` report and unmounting are not checked in the window (interaction) |
 | `widgets/carousel.rs` `capture_pointer` | Pointer capture via web-sys | No capture, so a swipe that ends off the track is missed. The buttons, the keys and the active slide work as before | Window `carousel-active`; swipe left to DAU-196 |
-| `elements/resizable.rs` `pair_px`, `capture` | Panel sizes and pointer capture via web-sys | `pair_px` is 0, so `resizable_drag` keeps the start size: **pointer drags do not resize on desktop**. The keys (arrows, Home, End) still do | Read from the code (`resizable_drag` returns `start` unmeasured); DAU-196 |
+| `elements/resizable.rs` `pair_px`, `capture` | Panel sizes and pointer capture via web-sys | `pair_px` was 0, so `resizable_drag` kept the start size: pointer drags did not resize on desktop. **Fixed:** off the web renderer, pressing a handle sends one script (`PAIR_SCRIPT`) that captures the pointer on the handle and answers the two panels' length along the split; the answer goes into the drag in progress. Moves before it arrives keep the start size and the next one catches up, as each is measured from the press. The keys work as before | Lib test `off_the_web_the_webview_captures_the_pointer_and_measures_the_two_panels_along_the_split`; window `resizable-drag` (the check presses the handle and moves 80px from inside the webview; the panel must grow by exactly 80px in percent of the pair, and the release must end the drag). Capture itself cannot be shown with script-made events; `tests/desktop/run_webkit.py resizable` drags the web gallery's handle well off it with real WebDriver pointer actions on the system WebKit (the web path) |
 | `elements/hover_card.rs` `wide()` | `matchMedia('(min-width: 48rem)')` via web-sys | `false`, so a mouse hover never opens a HoverCard on desktop. Focus and tap still do | Read from the code; DAU-196 (needs an async check that does not race pointer-leave) |
 | `elements/dropdown_menu.rs` `dom_items` | Reads the menu's items from the DOM via web-sys | Empty, so **arrow keys, Home, End and type-ahead do nothing inside an open DropdownMenu on desktop**. Opening by key still focuses the first item (`focus_now` falls back to the focus script) | Read from the code; DAU-196 (keyboard) |
 | `elements/dropdown_menu.rs` `pointer_moved` | Reads `data-pointer` via web-sys | `false`, so hovering an item does not move focus to it. Clicks work | Read from the code; DAU-196 |
@@ -67,7 +68,7 @@ script that only records what it is asked to open, so no browser ever opened.
 
 ## Not covered here
 
-- Everything marked DAU-196 above: pointer drags and capture (Resizable, Carousel swipe, Drawer handle), hover
+- Everything marked DAU-196 above: pointer drags and capture (Carousel swipe, Drawer handle), hover
   (HoverCard, DropdownMenu), keyboard inside DropdownMenu, right-to-left arrows, focus timing, and the clipboard.
 - macOS (WKWebView) and Windows (WebView2): only Linux with WebKitGTK was run.
 - Fonts and stylesheets loaded through `asset!` in a `dx`-bundled desktop app.

@@ -37,6 +37,7 @@ pub const SECTIONS: &[(&str, &str)] = &[
     ("marquee", r#"class="marquee""#),
     ("carousel", r#"aria-roledescription="carousel""#),
     ("sidebar", r#"class="sidebar-nav""#),
+    ("resizable", r#"class="resizable resizable--horizontal""#),
 ];
 
 /// Link clicks in the desktop window (docs/desktop-fallbacks.md, DAU-206): dioxus-desktop hands every link click to
@@ -230,6 +231,20 @@ pub const END_STATES: &[(&str, &str)] = &[
             a.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })); svg.remove(); s.at = Date.now(); s.step = 1; return false; } \
         return Date.now() - s.at > 500 && document.documentElement.dataset.opened === 'https://atelier.example/docs https://atelier.example/blog https://atelier.example/svg' \
             && location.hash === '#smoke' && location.pathname === s.path; })()"),
+    // Measuring the panels is web-sys on the web; on desktop it goes through the webview. The check itself presses
+    // the handle and moves the pointer 80px right (a poll at a time, until the measurement has arrived), so the
+    // panel before it must grow by exactly 80px in percent of the two panels, and the drag must end on release.
+    ("resizable-drag", "(() => { const h = q('resizable', '.resizable-handle'), s = window.__smokeDrag ??= {}; \
+        if (!h || !h.offsetWidth || !q('resizable', '.resizable[data-ready]')) return false; \
+        const send = (type) => h.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 1, \
+          pointerType: 'mouse', isPrimary: true, button: type === 'pointermove' ? -1 : 0, buttons: type === 'pointerup' ? 0 : 1, \
+          clientX: s.x + (type === 'pointerdown' ? 0 : 80), clientY: s.y })); \
+        if (s.want === undefined) { const r = h.getBoundingClientRect(), w = (i) => q('resizable', `#smoke-split-panel-${i}`).getBoundingClientRect().width; \
+          Object.assign(s, { x: r.left + r.width / 2, y: r.top + r.height / 2, want: String(Math.round(50 + 8000 / (w(0) + w(1)))) }); \
+          send('pointerdown'); return false; } \
+        if (!s.done && h.getAttribute('aria-valuenow') !== s.want) { send('pointermove'); return false; } \
+        if (!s.done) { send('pointerup'); s.done = true; } \
+        return h.getAttribute('aria-valuenow') === s.want && !q('resizable', '.resizable[data-dragging]'); })()"),
 ];
 
 /// The script the binary runs in the webview once the page is up: how many sections hold their marker, whether
@@ -454,6 +469,13 @@ fn Navigation() -> Element {
             // Read by `links-stay-in-window`: two off-origin links, another app path and the top of the page.
             p { a { href: "https://atelier.example/docs", "Docs " } a { href: "https://atelier.example/blog", target: "_blank", rel: "noopener", "Blog " }
                 a { href: "/elsewhere", "Elsewhere " } a { href: "#smoke", "Back to the top" } }
+        }
+        // Dragged by the `resizable-drag` end state.
+        Smoke { name: "resizable",
+            Resizable { id: "smoke-split", default_sizes: vec![50.0, 50.0],
+                ResizablePanel { label: "Files", p { "Files" } }
+                ResizablePanel { label: "Editor", p { "Editor" } }
+            }
         }
     }
 }

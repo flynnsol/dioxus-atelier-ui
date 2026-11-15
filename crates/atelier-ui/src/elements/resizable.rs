@@ -238,12 +238,37 @@ impl Group {
         let _ = handle;
         0.0
     }
+    /// Off the web renderer (desktop), where [`Group::pair_px`] is 0: the webview captures the pointer on `handle`
+    /// and measures its two panels, and the answer goes into the drag in progress, if it is still that handle's. Moves
+    /// before it arrives keep the start size; the next one after it catches up, as it is measured from the press.
+    #[cfg(not(all(target_arch = "wasm32", feature = "web")))]
+    fn measure_in_webview(&self, handle: usize, pointer: i32) {
+        let vertical = self.orientation == ResizableOrientation::Vertical;
+        let eval = document::eval(PAIR_SCRIPT);
+        let _ = eval.send((self.handle(handle), self.panel(handle - 1), self.panel(handle), pointer, vertical));
+        let drag = self.drag.clone();
+        spawn(async move {
+            let Ok(px) = eval.join::<f64>().await else { return };
+            if let Some(d) = drag.get().filter(|d| d.handle == handle) {
+                drag.set(Some(Drag { pair_px: px, ..d }));
+            }
+        });
+    }
     /// Whether handle `i` runs right to left now, read from its computed style when the event happens (so a `dir`
     /// set or changed later counts); false outside the web renderer.
     fn rtl(&self, i: usize) -> bool {
         super::menu_core::is_rtl(&self.handle(i))
     }
 }
+
+/// Off the web renderer: given the handle's id, the ids of the panels before and after it, the pointer's id and
+/// whether the split is vertical, capture the pointer on the handle (as [`capture`] does on the web) and answer the two
+/// panels' length along the split in pixels.
+#[cfg_attr(all(target_arch = "wasm32", feature = "web"), allow(dead_code))]
+const PAIR_SCRIPT: &str = "const [h, a, b, pointer, vertical] = await dioxus.recv(); \
+    try { document.getElementById(h)?.setPointerCapture(pointer); } catch (_) {} \
+    const len = (id) => { const r = document.getElementById(id)?.getBoundingClientRect(); return r ? (vertical ? r.height : r.width) : 0; }; \
+    return len(a) + len(b);";
 
 /// Keep the pointer's moves and release on the handle it pressed, wherever it goes.
 fn capture(_e: &PointerEvent) {
@@ -279,8 +304,8 @@ fn capture(_e: &PointerEvent) {
 ///
 /// Limitations: panels are counted as they first render, so keep the set of panels fixed; the sizes are right on the
 /// first render (and on the server) when every panel has one, otherwise the panels without one get their share once
-/// mounted. Outside the web renderer the pointer cannot be measured, so there the handles move by keyboard only.
-/// There is no Enter to collapse a panel.
+/// mounted. Off the web renderer (desktop) the webview measures the panels and captures the pointer when a handle is
+/// pressed, so a drag moves once that answer arrives. There is no Enter to collapse a panel.
 #[component]
 pub fn Resizable(
     /// The group's id, and the prefix of every other id: panel `n` (counted from 0) is `{id}-panel-{n}` and the handle
@@ -433,6 +458,8 @@ pub fn ResizablePanel(
                     capture(&e);
                     let rtl = down.rtl(i) && down.orientation == ResizableOrientation::Horizontal;
                     down.drag.set(Some(Drag { handle: i, pos: down.along(&e), start: now[i - 1], pair_px: down.pair_px(i), pair_pct: now[i - 1] + now[i], rtl }));
+                    #[cfg(not(all(target_arch = "wasm32", feature = "web")))]
+                    down.measure_in_webview(i, e.pointer_id());
                     let mut dragging = down.dragging;
                     dragging.set(true);
                 },
@@ -572,6 +599,14 @@ mod tests {
         assert_eq!(resizable_drag(30.0, 800.0, 80.0, -100.0), 20.0);
         assert_eq!(resizable_drag(30.0, 0.0, 80.0, 50.0), 30.0, "nothing measured: no move");
         assert_eq!(resizable_drag(30.0, f64::NAN, 80.0, 50.0), 30.0);
+    }
+
+    #[test]
+    fn off_the_web_the_webview_captures_the_pointer_and_measures_the_two_panels_along_the_split() {
+        for part in ["await dioxus.recv()", "setPointerCapture(pointer)", "getBoundingClientRect()", "vertical ? r.height : r.width", "return len(a) + len(b)"] {
+            assert!(PAIR_SCRIPT.contains(part), "{part} missing from {PAIR_SCRIPT}");
+        }
+        assert!(PAIR_SCRIPT.contains("try {"), "a pointer that is gone must not stop the measuring");
     }
 
     fn sample() -> Element {
