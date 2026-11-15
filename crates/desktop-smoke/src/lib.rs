@@ -39,6 +39,7 @@ pub const SECTIONS: &[(&str, &str)] = &[
     ("sidebar", r#"class="sidebar-nav""#),
     ("resizable", r#"class="resizable resizable--horizontal""#),
     ("pointer-vars", r#"class="spotlight card""#),
+    ("drawer", r#"<dialog class="drawer drawer--end""#),
 ];
 
 /// Link clicks in the desktop window (docs/desktop-fallbacks.md, DAU-206): dioxus-desktop hands every link click to
@@ -273,6 +274,17 @@ pub const END_STATES: &[(&str, &str)] = &[
         if (!done) e.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerId: 1, pointerType: 'mouse', \
           isPrimary: true, clientX: Math.round(r.left + r.width / 4), clientY: Math.round(r.top + r.height * 3 / 4) })); \
         return done; })()"),
+    // The Drawer's size is web-sys on the web; on desktop the webview measures it when the handle is pressed. The
+    // check presses the open-on-load Drawer's handle, waits 1.5s and releases a third of the panel plus 20px towards
+    // its edge: far too slow for a flick, so only the measured size can close it.
+    ("drawer-drag", "(() => { const d = q('drawer', 'dialog.drawer'), s = window.__smokeDrawer ??= {}; if (!d) return false; \
+        const send = (type, dx) => s.h.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 3, \
+          pointerType: 'touch', isPrimary: true, button: 0, buttons: type === 'pointerup' ? 0 : 1, clientX: s.x + dx, clientY: s.y })); \
+        if (!s.t) { const h = d.querySelector('.drawer-handle'); if (!d.open || !h) return false; const r = h.getBoundingClientRect(); \
+          Object.assign(s, { h, x: r.left + r.width / 2, y: r.top + r.height / 2, far: d.getBoundingClientRect().width / 3 + 20, t: Date.now() }); \
+          send('pointerdown', 0); return false; } \
+        if (!s.up) { if (Date.now() - s.t < 1500) return false; send('pointerup', s.far); s.up = true; } \
+        return !d.open; })()"),
 ];
 
 /// The script the binary runs in the webview once the page is up: how many sections hold their marker, whether
@@ -370,6 +382,7 @@ fn Elements() -> Element {
 fn Overlays() -> Element {
     let mut modal_open = use_signal(|| false);
     let shown_modal = use_signal(|| true);
+    let mut shown_drawer = use_signal(|| true);
     let mut palette_open = use_signal(|| false);
     let mut ran = use_signal(String::new);
     let groups = vec![
@@ -393,6 +406,10 @@ fn Overlays() -> Element {
         // Open from the start, so the window shows that a dialog opens on desktop without a click.
         Smoke { name: "modal-open",
             Modal { open: shown_modal, title: "Opened on load", p { "Close it to see the page." } }
+        }
+        // Open from the start, and dragged closed by the `drawer-drag` end state.
+        Smoke { name: "drawer",
+            Drawer { open: shown_drawer(), onclose: move |_| shown_drawer.set(false), label: "Opened on load", p { "Drag the handle." } }
         }
         Smoke { name: "popover",
             Popover { label: "Share this page", trigger: rsx! { "Share" }, p { "Anyone with the link can view this page." } }

@@ -39,6 +39,13 @@ pub fn should_close(distance: f64, size: f64, velocity: f64) -> bool {
     (size > 0.0 && distance >= size / 3.0) || velocity >= 0.5
 }
 
+/// Off the web renderer (desktop), where the panel cannot be measured from Rust: given the dialog's key (its
+/// `data-dialog`) and whether it slides sideways, the script answers the panel's depth in pixels (0 when it is gone).
+#[cfg_attr(all(target_arch = "wasm32", feature = "web"), allow(dead_code))]
+const SIZE_SCRIPT: &str = "const [key, across] = await dioxus.recv(); \
+    const r = document.querySelector(`dialog[data-dialog=\"${CSS.escape(key)}\"]`)?.getBoundingClientRect(); \
+    return r ? (across ? r.width : r.height) : 0;";
+
 /// A modal panel from one edge: `Drawer { open, onclose, side: DrawerSide::Start, label: "Menu", .. }`.
 ///
 /// `open` is the single source of truth; Escape, a click on the backdrop, the close button and a
@@ -57,13 +64,37 @@ pub fn Drawer(
     let mut start = use_signal(|| None::<(f64, f64, f64)>);
     let mut drag = use_signal(|| 0.0f64);
     let dialog = use_native_dialog(open, onclose);
+    let across = matches!(side, DrawerSide::Start | DrawerSide::End);
+    // Off the web renderer: the panel's size, asked of the webview when the handle is pressed (0 until it answers).
+    let measured = use_signal(|| 0.0f64);
     let size = move || -> f64 {
         #[cfg(all(target_arch = "wasm32", feature = "web"))]
         if let Some(d) = dialog.element() {
             let r = d.get_bounding_client_rect();
-            return if matches!(side, DrawerSide::Start | DrawerSide::End) { r.width() } else { r.height() };
+            return if across { r.width() } else { r.height() };
+        }
+        #[cfg(all(target_arch = "wasm32", feature = "web"))]
+        let _ = measured;
+        #[cfg(not(all(target_arch = "wasm32", feature = "web")))]
+        if *measured.peek() > 0.0 {
+            return *measured.peek();
         }
         0.0
+    };
+    // A release before the answer arrives closes only on a flick, as an unmeasured panel always did.
+    let measure = move || {
+        #[cfg(not(all(target_arch = "wasm32", feature = "web")))]
+        if let Some(key) = dialog.key() {
+            let mut measured = measured;
+            measured.set(0.0);
+            let eval = document::eval(SIZE_SCRIPT);
+            let _ = eval.send((key, across));
+            spawn(async move {
+                if let Ok(px) = eval.join::<f64>().await {
+                    measured.set(px);
+                }
+            });
+        }
     };
 
     let edge = match side {
@@ -110,6 +141,7 @@ pub fn Drawer(
                     onpointerdown: move |e| {
                         let p = e.client_coordinates();
                         start.set(Some((p.x, p.y, now_ms())));
+                        measure();
                     },
                     onpointermove: move |e| {
                         if let Some((x, y, _)) = start() {
@@ -211,6 +243,19 @@ mod tests {
         assert!(should_close(30.0, 300.0, 0.8), "a flick closes");
         assert!(!should_close(4.0, 300.0, 2.0), "a tap with jitter is not a flick");
         assert!(!should_close(0.0, 0.0, 0.0), "an unmeasured panel stays open");
+    }
+
+    #[test]
+    fn off_the_web_renderer_the_webview_measures_the_panel_along_its_slide_when_the_handle_is_pressed() {
+        for part in ["await dioxus.recv()", "dialog[data-dialog=", "CSS.escape(key)", "getBoundingClientRect()", "across ? r.width : r.height", ": 0"] {
+            assert!(SIZE_SCRIPT.contains(part), "{part} missing from {SIZE_SCRIPT}");
+        }
+        // With the measured size, a slow drag past a third closes; unmeasured, only a flick does.
+        assert!(should_close(150.0, 420.0, 0.1) && !should_close(150.0, 0.0, 0.1));
+        fn app() -> Element {
+            rsx! { Drawer { open: false, onclose: |_| {}, label: "K", "k" } }
+        }
+        assert!(render(app).contains(r#"data-dialog="atelier-dialog-"#), "the script finds the panel by its key");
     }
 
     #[test]
