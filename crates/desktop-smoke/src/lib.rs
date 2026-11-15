@@ -296,17 +296,21 @@ pub const END_STATES: &[(&str, &str)] = &[
         () => at(0) && key('ArrowDown'), () => at(1) && key('d'), () => at(2) && hover(0), \
         () => at(2) && (document.getElementById(m).dataset.pointer = 'moved', hover(0)), () => at(0)]; \
         if (s.step < steps.length && steps[s.step]() !== false) s.step += 1; return s.step === steps.length; })()"),
-    // DAU-199: off the browser each component reads its direction from the webview once, on mount. A few polls in
-    // (so the reads are back), Left goes once to each right-to-left part; mirrored, it moves forward.
-    ("rtl-arrows", "(() => { const s = window.__smokeRtl ??= { n: 0 }, el = (id) => document.getElementById(id); \
-        if (++s.n === 5) for (const id of ['smoke-rtl-rating-2', 'smoke-rtl-tree-item-src', 'smoke-rtl-bar-trigger-0']) \
-        el(id).dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })); \
-        return s.n > 5 && el('smoke-rtl-rating-3')?.getAttribute('aria-checked') === 'true' \
-        && el('smoke-rtl-tree-item-main')?.tabIndex === 0 && el('smoke-rtl-bar-trigger-1')?.tabIndex === 0; })()"),
+    // DAU-199: off the browser each component reads its direction from the webview once, on mount, and marks the
+    // element (`data-direction`) once Rust holds the answer. When all four are marked, Left goes once to each
+    // right-to-left part; mirrored, it moves forward (the Resizable's first panel grows).
+    ("rtl-arrows", "(() => { const s = window.__smokeRtl ??= {}, el = (id) => document.getElementById(id); \
+        if (!s.sent) { if (!['rating', 'tree', 'bar', 'split-handle-1'].every((p) => el(`smoke-rtl-${p}`)?.dataset.direction)) return false; \
+        s.sent = true; for (const id of ['smoke-rtl-rating-2', 'smoke-rtl-tree-item-src', 'smoke-rtl-bar-trigger-0', 'smoke-rtl-split-handle-1']) \
+        el(id).dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })); return false; } \
+        return el('smoke-rtl-rating-3')?.getAttribute('aria-checked') === 'true' && el('smoke-rtl-tree-item-main')?.tabIndex === 0 \
+        && el('smoke-rtl-bar-trigger-1')?.tabIndex === 0 && +el('smoke-rtl-split-handle-1')?.getAttribute('aria-valuenow') > 50; })()"),
     // DAU-200: from 48rem a mouse opens a HoverCard, the width read from the webview ahead of the pointer. A mouse
     // that enters and leaves at once must not open it (no answer arriving after the leave); one that stays must.
+    // It starts counting once the window is wide (after the page's resize), so the card's answer is in by the moves.
     ("hover-card-opens", "(() => { const s = window.__smokeHover ??= { n: 0 }, w = document.getElementById('smoke-hover'), \
-        move = (type) => w.dispatchEvent(new PointerEvent(type, { pointerType: 'mouse' })); s.n += 1; \
+        move = (type) => w.dispatchEvent(new PointerEvent(type, { pointerType: 'mouse' })); \
+        if (!matchMedia('(min-width: 48rem)').matches) return false; s.n += 1; \
         if (s.n === 3) { move('pointerenter'); move('pointerleave'); } \
         if (s.n === 6) { s.passed = w.dataset.state === 'closed'; move('pointerenter'); } \
         return s.n > 6 && s.passed && w.dataset.state === 'open' && matchMedia('(min-width: 48rem)').matches; })()"),
@@ -461,6 +465,10 @@ fn Overlays() -> Element {
                         }
                         Menubar { id: "smoke-rtl-bar", label: "Mirrored",
                             menus: ["File", "Edit", "View"].map(|m| MenubarMenu::new(m, vec![MenubarItem::action(m, m)])).to_vec(),
+                        }
+                        Resizable { id: "smoke-rtl-split",
+                            ResizablePanel { label: "Files", p { "Files" } }
+                            ResizablePanel { label: "Editor", p { "Editor" } }
                         }
                     }
                 }

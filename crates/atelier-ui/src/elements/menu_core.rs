@@ -164,7 +164,10 @@ pub(crate) fn is_rtl(id: &str) -> bool {
             let (id, script) = (id.to_string(), direction_script(id));
             spawn(async move {
                 match document::eval(&script).join::<bool>().await {
-                    Ok(rtl) => DIRECTIONS.with_borrow_mut(|d| d.learn(&id, rtl)),
+                    Ok(rtl) => {
+                        DIRECTIONS.with_borrow_mut(|d| d.learn(&id, rtl));
+                        document::eval(&direction_mark_script(&id, rtl));
+                    }
                     Err(_) => DIRECTIONS.with_borrow_mut(|d| d.forget(&id)),
                 }
             });
@@ -193,6 +196,13 @@ pub(crate) fn use_direction(id: &str) {
 #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 fn direction_script(id: &str) -> String {
     format!("const e = document.getElementById('{}'); return !!e && getComputedStyle(e).direction === 'rtl';", js_str(id))
+}
+
+/// Marks the element `id` with the direction Rust now holds for it (`data-direction`, off the browser only), so a
+/// check in the webview can wait for the answer instead of guessing how long it takes.
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+fn direction_mark_script(id: &str, rtl: bool) -> String {
+    format!("document.getElementById('{}')?.setAttribute('data-direction', '{}');", js_str(id), if rtl { "rtl" } else { "ltr" })
 }
 
 /// The directions read off the browser, by element id: `Some` once read, `None` while a read is under way.
@@ -351,6 +361,8 @@ mod tests {
         assert_eq!(d.lookup("bar"), (false, true), "forgotten (unmounted, or the read failed): read again");
         let script = direction_script("a'b");
         assert!(script.contains(r"getElementById('a\'b')") && script.contains("direction === 'rtl'") && script.starts_with("const e"), "{script}");
+        assert_eq!(direction_mark_script("a'b", true), r"document.getElementById('a\'b')?.setAttribute('data-direction', 'rtl');");
+        assert!(direction_mark_script("x", false).contains("'ltr'"));
     }
 
     #[test]

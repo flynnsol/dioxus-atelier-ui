@@ -255,7 +255,7 @@ impl Group {
         });
     }
     /// Whether handle `i` runs right to left now, read from its computed style when the event happens (so a `dir`
-    /// set or changed later counts); false outside the web renderer.
+    /// set or changed later counts); off the browser, the direction read on mount (`is_rtl`).
     fn rtl(&self, i: usize) -> bool {
         super::menu_core::is_rtl(&self.handle(i))
     }
@@ -397,6 +397,7 @@ pub fn ResizablePanel(
         group.panels.borrow_mut().push((String::new(), 0.0, 100.0));
         group.count.replace(group.count.get() + 1)
     });
+    super::menu_core::use_direction(&group.handle(i));
     // From the props on every render, so a changed label or limit counts.
     group.panels.borrow_mut()[i] = (label, min_size, max_size);
     let sizes = group.sizes(true);
