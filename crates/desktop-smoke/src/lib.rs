@@ -287,9 +287,12 @@ pub const END_STATES: &[(&str, &str)] = &[
         return !d.open; })()"),
     // DAU-198: inside an open DropdownMenu the keys and hover read the items and `data-pointer` from the webview.
     // Each poll checks where focus landed after the last step, then takes the next: open, End, Home, Down, type `d`,
-    // an unmarked hover (ignored), then a marked one.
+    // an unmarked hover (ignored), then a marked one. It starts 500ms after `palette-ime-enter` is done and its dialog
+    // has closed: while that dialog is open the Modal holding this menu is inert, and as it closes it moves focus.
     ("dropdown-menu-keys", "(() => { const s = window.__smokeKeys ??= { step: 0 }, m = 'smoke-keys-menu', \
-        at = (n) => document.activeElement?.id === `${m}-item-${n}`, item = (n) => document.getElementById(`${m}-item-${n}`), \
+        free = (window.__smokeIme?.step ?? 3) === 3 && [...document.querySelectorAll('dialog[open]')].every((d) => d.closest('[data-smoke=\"modal-open\"]')); \
+        if (s.step === 0) { s.since = free ? (s.since ?? Date.now()) : undefined; if (!free || Date.now() - s.since < 500) return false; } \
+        const at = (n) => document.activeElement?.id === `${m}-item-${n}`, item = (n) => document.getElementById(`${m}-item-${n}`), \
         key = (k) => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true })), \
         hover = (n) => item(n).dispatchEvent(new PointerEvent('pointermove', { pointerType: 'mouse', bubbles: true })); \
         const steps = [() => q('menu-keys', '#smoke-keys-trigger').click(), () => at(0) && key('End'), () => at(2) && key('Home'), \
