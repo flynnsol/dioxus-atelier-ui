@@ -122,6 +122,7 @@ Linux, November 2026: several full runs in a row, all passing.
 | copy_button | test_copy_button | pass | a stub clipboard (the real one is never touched); a refused copy says to select the text |
 | dropzone | test_dropzone | pass | files chosen through the input (WebDriver send keys on the file input) |
 | tree_view | test_tree_view | pass | |
+| resizable | test_resizable | pass | a real WebDriver pointer drag on the handle, captured off it, stops at the limit and ends on release |
 | hover_card | test_hover_card | pass | a real WebDriver mouse resting on the trigger opens it at 1280 and moving away closes it; at 700 hovering does nothing (the web path; the desktop path is the smoke window's `hover-card-opens`) |
 | console | (every suite's `pg.errs == []`) | pass | 15 pages, no page error, rejection or console.error |
 | sideways | test_widgets.Phone | pass | the same 15 pages at 390 (iframe) and 1280 |
