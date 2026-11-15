@@ -75,24 +75,42 @@ fn the_desktop_window_opens_renders_and_closes() {
 }
 
 /// A `$BROWSER` that only writes down what it is asked to open, so nothing handed to the system opener opens a
-/// browser: the script and its record.
-fn fake_browser() -> (std::path::PathBuf, std::path::PathBuf) {
-    use std::os::unix::fs::PermissionsExt;
-    let dir = std::env::temp_dir().join(format!("desktop-smoke-browser-{}", std::process::id()));
-    let (script, opened) = (dir.join("browser.sh"), dir.join("opened.txt"));
-    std::fs::create_dir_all(&dir).and_then(|_| std::fs::write(&opened, "")).expect("an empty record");
-    std::fs::write(&script, format!("#!/bin/sh\necho \"$@\" >> '{}'\n", opened.display())).expect("the script");
-    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).expect("an executable script");
-    (script, opened)
+/// browser. Its directory goes when this is dropped, a failed assertion included.
+struct FakeBrowser {
+    dir: std::path::PathBuf,
+}
+
+impl FakeBrowser {
+    fn new() -> Self {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("desktop-smoke-browser-{}", std::process::id()));
+        let fake = Self { dir };
+        std::fs::create_dir_all(&fake.dir).and_then(|_| std::fs::write(fake.record(), "")).expect("an empty record");
+        std::fs::write(fake.script(), format!("#!/bin/sh\necho \"$@\" >> '{}'\n", fake.record().display())).expect("the script");
+        std::fs::set_permissions(fake.script(), std::fs::Permissions::from_mode(0o755)).expect("an executable script");
+        fake
+    }
+    fn script(&self) -> std::path::PathBuf {
+        self.dir.join("browser.sh")
+    }
+    fn record(&self) -> std::path::PathBuf {
+        self.dir.join("opened.txt")
+    }
+}
+
+impl Drop for FakeBrowser {
+    fn drop(&mut self) {
+        std::fs::remove_dir_all(&self.dir).ok();
+    }
 }
 
 /// Opens the window in a time zone picked now, checks it closed itself cleanly with a complete report, and returns
 /// its stdout.
 fn launch() -> String {
-    let (browser, opened) = fake_browser();
+    let browser = FakeBrowser::new();
     let mut child = Command::new(env!("CARGO_BIN_EXE_desktop-smoke"))
         .env("ATELIER_SMOKE_EXIT_AFTER_MS", "20000")
-        .env("BROWSER", &browser)
+        .env("BROWSER", browser.script())
         .env("TZ", local_date_is_not_utc(utc_minute()))
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -127,10 +145,15 @@ fn launch() -> String {
     // The desktop fallbacks reached their end states in the real window (docs/desktop-fallbacks.md).
     let ends = desktop_smoke::END_STATES.len();
     assert!(stdout.contains(&format!(" ends={ends}/{ends} missing=-")), "an end state does not hold:\n{stdout}\nstderr:\n{stderr}");
-    assert!(stdout.contains("atelier-smoke: min-size=ok "), "the window went below its minimum size:\n{stdout}\nstderr:\n{stderr}");
+    // Asked to shrink below its minimum, the window kept it. A window manager that ignored the request proves
+    // nothing either way: that is reported past the harness's capture, as the skipped launch is, not failed.
+    if stdout.contains("atelier-smoke: min-size=unverified ") {
+        writeln!(std::io::stderr(), "\nwarning: minimum window size NOT verified (the window manager kept the size)").ok();
+    } else {
+        assert!(stdout.contains("atelier-smoke: min-size=ok "), "the window went below its minimum size:\n{stdout}\nstderr:\n{stderr}");
+    }
     // In smoke mode links are only recorded in the page.
-    let handed = std::fs::read_to_string(&opened).unwrap_or_default();
-    std::fs::remove_dir_all(opened.parent().expect("the temp dir")).ok();
+    let handed = std::fs::read_to_string(browser.record()).unwrap_or_default();
     assert!(handed.is_empty(), "the window handed links to the system opener:\n{handed}");
     stdout
 }

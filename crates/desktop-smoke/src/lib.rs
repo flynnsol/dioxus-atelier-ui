@@ -74,19 +74,29 @@ pub mod links {
     }
 
     /// Installed once by the app: stops dioxus-desktop sending link clicks to the system itself, and sends Rust
-    /// `[href, page]` for each primary click on a link nothing else handled (a router's `Link` prevents the
-    /// default), except a `download` link.
+    /// `[href, page]` as two strings for each primary click on a link nothing else handled (a router's `Link`
+    /// prevents the default), except a `download` link. An SVG link's `href` is an object, so it is resolved from
+    /// its attribute; one that does not resolve is left to the webview.
     pub const LINKS_JS: &str = "if (window.interpreter) window.interpreter.intercept_link_redirects = false; \
         addEventListener('click', (e) => { if (e.defaultPrevented || e.button !== 0) return; \
         const a = e.target instanceof Element ? e.target.closest('a[href]') : null; if (!a || a.hasAttribute('download')) return; \
-        e.preventDefault(); dioxus.send([a.href, location.href]); });";
+        let href; try { href = a instanceof HTMLAnchorElement ? a.href : new URL(a.getAttribute('href'), document.baseURI).href; } catch (_) { return; } \
+        e.preventDefault(); dioxus.send([String(href), String(location.href)]); });";
+
+    /// Whether the link listener should go on after `error`: a payload that did not deserialize is skipped, while
+    /// any other error means the channel is gone.
+    pub fn skip_bad_payload(error: &dioxus::document::EvalError) -> bool {
+        matches!(error, dioxus::document::EvalError::Serialization(_))
+    }
 
     /// Goes to `fragment` without a navigation (which dioxus-desktop blocks once the page has loaded): the address
-    /// gains it, and its element, or the top for an empty one, scrolls into view.
+    /// gains it (no new history entry when it already has it), and its element, or the top for an empty one,
+    /// scrolls into view. A fragment that is not valid percent-encoding is looked up as it is.
     pub fn fragment_script(fragment: &str) -> String {
         format!(
-            "const f = {fragment:?}; history.pushState(null, '', '#' + f); \
-             const t = f && document.getElementById(decodeURIComponent(f)); if (t) t.scrollIntoView(); else if (!f) scrollTo(0, 0);"
+            "const f = {fragment:?}; let id = f; try {{ id = decodeURIComponent(f); }} catch (_) {{}} \
+             if (location.hash !== '#' + f) history.pushState(null, '', '#' + f); \
+             const t = id && document.getElementById(id); if (t) t.scrollIntoView(); else if (!f) scrollTo(0, 0);"
         )
     }
 
@@ -119,10 +129,22 @@ pub mod links {
 
         #[test]
         fn the_scripts_take_over_from_dioxus_and_leave_handled_clicks_alone() {
-            for part in ["intercept_link_redirects = false", "e.defaultPrevented || e.button !== 0", "closest('a[href]')", "hasAttribute('download')", "e.preventDefault(); dioxus.send([a.href, location.href])"] {
+            for part in [
+                "intercept_link_redirects = false",
+                "e.defaultPrevented || e.button !== 0",
+                "closest('a[href]')",
+                "hasAttribute('download')",
+                "a instanceof HTMLAnchorElement ? a.href : new URL(a.getAttribute('href'), document.baseURI).href; } catch (_) { return; }",
+                "e.preventDefault(); dioxus.send([String(href), String(location.href)])",
+            ] {
                 assert!(LINKS_JS.contains(part), "{part}: {LINKS_JS}");
             }
-            assert!(fragment_script("a\"b").contains(r#"const f = "a\"b"; history.pushState(null, '', '#' + f)"#));
+            let js = fragment_script("a\"b%");
+            for part in [r#"const f = "a\"b%"; let id = f; try { id = decodeURIComponent(f); } catch (_) {}"#, "if (location.hash !== '#' + f) history.pushState(null, '', '#' + f)", "document.getElementById(id)"] {
+                assert!(js.contains(part), "{part}: {js}");
+            }
+            use dioxus::document::EvalError;
+            assert!(!skip_bad_payload(&EvalError::Finished) && !skip_bad_payload(&EvalError::Communication("closed".into())), "a gone channel ends the loop");
             assert_eq!(opener_script("https://a.example/", false), r#"window.interpreter.sendIpcMessage('browser_open', { href: "https://a.example/" })"#);
             assert!(opener_script("https://a.example/", true).contains(r#"+ "https://a.example/";"#) && !opener_script("x", true).contains("browser_open"));
         }
@@ -133,8 +155,30 @@ pub mod links {
 /// 320px wide, and below 480px tall a Modal or the command palette has little room left to scroll in.
 pub const MIN_WINDOW: (f64, f64) = (360.0, 480.0);
 
-/// The end states the desktop fallbacks must reach in the real window with no interaction (docs/desktop-fallbacks.md):
-/// each a name and a JS expression that is true once it holds. `q(name, selector)` finds `selector` in that section.
+/// What the minimum-size check found, from the window's settled size `before` and `after` it was asked to shrink below
+/// `min`: `FAILED` if it went below, `unverified` if it did not change at all (a window manager that ignores the
+/// request, or one that keeps the window maximized, proves nothing), and `ok` if it shrank and stopped at the minimum.
+pub fn min_size_verdict(before: (f64, f64), after: (f64, f64), min: (f64, f64)) -> &'static str {
+    if after.0 < min.0 || after.1 < min.1 {
+        "FAILED"
+    } else if after == before {
+        "unverified"
+    } else {
+        "ok"
+    }
+}
+
+#[test]
+fn the_size_check_fails_below_the_minimum_and_says_when_the_window_manager_ignored_it() {
+    let min = (360.0, 480.0);
+    assert_eq!(min_size_verdict((800.0, 600.0), (360.0, 480.0), min), "ok");
+    assert_eq!(min_size_verdict((800.0, 600.0), (264.0, 339.0), min), "FAILED");
+    assert_eq!(min_size_verdict((800.0, 600.0), (800.0, 470.0), min), "FAILED", "one side below is enough");
+    assert_eq!(min_size_verdict((1920.0, 1121.0), (1920.0, 1121.0), min), "unverified", "never resized");
+}
+
+/// The end states the desktop fallbacks must reach in the real window with no user input (docs/desktop-fallbacks.md);
+/// a few script their own clicks and keys in the page. Each is a name and a JS expression that is true once it holds. `q(name, selector)` finds `selector` in that section.
 pub const END_STATES: &[(&str, &str)] = &[
     // The motion tween is wasm32-only: on desktop the number is the final one from the first render.
     ("count-up-final", "q('count-up', '.stat-number > [aria-hidden=true]')?.textContent === '12,500'"),
@@ -180,8 +224,11 @@ pub const END_STATES: &[(&str, &str)] = &[
     // may reach it (recorded on `<html data-opened>` in smoke mode), and `#smoke` must stay in the window.
     ("links-stay-in-window", "(() => { const s = (window.__smokeLinks ||= { step: 0 }); \
         if (s.step === 0) { s.path = location.pathname; for (const h of ['#install', 'https://atelier.example/docs', 'https://atelier.example/blog', '/elsewhere', '#smoke']) \
-            q('sidebar', `a[href=\"${h}\"]`).click(); s.at = Date.now(); s.step = 1; return false; } \
-        return Date.now() - s.at > 500 && document.documentElement.dataset.opened === 'https://atelier.example/docs https://atelier.example/blog' \
+            q('sidebar', `a[href=\"${h}\"]`).click(); \
+            const ns = 'http://www.w3.org/2000/svg', svg = document.createElementNS(ns, 'svg'), a = document.createElementNS(ns, 'a'); \
+            a.setAttribute('href', 'https://atelier.example/svg'); svg.appendChild(a); q('sidebar', 'p').appendChild(svg); \
+            a.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })); svg.remove(); s.at = Date.now(); s.step = 1; return false; } \
+        return Date.now() - s.at > 500 && document.documentElement.dataset.opened === 'https://atelier.example/docs https://atelier.example/blog https://atelier.example/svg' \
             && location.hash === '#smoke' && location.pathname === s.path; })()"),
 ];
 

@@ -159,7 +159,7 @@ cargo test -p desktop-smoke                                  # the checks below
 
 The page has 26 sections in all: those 24, and two more that check desktop fallbacks, a `Reveal` at the top and a Modal that is open from the start. The Calendar has no value, so it opens on today.
 
-With `ATELIER_SMOKE_EXIT_AFTER_MS` the app checks the page in the webview every 100ms. It stops when every section holds its component, the tokens apply and every end state in `END_STATES` holds, or when the given time has passed. Three end states run their own scripted clicks and keys. Then it prints `atelier-smoke: ok sections=26/26 styled=true ends=10/10 missing=- utc-differs=true` (`utc-differs`: whether the webview's local date was not the UTC date) and closes itself with exit code 0, or prints `atelier-smoke: FAILED ...` (with `missing=` naming the end states that do not hold) and exits 1. After a complete report, it asks the window to shrink below its 360×480 minimum and prints `atelier-smoke: min-size=ok 360x480 page=...`, or `min-size=FAILED` and exits 1. If the check itself has not answered 10 seconds after that deadline, a watchdog prints `FAILED` and exits 2, so the app cannot hang.
+With `ATELIER_SMOKE_EXIT_AFTER_MS` the app checks the page in the webview every 100ms. It stops when every section holds its component, the tokens apply and every end state in `END_STATES` holds, or when the given time has passed. Three end states run their own scripted clicks and keys. Then it prints `atelier-smoke: ok sections=26/26 styled=true ends=10/10 missing=- utc-differs=true` (`utc-differs`: whether the webview's local date was not the UTC date) and closes itself with exit code 0, or prints `atelier-smoke: FAILED ...` (with `missing=` naming the end states that do not hold) and exits 1. After a complete report, it asks the window to shrink below its 360×480 minimum and prints `atelier-smoke: min-size=ok 360x480 page=...`, `min-size=unverified` when the window manager left the size unchanged (the launch test then warns), or `min-size=FAILED` and exits 1. If the check itself has not answered 10 seconds after that deadline, a watchdog prints `FAILED` and exits 2, so the app cannot hang.
 
 What is verified (by `cargo test -p desktop-smoke`, which `cargo test --workspace` includes):
 
@@ -179,7 +179,7 @@ What is verified (by `cargo test -p desktop-smoke`, which `cargo test --workspac
 - The test fails in any of these cases:
   - the binary exits with a non-zero code;
   - stderr contains panic text;
-  - the report is anything other than `ok sections=26/26 styled=true ends=10/10 missing=- utc-differs=true` (after the one relaunch), or `min-size` is not `ok`;
+  - the report is anything other than `ok sections=26/26 styled=true ends=10/10 missing=- utc-differs=true` (after the one relaunch), or `min-size` is `FAILED`;
   - anything was handed to the system opener (the test points `$BROWSER` at a script that only records it);
   - the window has not closed itself within 60s (`ATELIER_SMOKE_LAUNCH_TIMEOUT_SECS`). The binary then runs in its own process group, and the test kills the whole group with SIGKILL, WebKit helper processes included.
 

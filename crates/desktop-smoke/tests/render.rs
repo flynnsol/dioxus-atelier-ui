@@ -29,9 +29,16 @@ fn the_page_carries_the_library_styles() {
 #[test]
 fn the_window_check_tests_every_desktop_fallback_end_state() {
     let script = check_script();
-    for want in ["count-up-final", "reveal-shown", "marquee-visible", "carousel-active", "modal-opens", "theme-applied", "calendar-local-today"] {
+    // Every end state reaches the script, so a new one cannot be left out of the window check.
+    for (name, test) in END_STATES {
+        assert!(script.contains(&format!("[{name:?}, () => {test}]")), "{name} is not in the script");
+    }
+    // And none of the fixed ones may go missing from the list.
+    for want in [
+        "count-up-final", "reveal-shown", "marquee-visible", "carousel-active", "modal-opens", "theme-applied", "calendar-local-today",
+        "palette-ime-enter", "copy-button-stub", "links-stay-in-window",
+    ] {
         assert!(END_STATES.iter().any(|(n, _)| *n == want), "{want} is not checked in the window");
-        assert!(script.contains(want), "{want} is not in the script");
     }
     let html = render();
     // Natively the counter shows its final number from the first render (no tween), and the Reveal starts hidden.

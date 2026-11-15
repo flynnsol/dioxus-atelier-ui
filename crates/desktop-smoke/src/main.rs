@@ -5,7 +5,8 @@
 //! `<ms>` has passed. Then it prints `atelier-smoke: ok sections=N/N styled=true ends=E/E missing=- utc-differs=B`
 //! (whether the local date was not the UTC date) and closes itself, or prints `FAILED ...` (naming the end states
 //! that do not hold) and exits 1. After a complete report it asks the window to shrink below `MIN_WINDOW` and prints
-//! `atelier-smoke: min-size=ok WxH page=WxH`, or `min-size=FAILED ...` and exits 1. A watchdog exits 2 if the check
+//! `atelier-smoke: min-size=ok WxH page=WxH from=WxH`, `min-size=unverified ...` when the window manager left the
+//! size unchanged, or `min-size=FAILED ...` and exits 1. A watchdog exits 2 if the check
 //! itself has not answered 10s after that deadline, so the app cannot hang. In smoke mode an off-origin link is
 //! recorded on `<html data-opened>`, never opened.
 
@@ -23,8 +24,8 @@ fn main() {}
 
 #[cfg(not(target_arch = "wasm32"))]
 mod app {
-    use desktop_smoke::links::{fragment_script, link_action, opener_script, LinkAction, LINKS_JS};
-    use desktop_smoke::{check_script, Showcase, MIN_WINDOW};
+    use desktop_smoke::links::{fragment_script, link_action, opener_script, skip_bad_payload, LinkAction, LINKS_JS};
+    use desktop_smoke::{check_script, min_size_verdict, Showcase, MIN_WINDOW};
     use dioxus::prelude::*;
     use std::time::{Duration, Instant};
 
@@ -62,17 +63,31 @@ mod app {
         styled == "true" && all_of(sections) && all_of(ends)
     }
 
-    /// Unmaximizes the window and asks for half its minimum, then reads its inner size (logical pixels, which
-    /// `MIN_WINDOW` bounds) and the page's (smaller on GNOME Wayland, where GTK's shadow and header bar count as inner).
-    async fn shrunk_size() -> ((f64, f64), (f64, f64)) {
+    /// The window's inner size in logical pixels once it has stopped changing: the same in three samples 100ms apart,
+    /// or whatever it is after 3s.
+    async fn settled_size() -> (f64, f64) {
         let window = dioxus::desktop::window();
-        window.set_maximized(false);
-        tokio::time::sleep(Duration::from_millis(300)).await;
-        window.set_inner_size(dioxus::desktop::LogicalSize::new(MIN_WINDOW.0 / 2.0, MIN_WINDOW.1 / 2.0));
-        tokio::time::sleep(Duration::from_millis(700)).await;
-        let size = window.inner_size().to_logical::<f64>(window.scale_factor());
+        let size = || window.inner_size().to_logical::<f64>(window.scale_factor());
+        let (mut last, mut same, start) = (size(), 0, Instant::now());
+        while same < 2 && start.elapsed() < Duration::from_secs(3) {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            let now = size();
+            same = if now == last { same + 1 } else { 0 };
+            last = now;
+        }
+        (last.width, last.height)
+    }
+
+    /// Unmaximizes the window and asks for half its minimum. Returns its settled size before and after (logical
+    /// pixels, which `MIN_WINDOW` bounds) and the page's (smaller on GNOME Wayland, where GTK's shadow and header
+    /// bar count as inner).
+    async fn shrink() -> ((f64, f64), (f64, f64), (f64, f64)) {
+        dioxus::desktop::window().set_maximized(false);
+        let before = settled_size().await;
+        dioxus::desktop::window().set_inner_size(dioxus::desktop::LogicalSize::new(MIN_WINDOW.0 / 2.0, MIN_WINDOW.1 / 2.0));
+        let after = settled_size().await;
         let page = document::eval("return [innerWidth, innerHeight]").join::<(f64, f64)>().await.unwrap_or_default();
-        ((size.width, size.height), page)
+        (before, after, page)
     }
 
     /// Takes link clicks over from dioxus-desktop (`desktop_smoke::links`); in smoke mode it never opens a browser.
@@ -80,7 +95,12 @@ mod app {
         let smoke = deadline_ms().is_some();
         spawn(async move {
             let mut clicks = document::eval(LINKS_JS);
-            while let Ok((href, page)) = clicks.recv::<(String, String)>().await {
+            loop {
+                let (href, page) = match clicks.recv::<(String, String)>().await {
+                    Ok(click) => click,
+                    Err(e) if skip_bad_payload(&e) => continue,
+                    Err(_) => break,
+                };
                 match link_action(&href, &page) {
                     LinkAction::System(url) => document::eval(&opener_script(&url, smoke)),
                     LinkAction::Fragment(fragment) => document::eval(&fragment_script(&fragment)),
@@ -113,10 +133,10 @@ mod app {
                     if status != "ok" {
                         std::process::exit(1);
                     }
-                    let ((width, height), (page_width, page_height)) = shrunk_size().await;
-                    let held = width >= MIN_WINDOW.0 && height >= MIN_WINDOW.1;
-                    println!("atelier-smoke: min-size={} {width}x{height} page={page_width}x{page_height}", if held { "ok" } else { "FAILED" });
-                    if !held {
+                    let (before, (width, height), (page_width, page_height)) = shrink().await;
+                    let verdict = min_size_verdict(before, (width, height), MIN_WINDOW);
+                    println!("atelier-smoke: min-size={verdict} {width}x{height} page={page_width}x{page_height} from={}x{}", before.0, before.1);
+                    if verdict == "FAILED" {
                         std::process::exit(1);
                     }
                     dioxus::desktop::window().close();
