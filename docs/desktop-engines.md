@@ -122,16 +122,17 @@ Linux, November 2026: several full runs in a row, all passing.
 | copy_button | test_copy_button | pass | a stub clipboard (the real one is never touched); a refused copy says to select the text |
 | dropzone | test_dropzone | pass | files chosen through the input (WebDriver send keys on the file input) |
 | tree_view | test_tree_view | pass | |
+| hover_card | test_hover_card | pass | a real WebDriver mouse resting on the trigger opens it at 1280 and moving away closes it; at 700 hovering does nothing (the web path; the desktop path is the smoke window's `hover-card-opens`) |
 | console | (every suite's `pg.errs == []`) | pass | 15 pages, no page error, rejection or console.error |
 | sideways | test_widgets.Phone | pass | the same 15 pages at 390 (iframe) and 1280 |
 
-No check failed, so no library or gallery bug was found here. The rest of the suites (hover, touch, drag, scroll
-snap, the phone sheets) are not ported; Playwright's WebKit or a macOS run is still the way to cover them.
+No check failed, so no library or gallery bug was found here. The rest of the suites (the other hover checks, touch,
+drag, scroll snap, the phone sheets) are not ported; Playwright's WebKit or a macOS run is still the way to cover them.
 
 ## Known differences to watch for
 
 These are general WebKit differences. The system webkit2gtk run above found none of them in the checks it covers
-(modal `<dialog>`, keyboard menus and lists, the clipboard); the rest are unconfirmed.
+(modal `<dialog>`, keyboard menus and lists, HoverCard hover, the clipboard); the rest are unconfirmed.
 
 - `<dialog>` and the `popover` attribute: support came late in WebKit and light-dismiss timing differs.
 - `:has()`: supported in WebKit, but the invalidation of styles that depend on it has differed.
