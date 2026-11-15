@@ -287,32 +287,42 @@ pub const END_STATES: &[(&str, &str)] = &[
         return !d.open; })()"),
     // DAU-198: inside an open DropdownMenu the keys and hover read the items and `data-pointer` from the webview.
     // Each poll checks where focus landed after the last step, then takes the next: open, End, Home, Down, type `d`,
-    // an unmarked hover (ignored), then a marked one. It starts 500ms after `palette-ime-enter` is done and its dialog
-    // has closed: while that dialog is open the Modal holding this menu is inert, and as it closes it moves focus.
-    ("dropdown-menu-keys", "(() => { const s = window.__smokeKeys ??= { step: 0 }, m = 'smoke-keys-menu', \
-        free = (window.__smokeIme?.step ?? 3) === 3 && [...document.querySelectorAll('dialog[open]')].every((d) => d.closest('[data-smoke=\"modal-open\"]')); \
-        if (s.step === 0) { s.since = free ? (s.since ?? Date.now()) : undefined; if (!free || Date.now() - s.since < 500) return false; } \
+    // an unmarked hover, which must still leave focus alone 300ms later (long after its read has answered), then a
+    // marked one. It needs focus, so it starts 500ms after `palette-ime-enter` is done and no dialog outside the
+    // open-on-load Modal is open (the palette's, or the open-on-load Drawer's until `drawer-drag` closes it): any of
+    // them makes the Modal holding this menu inert. While it waits it says what for, so a failure there shows here.
+    ("dropdown-menu-keys", "(() => { const s = window.__smokeKeys ??= { step: 0 }, m = 'smoke-keys-menu'; \
+        if (s.step === 0) { const ime = (window.__smokeIme?.step ?? 3) === 3, blocking = [...document.querySelectorAll('dialog[open]')] \
+            .filter((d) => !d.closest('[data-smoke=\"modal-open\"]')).map((d) => d.closest('[data-smoke]')?.dataset.smoke ?? 'a-dialog'); \
+          const free = ime && !blocking.length; s.since = free ? (s.since ?? Date.now()) : undefined; \
+          if (!free) return `waits-for:${[...(ime ? [] : ['palette-ime-enter']), ...blocking.map((b) => `${b}-dialog-open`)].join('+')}`; \
+          if (Date.now() - s.since < 500) return false; } \
         const at = (n) => document.activeElement?.id === `${m}-item-${n}`, item = (n) => document.getElementById(`${m}-item-${n}`), \
-        key = (k) => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true })), \
-        hover = (n) => item(n).dispatchEvent(new PointerEvent('pointermove', { pointerType: 'mouse', bubbles: true })); \
-        const steps = [() => q('menu-keys', '#smoke-keys-trigger').click(), () => at(0) && key('End'), () => at(2) && key('Home'), \
-        () => at(0) && key('ArrowDown'), () => at(1) && key('d'), () => at(2) && hover(0), \
-        () => at(2) && (document.getElementById(m).dataset.pointer = 'moved', hover(0)), () => at(0)]; \
-        if (s.step < steps.length && steps[s.step]() !== false) s.step += 1; return s.step === steps.length; })()"),
+          key = (k) => { document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true })); return true; }, \
+          hover = (n) => { item(n).dispatchEvent(new PointerEvent('pointermove', { pointerType: 'mouse', bubbles: true })); return true; }; \
+        const steps = [() => (q('menu-keys', '#smoke-keys-trigger').click(), true), () => at(0) && key('End'), () => at(2) && key('Home'), \
+          () => at(0) && key('ArrowDown'), () => at(1) && key('d'), () => at(2) && hover(0) && ((s.hovered = Date.now()), true), \
+          () => { if (!at(2)) return (s.failed = 'an-unmarked-hover-moved-focus'), false; return Date.now() - s.hovered >= 300; }, \
+          () => { document.getElementById(m).dataset.pointer = 'moved'; return hover(0); }, () => at(0)]; \
+        if (s.failed) return s.failed; \
+        if (s.step < steps.length && steps[s.step]() === true) s.step += 1; return s.step === steps.length || s.failed || false; })()"),
     // DAU-199: off the browser each component reads its direction from the webview once, on mount, and marks the
     // element (`data-direction`) once Rust holds the answer. When all four are marked, Left goes once to each
     // right-to-left part; mirrored, it moves forward (the Resizable's first panel grows).
     ("rtl-arrows", "(() => { const s = window.__smokeRtl ??= {}, el = (id) => document.getElementById(id); \
-        if (!s.sent) { if (!['rating', 'tree', 'bar', 'split-handle-1'].every((p) => el(`smoke-rtl-${p}`)?.dataset.direction)) return false; \
-        s.sent = true; for (const id of ['smoke-rtl-rating-2', 'smoke-rtl-tree-item-src', 'smoke-rtl-bar-trigger-0', 'smoke-rtl-split-handle-1']) \
-        el(id).dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })); return false; } \
-        return el('smoke-rtl-rating-3')?.getAttribute('aria-checked') === 'true' && el('smoke-rtl-tree-item-main')?.tabIndex === 0 \
-        && el('smoke-rtl-bar-trigger-1')?.tabIndex === 0 && +el('smoke-rtl-split-handle-1')?.getAttribute('aria-valuenow') > 50; })()"),
+        if (!s.sent) { const unmarked = ['rating', 'tree', 'bar', 'split-handle-1'].filter((p) => !el(`smoke-rtl-${p}`)?.dataset.direction); \
+          if (unmarked.length) return `direction-not-read:${unmarked.join('+')}`; \
+          s.sent = true; for (const id of ['smoke-rtl-rating-2', 'smoke-rtl-tree-item-src', 'smoke-rtl-bar-trigger-0', 'smoke-rtl-split-handle-1']) \
+          el(id).dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })); return false; } \
+        const wrong = Object.entries({ rating: el('smoke-rtl-rating-3')?.getAttribute('aria-checked') === 'true', \
+          tree: el('smoke-rtl-tree-item-main')?.tabIndex === 0, bar: el('smoke-rtl-bar-trigger-1')?.tabIndex === 0, \
+          split: +el('smoke-rtl-split-handle-1')?.getAttribute('aria-valuenow') > 50 }).filter(([, ok]) => !ok).map(([p]) => p); \
+        return wrong.length ? `not-mirrored:${wrong.join('+')}` : true; })()"),
     // A drag mirrors too (`Drag.rtl` comes from the same cached direction): once `rtl-arrows` has moved the handle,
     // a press and a move 80px to the left must grow the first panel, which right to left is the one on the right.
     // The move is sent again on each poll until the webview has measured the panels.
     ("rtl-resizable-drag", "(() => { const h = document.getElementById('smoke-rtl-split-handle-1'), s = window.__smokeRtlDrag ??= {}; \
-        if (!h || !window.__smokeRtl?.sent || h.getAttribute('aria-valuenow') === '50') return false; \
+        if (!h || !window.__smokeRtl?.sent || h.getAttribute('aria-valuenow') === '50') return 'waits-for:rtl-arrows'; \
         const send = (type, dx) => h.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 2, \
           pointerType: 'mouse', isPrimary: true, button: type === 'pointermove' ? -1 : 0, buttons: type === 'pointerup' ? 0 : 1, \
           clientX: s.x + dx, clientY: s.y })); \
@@ -320,22 +330,24 @@ pub const END_STATES: &[(&str, &str)] = &[
           from: +h.getAttribute('aria-valuenow') }); send('pointerdown', 0); return false; } \
         const now = +h.getAttribute('aria-valuenow'); \
         if (!s.up) { if (now <= s.from) { send('pointermove', -80); return false; } send('pointerup', -80); s.up = true; } \
-        return now > s.from; })()"),
+        return now > s.from || `not-grown:from-${s.from}-now-${now}`; })()"),
     // DAU-200: from 48rem a mouse opens a HoverCard, the width read from the webview ahead of the pointer. A mouse
     // that enters and leaves at once must not open it (no answer arriving after the leave); one that stays must.
     // It starts counting once the window is wide (after the page's resize), so the card's answer is in by the moves.
     ("hover-card-opens", "(() => { const s = window.__smokeHover ??= { n: 0 }, w = document.getElementById('smoke-hover'), \
         move = (type) => w.dispatchEvent(new PointerEvent(type, { pointerType: 'mouse' })); \
-        if (!matchMedia('(min-width: 48rem)').matches) return false; s.n += 1; \
+        if (!matchMedia('(min-width: 48rem)').matches) return `narrower-than-48rem:${innerWidth}px`; s.n += 1; \
         if (s.n === 3) { move('pointerenter'); move('pointerleave'); } \
         if (s.n === 6) { s.passed = w.dataset.state === 'closed'; move('pointerenter'); } \
-        return s.n > 6 && s.passed && w.dataset.state === 'open' && matchMedia('(min-width: 48rem)').matches; })()"),
+        if (s.n <= 6) return false; if (!s.passed) return 'a-mouse-that-left-opened-it'; \
+        return w.dataset.state === 'open' || 'a-resting-mouse-did-not-open-it'; })()"),
 ];
 
 /// The script the binary runs in the webview once the page is up: how many sections hold their marker, whether
 /// the tokens stylesheet applies (a token resolves on `<html>`), how many [`END_STATES`] hold, and whether the
 /// webview's local date differs from the UTC date. Returns `"found/total styled held/total missing utc-differs"`,
-/// where `missing` lists the end states that do not hold (or `-`).
+/// where `missing` lists the end states that do not hold (or `-`). An end state that returns a string does not hold
+/// and says why: it is listed as `name(why)`.
 pub fn check_script() -> String {
     let sections: Vec<String> = SECTIONS.iter().map(|(name, marker)| format!("[{name:?}, {marker:?}]")).collect();
     let ends: Vec<String> = END_STATES.iter().map(|(name, test)| format!("[{name:?}, () => {test}]")).collect();
@@ -345,7 +357,7 @@ pub fn check_script() -> String {
          const styled = getComputedStyle(document.documentElement).getPropertyValue('--space-4').trim() !== '';\n\
          const q = (n, sel) => document.querySelector(`[data-smoke=\"${{n}}\"] ${{sel}}`);\n\
          const ends = [{}];\n\
-         const missing = ends.filter(([, t]) => {{ try {{ return !t(); }} catch (e) {{ return true; }} }}).map(([n]) => n);\n\
+         const missing = ends.map(([n, t]) => {{ try {{ const r = t(); return typeof r === 'string' ? `${{n}}(${{r.replace(/\\s+/g, '_')}})` : (r ? null : n); }} catch (e) {{ return n; }} }}).filter(Boolean);\n\
          const now = new Date(), differs = now.getUTCDate() !== now.getDate();\n\
          return `${{found.length}}/${{all.length}} ${{styled}} ${{ends.length - missing.length}}/${{ends.length}} ${{missing.join(',') || '-'}} ${{differs}}`;",
         sections.join(", "),

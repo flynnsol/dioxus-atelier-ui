@@ -317,11 +317,39 @@ impl MenuList {
     /// come before an answer from the webview still add up) or from nothing; see [`with_items`].
     fn step_to(&self, key: MenuKey, from_focused: bool) {
         let list = self.clone();
-        with_items(&self.id, move |items| {
-            // Copy the focused item out first: a read guard held across `focus` would panic.
-            let active = if from_focused { *list.active.peek() } else { None };
-            order_step(&items, active, key).map(|i| list.focus(i)).is_some()
-        });
+        with_items(&self.id, move |items| list.take_step(&items, key, from_focused));
+    }
+
+    /// Whether the menu is still open: off the browser the items and the pointer mark come back after the event, and
+    /// an answer that arrives once the menu has closed must not move focus into it.
+    fn still_open(&self) -> bool {
+        *self.root.open.peek()
+    }
+
+    /// The step of [`MenuList::step_to`] once the items are known: whether an item took focus.
+    fn take_step(&self, items: &[OrderedItem], key: MenuKey, from_focused: bool) -> bool {
+        if !self.still_open() {
+            return false;
+        }
+        // Copy the focused item out first: a read guard held across `focus` would panic.
+        let active = if from_focused { *self.active.peek() } else { None };
+        order_step(items, active, key).map(|i| self.focus(i)).is_some()
+    }
+
+    /// Type-ahead once the items are known: whether an item took focus.
+    fn take_type_ahead(&self, items: &[OrderedItem], buffer: &str) -> bool {
+        if !self.still_open() {
+            return false;
+        }
+        let active = *self.active.peek();
+        order_type_ahead(items, active, buffer).map(|i| self.focus(i)).is_some()
+    }
+
+    /// A real mouse move over item `i`: focus it, unless it already has focus or the menu has closed.
+    fn hover_to(&self, i: usize) {
+        if self.still_open() && *self.active.peek() != Some(i) {
+            self.focus(i);
+        }
     }
 
     /// Forget the focused item and close any submenu, once the menu has closed.
@@ -382,10 +410,7 @@ impl MenuList {
                 }
                 let list = self.clone();
                 // Off the browser the answer comes later, so the key is kept from the page whether it finds or not.
-                let found = with_items(&self.id, move |items| {
-                    let active = *list.active.peek();
-                    order_type_ahead(&items, active, &buffer).map(|i| list.focus(i)).is_some()
-                });
+                let found = with_items(&self.id, move |items| list.take_type_ahead(&items, &buffer));
                 if found {
                     e.prevent_default();
                 }
@@ -451,11 +476,7 @@ fn MenuItem(label: String, kind: ItemKind, disabled: bool, keep_open: bool, onse
             onpointermove: move |e: PointerEvent| {
                 if e.pointer_type() == "mouse" && !disabled && *hover.active.peek() != Some(i) {
                     let list = hover.clone();
-                    when_pointer_moved(&hover.root.panel, move || {
-                        if *list.active.peek() != Some(i) {
-                            list.focus(i);
-                        }
-                    });
+                    when_pointer_moved(&hover.root.panel, move || list.hover_to(i));
                 }
             },
             onkeydown: move |e: KeyboardEvent| {
@@ -672,8 +693,12 @@ pub fn DropdownMenuSub(
                 onpointermove: move |e: PointerEvent| {
                     let here = *hover_list.open_sub.peek() == Some(i) && *hover_list.active.peek() == Some(i);
                     if e.pointer_type() == "mouse" && !here {
-                        let show = hover.clone();
-                        when_pointer_moved(&hover_list.root.panel, move || show(false));
+                        let (show, still) = (hover.clone(), hover_list.clone());
+                        when_pointer_moved(&hover_list.root.panel, move || {
+                            if still.still_open() {
+                                show(false);
+                            }
+                        });
                     }
                 },
                 onkeydown: move |e: KeyboardEvent| {
@@ -872,6 +897,33 @@ mod tests {
         }
         let pointer = pointer_script("p'q");
         assert!(pointer.contains(r"getElementById('p\'q')") && pointer.contains("dataset.pointer === 'moved'"), "{pointer}");
+    }
+
+    #[test]
+    fn an_answer_that_comes_after_the_menu_closed_moves_nothing() {
+        thread_local! { static SEEN: std::cell::RefCell<Vec<Option<usize>>> = const { std::cell::RefCell::new(Vec::new()) }; }
+        fn app() -> Element {
+            let mut open = use_signal(|| false);
+            let root = MenuRoot { open, rtl: Rc::default(), back: "t".into(), panel: "m".into(), restore: None, onopenchange: EventHandler::default() };
+            let list = use_menu_list("m".into(), None, root);
+            use_hook(|| {
+                let items = order(&[(0, "Edit", false), (1, "Delete", false)]);
+                let seen = |list: &MenuList| SEEN.with_borrow_mut(|s| s.push(*list.active.peek()));
+                // Closed: the items, a type-ahead or a hover that answer late change nothing.
+                assert!(!list.take_step(&items, Last, false) && !list.take_type_ahead(&items, "d"));
+                list.hover_to(1);
+                seen(&list);
+                open.set(true);
+                assert!(list.take_step(&items, Last, false));
+                seen(&list);
+                assert!(list.take_type_ahead(&items, "e"));
+                list.hover_to(1);
+                seen(&list);
+            });
+            rsx! {}
+        }
+        VirtualDom::new(app).rebuild_in_place();
+        assert_eq!(SEEN.with_borrow(|s| s.clone()), vec![None, Some(1), Some(1)]);
     }
 
     #[test]

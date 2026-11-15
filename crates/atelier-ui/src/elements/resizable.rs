@@ -397,7 +397,8 @@ pub fn ResizablePanel(
         group.panels.borrow_mut().push((String::new(), 0.0, 100.0));
         group.count.replace(group.count.get() + 1)
     });
-    super::menu_core::use_direction(&group.handle(i));
+    // Only a panel after the first has a handle; the first passes no id, so the hooks stay in the same order.
+    super::menu_core::use_direction(&if i > 0 { group.handle(i) } else { String::new() });
     // From the props on every render, so a changed label or limit counts.
     group.panels.borrow_mut()[i] = (label, min_size, max_size);
     let sizes = group.sizes(true);

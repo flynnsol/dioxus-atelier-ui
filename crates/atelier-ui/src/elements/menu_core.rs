@@ -160,16 +160,20 @@ pub(crate) fn is_rtl(id: &str) -> bool {
     #[cfg(not(target_arch = "wasm32"))]
     {
         let (rtl, read) = DIRECTIONS.with_borrow_mut(|d| d.lookup(id));
-        if read {
+        if let Some(read) = read {
             let (id, script) = (id.to_string(), direction_script(id));
             spawn(async move {
-                match document::eval(&script).join::<bool>().await {
-                    Ok(rtl) => {
-                        DIRECTIONS.with_borrow_mut(|d| d.learn(&id, rtl));
-                        document::eval(&direction_mark_script(&id, rtl));
+                // An eval sent while the page is still starting up may fail, and the element may not be there yet
+                // (`null`): try a few times before leaving it to the next key.
+                for _ in 0..DIRECTION_TRIES {
+                    if let Ok(Some(rtl)) = document::eval(&script).join::<Option<bool>>().await {
+                        if DIRECTIONS.with_borrow_mut(|d| d.learn(&id, read, rtl)) {
+                            document::eval(&direction_mark_script(&id, rtl));
+                        }
+                        return;
                     }
-                    Err(_) => DIRECTIONS.with_borrow_mut(|d| d.forget(&id)),
                 }
+                DIRECTIONS.with_borrow_mut(|d| d.abandon(&id, read));
             });
         }
         rtl
@@ -177,12 +181,16 @@ pub(crate) fn is_rtl(id: &str) -> bool {
 }
 
 /// Read the direction of the element `id` (the component's root) from the webview once it is mounted, so the first
-/// key already mirrors; forget it when the component goes, as scope-made ids are reused. In the browser, nothing.
+/// key already mirrors; forget it when the component goes, as scope-made ids are reused. An empty `id` reads nothing
+/// (the hooks still run, so their order stays the same). In the browser, nothing.
 pub(crate) fn use_direction(id: &str) {
     #[cfg(not(target_arch = "wasm32"))]
     {
         let (read, gone) = (id.to_string(), id.to_string());
         use_effect(move || {
+            if read.is_empty() {
+                return;
+            }
             DIRECTIONS.with_borrow_mut(|d| d.forget(&read));
             is_rtl(&read);
         });
@@ -192,13 +200,18 @@ pub(crate) fn use_direction(id: &str) {
     let _ = id;
 }
 
-/// Says whether the element `id` is laid out right to left (false when it is not in the page). On mount the page's
-/// edits and this script reach the webview separately, so it waits up to 60 frames for the element to be there.
+/// How many times a direction read is sent before it is left to the next key.
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+const DIRECTION_TRIES: usize = 5;
+
+/// Says whether the element `id` is laid out right to left, or `null` when it is not in the page. On mount the page's
+/// edits and this script reach the webview separately, so it looks again every 50ms for up to two seconds (timers,
+/// not frames, which a window that is not shown yet may not draw).
 #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 fn direction_script(id: &str) -> String {
     format!(
-        "const e = await new Promise((r) => {{ let n = 60; const go = () => {{ const e = document.getElementById('{}'); \
-         if (e || n-- <= 0) r(e); else requestAnimationFrame(go); }}; go(); }}); return !!e && getComputedStyle(e).direction === 'rtl';",
+        "const e = await new Promise((r) => {{ let n = 40; const go = () => {{ const e = document.getElementById('{}'); \
+         if (e || n-- <= 0) r(e); else setTimeout(go, 50); }}; go(); }}); return e ? getComputedStyle(e).direction === 'rtl' : null;",
         js_str(id)
     )
 }
@@ -210,26 +223,48 @@ fn direction_mark_script(id: &str, rtl: bool) -> String {
     format!("document.getElementById('{}')?.setAttribute('data-direction', '{}');", js_str(id), if rtl { "rtl" } else { "ltr" })
 }
 
-/// The directions read off the browser, by element id: `Some` once read, `None` while a read is under way.
+/// What is known of one element's direction off the browser.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+enum Direction {
+    /// A read is under way; its answer counts only if it carries this number.
+    Reading(u64),
+    Known(bool),
+}
+
+/// The directions read off the browser, by element id, and the number the next read gets.
 #[derive(Default)]
 #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
-struct Directions(std::collections::HashMap<String, Option<bool>>);
+struct Directions(std::collections::HashMap<String, Direction>, u64);
 
 #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 impl Directions {
-    /// Whether `id` is known to be right to left, and whether to start reading it (nothing known nor under way).
-    fn lookup(&mut self, id: &str) -> (bool, bool) {
+    /// Whether `id` is known to be right to left, and the number of a read to start (`None` when its direction is
+    /// known or a read is under way).
+    fn lookup(&mut self, id: &str) -> (bool, Option<u64>) {
         match self.0.get(id) {
-            Some(known) => (known.unwrap_or(false), false),
+            Some(Direction::Known(rtl)) => (*rtl, None),
+            Some(Direction::Reading(_)) => (false, None),
             None => {
-                self.0.insert(id.to_string(), None);
-                (false, true)
+                self.1 += 1;
+                self.0.insert(id.to_string(), Direction::Reading(self.1));
+                (false, Some(self.1))
             }
         }
     }
 
-    fn learn(&mut self, id: &str, rtl: bool) {
-        self.0.insert(id.to_string(), Some(rtl));
+    /// Take the answer of read `read`, and say whether it counted: not when `id` was forgotten since (it unmounted)
+    /// or another read has taken its place.
+    fn learn(&mut self, id: &str, read: u64, rtl: bool) -> bool {
+        let current = self.0.get_mut(id).filter(|d| **d == Direction::Reading(read));
+        current.map(|d| *d = Direction::Known(rtl)).is_some()
+    }
+
+    /// Read `read` failed: forget `id` if that read is still the one under way, so the next key tries again.
+    fn abandon(&mut self, id: &str, read: u64) {
+        if self.0.get(id) == Some(&Direction::Reading(read)) {
+            self.0.remove(id);
+        }
     }
 
     fn forget(&mut self, id: &str) {
@@ -357,17 +392,45 @@ mod tests {
     #[test]
     fn off_the_browser_the_direction_is_read_once_and_left_to_right_until_known() {
         let mut d = Directions::default();
-        assert_eq!(d.lookup("bar"), (false, true), "unknown: left to right, and read it");
-        assert_eq!(d.lookup("bar"), (false, false), "a read under way is not started again");
-        d.learn("bar", true);
-        assert_eq!(d.lookup("bar"), (true, false), "then the answer, without another read");
-        assert_eq!(d.lookup("tree"), (false, true), "each element on its own");
+        let (rtl, read) = d.lookup("bar");
+        assert!(!rtl && read.is_some(), "unknown: left to right, and read it");
+        assert_eq!(d.lookup("bar"), (false, None), "a read under way is not started again");
+        assert!(d.learn("bar", read.unwrap(), true));
+        assert_eq!(d.lookup("bar"), (true, None), "then the answer, without another read");
+        assert!(d.lookup("tree").1.is_some(), "each element on its own");
         d.forget("bar");
-        assert_eq!(d.lookup("bar"), (false, true), "forgotten (unmounted, or the read failed): read again");
+        assert!(d.lookup("bar").1.is_some(), "forgotten (unmounted, or the read failed): read again");
+    }
+
+    #[test]
+    fn a_read_that_answers_after_its_element_was_forgotten_is_dropped() {
+        let mut d = Directions::default();
+        let old = d.lookup("bar").1.unwrap();
+        d.forget("bar");
+        assert!(!d.learn("bar", old, true), "unmounted while reading: the late answer does not bring it back");
+        assert!(!d.lookup("bar").0);
+        let new = d.lookup("bar").1;
+        assert_eq!(new, None, "the lookup above started a fresh read");
+        d.forget("bar");
+        let fresh = d.lookup("bar").1.unwrap();
+        assert!(!d.learn("bar", old, true), "an answer from an older read is not this one's");
+        assert!(d.learn("bar", fresh, false) && !d.learn("bar", fresh, true), "and an answer counts once");
+        assert_eq!(d.lookup("bar"), (false, None));
+        d.abandon("bar", old);
+        assert_eq!(d.lookup("bar"), (false, None), "a failed old read leaves a known entry alone");
+        d.forget("bar");
+        let failing = d.lookup("bar").1.unwrap();
+        d.abandon("bar", failing);
+        assert!(d.lookup("bar").1.is_some(), "its own failed read is tried again");
+    }
+
+    #[test]
+    fn the_direction_script_escapes_and_waits() {
         let script = direction_script("a'b");
         assert!(script.contains(r"getElementById('a\'b')") && script.contains("direction === 'rtl'") && script.starts_with("const e"), "{script}");
         // The page's edits and the scripts reach the webview separately, so a just-mounted element may not be there yet.
-        assert!(script.contains("requestAnimationFrame(go)") && script.contains("n-- <= 0"), "it waits a few frames for the element: {script}");
+        assert!(script.contains("setTimeout(go, 50)") && script.contains("n-- <= 0"), "it waits a while for the element: {script}");
+        assert!(script.ends_with("return e ? getComputedStyle(e).direction === 'rtl' : null;"), "a missing element is not read as left to right: {script}");
         assert_eq!(direction_mark_script("a'b", true), r"document.getElementById('a\'b')?.setAttribute('data-direction', 'rtl');");
         assert!(direction_mark_script("x", false).contains("'ltr'"));
     }
