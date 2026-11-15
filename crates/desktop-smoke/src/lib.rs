@@ -303,6 +303,13 @@ pub const END_STATES: &[(&str, &str)] = &[
         el(id).dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })); \
         return s.n > 5 && el('smoke-rtl-rating-3')?.getAttribute('aria-checked') === 'true' \
         && el('smoke-rtl-tree-item-main')?.tabIndex === 0 && el('smoke-rtl-bar-trigger-1')?.tabIndex === 0; })()"),
+    // DAU-200: from 48rem a mouse opens a HoverCard, the width read from the webview ahead of the pointer. A mouse
+    // that enters and leaves at once must not open it (no answer arriving after the leave); one that stays must.
+    ("hover-card-opens", "(() => { const s = window.__smokeHover ??= { n: 0 }, w = document.getElementById('smoke-hover'), \
+        move = (type) => w.dispatchEvent(new PointerEvent(type, { pointerType: 'mouse' })); s.n += 1; \
+        if (s.n === 3) { move('pointerenter'); move('pointerleave'); } \
+        if (s.n === 6) { s.passed = w.dataset.state === 'closed'; move('pointerenter'); } \
+        return s.n > 6 && s.passed && w.dataset.state === 'open' && matchMedia('(min-width: 48rem)').matches; })()"),
 ];
 
 /// The script the binary runs in the webview once the page is up: how many sections hold their marker, whether
@@ -341,6 +348,13 @@ fn Smoke(name: &'static str, children: Element) -> Element {
 /// serve `asset!` files from.
 #[component]
 pub fn Showcase() -> Element {
+    // At least 48rem wide whatever the display's scale, so a HoverCard opens beside its trigger (`hover-card-opens`).
+    #[cfg(not(target_arch = "wasm32"))]
+    use_hook(|| {
+        if let Some(window) = try_consume_context::<dioxus::desktop::DesktopContext>() {
+            window.set_inner_size(dioxus::desktop::LogicalSize::new(1024.0, 800.0));
+        }
+    });
     rsx! {
         style { {PALETTES_SRC} }
         style { {TOKENS_SRC} }
@@ -433,6 +447,10 @@ fn Overlays() -> Element {
                         DropdownMenuSeparator {}
                         DropdownMenuItem { label: "Delete" }
                     }
+                }
+                // Driven by `hover-card-opens`.
+                Smoke { name: "hover-card",
+                    HoverCard { id: "smoke-hover", label: "Ada Lovelace", open_delay_ms: 50, trigger: rsx! { "@ada" }, p { "Writes about engines." } }
                 }
                 // Right to left, driven by `rtl-arrows`.
                 Smoke { name: "rtl",

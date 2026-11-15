@@ -432,6 +432,28 @@ PAGES = ("/", "/widgets/modal", "/elements/dropdown-menu", "/elements/select", "
          "/elements/dropzone", "/elements/tree-view", "/elements/data-table", "/elements/menubar", "/elements/chart")
 
 
+def hover_card(s, base):
+    """test_hover_card: from 48rem a real mouse resting on the trigger opens the card after the intent delay and
+    moving it away closes it; narrower than 48rem hovering does nothing."""
+    def move(x, y):
+        pointer = {"type": "pointer", "id": "mouse", "parameters": {"pointerType": "mouse"},
+                   "actions": [{"type": "pointerMove", "x": int(x), "y": int(y), "origin": "viewport", "duration": 100}]}
+        s.call("POST", "/actions", {"actions": [pointer]})
+        s.call("DELETE", "/actions")
+    centre = """const t = document.querySelector('#hc-ada-trigger'); t.scrollIntoView({ block: 'center' });
+      const r = t.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]"""
+    open_page(s, base, "/elements/hover-card")
+    move(*s.execute(centre))
+    until_attr(s, "#hc-ada", "data-state", "open", "a mouse resting on the trigger")
+    move(2, 2)
+    until_attr(s, "#hc-ada", "data-state", "closed", "the mouse moved away")
+    open_page(s, base, "/elements/hover-card", width=700)
+    move(*s.execute(centre))
+    steady(s, "return document.querySelector('#hc-ada').dataset.state === 'closed'", ms=1000,
+           message="narrower than 48rem a hover opened it")
+    errors(s)
+
+
 def page_errors(s, where, frame=False):
     """window.__errs of the page (or of the iframe's page); a page the proxy did not hook is a failure, not a pass."""
     errs = s.execute("return (arguments[0] ? document.querySelector('iframe').contentWindow : window).__errs", frame)
@@ -505,6 +527,7 @@ CHECKS = [
     ("dropzone", "Dropzone: choose files through the input, limits and reasons", dropzone),
     ("tree_view", "TreeView: arrows, Home/End, Right/Left, Enter", tree_view),
     ("resizable", "Resizable: a real pointer drag, captured off the handle, stops at the limit, ends on release", resizable),
+    ("hover_card", "HoverCard: a real mouse hover opens it from 48rem, not narrower", hover_card),
     ("console", f"{len(PAGES)} pages load without errors", console),
     ("sideways", f"No sideways scroll at 390 and 1280 ({len(PAGES)} pages)", sideways),
 ]

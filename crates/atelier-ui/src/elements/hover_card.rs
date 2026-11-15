@@ -134,13 +134,44 @@ pub(crate) fn measure_script(trigger: &str, card: &str) -> String {
     )
 }
 
-/// Whether the page is at least 48rem wide, where the card opens beside its trigger.
-fn wide() -> bool {
+/// Whether the page is at least 48rem wide, where the card opens beside its trigger. On the web it is read when the
+/// pointer comes; off it, `known` is the webview's answer, kept by [`use_wide`] ahead of the pointer, so a pointer
+/// that leaves before an answer could come is never followed by a late open.
+fn wide(known: Signal<bool>) -> bool {
     #[cfg(all(target_arch = "wasm32", feature = "web"))]
-    if let Some(m) = web_sys::window().and_then(|w| w.match_media("(min-width: 48rem)").ok().flatten()) {
-        return m.matches();
+    {
+        let _ = known;
+        if let Some(m) = web_sys::window().and_then(|w| w.match_media("(min-width: 48rem)").ok().flatten()) {
+            return m.matches();
+        }
+        false
     }
-    false
+    #[cfg(not(all(target_arch = "wasm32", feature = "web")))]
+    *known.peek()
+}
+
+/// Sends whether the page is at least 48rem wide, then again on every change, until Rust sends it any message.
+#[cfg_attr(all(target_arch = "wasm32", feature = "web"), allow(dead_code))]
+const WIDE_SCRIPT: &str = "const m = matchMedia('(min-width: 48rem)'), f = () => dioxus.send(m.matches); \
+    f(); m.addEventListener('change', f); await dioxus.recv(); m.removeEventListener('change', f);";
+
+/// Off the web renderer, follow [`WIDE_SCRIPT`]'s answers from mount to unmount (see [`wide`]); on it, nothing.
+fn use_wide() -> Signal<bool> {
+    let known = use_signal(|| false);
+    #[cfg(not(all(target_arch = "wasm32", feature = "web")))]
+    {
+        let watch = use_hook(|| {
+            let (mut e, mut known) = (document::eval(WIDE_SCRIPT), known);
+            let task = spawn(async move {
+                while let Ok(m) = e.recv::<bool>().await {
+                    known.set(m);
+                }
+            });
+            Rc::new(Listening::new(Some((task, e))))
+        });
+        use_drop(move || stop_listening(&watch));
+    }
+    known
 }
 
 /// A trigger that shows a rich preview card on hover or focus, such as
@@ -170,6 +201,7 @@ pub fn HoverCard(
     let base = if id.is_empty() { format!("hover-card-{}", dioxus::core::current_scope_id().0) } else { id };
     let (trigger_id, card_id) = (format!("{base}-trigger"), format!("{base}-card"));
     let mut state = use_signal(CardState::default);
+    let known_wide = use_wide();
     let timer = use_hook(|| Rc::new(Cell::new(None::<Task>)));
     let pending = timer.clone();
     let send = use_callback(move |e: CardEvent| {
@@ -253,7 +285,7 @@ pub fn HoverCard(
             id: "{base}",
             "data-state": if shown { "open" } else { "closed" },
             style: if shift() != 0.0 { Some(format!("--hover-card-shift: {}px;", shift())) } else { None },
-            onpointerenter: move |e| if hover_opens(&e.pointer_type(), wide()) { send.call(CardEvent::Enter) },
+            onpointerenter: move |e| if hover_opens(&e.pointer_type(), wide(known_wide)) { send.call(CardEvent::Enter) },
             onpointerleave: move |e| if hovers(&e.pointer_type()) { send.call(CardEvent::Leave) },
             onfocusin: move |_| send.call(CardEvent::Focus),
             onfocusout: move |_| send.call(CardEvent::Blur),
@@ -372,6 +404,13 @@ mod tests {
         assert!(!hover_opens("touch", true), "touch has no hover");
         assert!(!hover_opens("mouse", false), "narrower than 48rem the card is a sheet the pointer cannot reach");
         assert!(hovers("mouse") && hovers("pen") && !hovers("touch"));
+    }
+
+    #[test]
+    fn off_the_web_the_width_is_watched_ahead_of_the_pointer_until_unmount() {
+        let s = WIDE_SCRIPT;
+        assert!(s.contains("matchMedia('(min-width: 48rem)')") && s.contains("f();") && s.contains("addEventListener('change', f)"), "{s}");
+        assert!(s.ends_with("await dioxus.recv(); m.removeEventListener('change', f);"), "it stops when Rust says so: {s}");
     }
 
     #[test]
