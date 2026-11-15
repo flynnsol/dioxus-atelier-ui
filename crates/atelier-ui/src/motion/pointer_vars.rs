@@ -33,6 +33,46 @@ pub fn pointer_vars(client_x: f64, client_y: f64, rect: Rect) -> Option<Vars> {
     })
 }
 
+/// Off the web renderer: a key no other PointerVars has had in this process, rendered as `data-pointer-vars` (only
+/// there) so the scripts below find the element. Scope ids are reused once a scope drops, so they are not used.
+#[cfg_attr(all(target_arch = "wasm32", feature = "web"), allow(dead_code))]
+fn next_key() -> String {
+    static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    format!("atelier-pointer-{}", NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
+}
+
+/// The element with the key `key`, as a JS expression; anything that could end the selector is dropped.
+#[cfg_attr(all(target_arch = "wasm32", feature = "web"), allow(dead_code))]
+fn find(key: &str) -> String {
+    let key: String = key.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-').collect();
+    format!(r#"document.querySelector('[data-pointer-vars="{key}"]')"#)
+}
+
+/// Off the web renderer (desktop): the script, sent from `onmounted`, that puts a `pointermove` listener on the
+/// element `key` writing the same variables as [`pointer_vars`] (clamped, the same digits). The listener is kept on
+/// the element, so a second send replaces it and [`unlisten_script`] can remove it.
+#[cfg_attr(all(target_arch = "wasm32", feature = "web"), allow(dead_code))]
+fn listen_script(key: &str) -> String {
+    format!(
+        "(() => {{ const el = {}; if (!el) return; if (el.__atelierPointer) el.removeEventListener('pointermove', el.__atelierPointer); \
+         el.__atelierPointer = (e) => {{ const r = el.getBoundingClientRect(); if (r.width <= 0 || r.height <= 0) return; \
+         const c = (v) => Math.min(1, Math.max(0, v)), x = c((e.clientX - r.left) / r.width), y = c((e.clientY - r.top) / r.height); \
+         el.style.setProperty('--mx', (x * 100).toFixed(1) + '%'); el.style.setProperty('--my', (y * 100).toFixed(1) + '%'); \
+         el.style.setProperty('--px', (x * 2 - 1).toFixed(3)); el.style.setProperty('--py', (y * 2 - 1).toFixed(3)); }}; \
+         el.addEventListener('pointermove', el.__atelierPointer); }})()",
+        find(key)
+    )
+}
+
+/// Off the web renderer: on drop, the script that removes the listener, if the element is still there.
+#[cfg_attr(all(target_arch = "wasm32", feature = "web"), allow(dead_code))]
+fn unlisten_script(key: &str) -> String {
+    format!(
+        "(() => {{ const el = {}; if (el && el.__atelierPointer) {{ el.removeEventListener('pointermove', el.__atelierPointer); delete el.__atelierPointer; }} }})()",
+        find(key)
+    )
+}
+
 /// Writes the pointer position over this element to CSS variables, so CSS can follow the cursor
 /// with no re-renders: `--mx` and `--my` in percent, `--px` and `--py` from -1 to 1 (centre is 0).
 ///
@@ -40,17 +80,39 @@ pub fn pointer_vars(client_x: f64, client_y: f64, rect: Rect) -> Option<Vars> {
 /// element a stationary `.pointer-zone` and put the moving element inside it: the variables are
 /// inherited, and the zone's box does not shift while the effect plays.
 ///
-/// The handler runs in the browser build only (the `web` feature); the server build renders the
-/// plain element.
+/// The handler runs in the browser build (the `web` feature). Off the web renderer (desktop) the element carries a
+/// `data-pointer-vars` key, and once it is mounted a `pointermove` listener in the webview writes the same variables;
+/// it is removed when the component drops. A server never mounts it, so it renders the plain element.
 #[component]
 pub fn PointerVars(#[props(default)] class: String, #[props(default)] id: String, children: Element) -> Element {
     #[cfg(all(target_arch = "wasm32", feature = "web"))]
     let mut element = use_signal(|| None::<web_sys::Element>);
+    #[cfg(all(target_arch = "wasm32", feature = "web"))]
+    let key: Option<String> = None;
+    #[cfg(not(all(target_arch = "wasm32", feature = "web")))]
+    let key = Some(use_hook(next_key));
+    #[cfg(not(all(target_arch = "wasm32", feature = "web")))]
+    let mounted = use_hook(|| std::rc::Rc::new(std::cell::Cell::new(false)));
+    #[cfg(not(all(target_arch = "wasm32", feature = "web")))]
+    {
+        let (key, mounted) = (key.clone(), mounted.clone());
+        use_drop(move || {
+            if let Some(key) = key.filter(|_| mounted.get()) {
+                document::eval(&unlisten_script(&key));
+            }
+        });
+    }
     rsx! {
         div {
             class: "{class}",
             id: if id.is_empty() { None } else { Some(id.clone()) },
+            "data-pointer-vars": key.clone(),
             onmounted: move |_evt| {
+                #[cfg(not(all(target_arch = "wasm32", feature = "web")))]
+                if let Some(key) = &key {
+                    mounted.set(true);
+                    document::eval(&listen_script(key));
+                }
                 #[cfg(all(target_arch = "wasm32", feature = "web"))]
                 {
                     use dioxus::web::WebEventExt;
@@ -129,6 +191,26 @@ mod tests {
         let html = render(app);
         assert!(html.contains(r#"class="spotlight card""#) && html.contains("<p>inside</p>"), "{html}");
         assert!(!html.contains("id="), "{html}");
+    }
+
+    #[test]
+    fn off_the_web_renderer_a_listener_in_the_webview_writes_the_same_variables_and_goes_on_drop() {
+        fn app() -> dioxus::prelude::Element {
+            use dioxus::prelude::*;
+            rsx! { PointerVars { class: "a" } PointerVars { class: "b" } }
+        }
+        let html = render(app);
+        let keys: Vec<&str> = html.split(r#"data-pointer-vars=""#).skip(1).map(|s| s.split('"').next().unwrap()).collect();
+        assert!(keys.len() == 2 && keys[0] != keys[1], "each element has its own key: {html}");
+        let listen = listen_script(keys[0]);
+        assert!(listen.contains(&format!(r#"[data-pointer-vars="{}"]"#, keys[0])), "{listen}");
+        for part in ["addEventListener('pointermove'", "'--mx', (x * 100).toFixed(1) + '%'", "'--my', (y * 100).toFixed(1) + '%'", "'--px', (x * 2 - 1).toFixed(3)", "'--py', (y * 2 - 1).toFixed(3)", "Math.min(1, Math.max(0, v))", "r.width <= 0 || r.height <= 0"] {
+            assert!(listen.contains(part), "{part} missing from {listen}");
+        }
+        assert!(listen.find("removeEventListener").unwrap() < listen.find("addEventListener").unwrap(), "a second send replaces the listener");
+        let unlisten = unlisten_script(keys[0]);
+        assert!(unlisten.contains("removeEventListener('pointermove', el.__atelierPointer)") && unlisten.contains("delete el.__atelierPointer"), "{unlisten}");
+        assert!(find(r#"x"]'); alert(1); //"#).contains(r#"[data-pointer-vars="xalert1"]"#), "anything that could end the selector is dropped");
     }
 
     #[test]

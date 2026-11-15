@@ -38,6 +38,7 @@ pub const SECTIONS: &[(&str, &str)] = &[
     ("carousel", r#"aria-roledescription="carousel""#),
     ("sidebar", r#"class="sidebar-nav""#),
     ("resizable", r#"class="resizable resizable--horizontal""#),
+    ("pointer-vars", r#"class="spotlight card""#),
 ];
 
 /// Link clicks in the desktop window (docs/desktop-fallbacks.md, DAU-206): dioxus-desktop hands every link click to
@@ -233,9 +234,11 @@ pub const END_STATES: &[(&str, &str)] = &[
             && location.hash === '#smoke' && location.pathname === s.path; })()"),
     // Measuring the panels is web-sys on the web; on desktop it goes through the webview. The check itself presses
     // the handle and moves the pointer 80px right (a poll at a time, until the measurement has arrived), so the
-    // panel before it must grow by exactly 80px in percent of the two panels, and the drag must end on release.
+    // panel before it must grow by exactly 80px in percent of the two panels, and the drag must end on release. The
+    // window manager may make the window narrower than 48rem, where the panels stack and the handle is hidden; the
+    // events and the measuring work the same there, so the check does not need the handle shown.
     ("resizable-drag", "(() => { const h = q('resizable', '.resizable-handle'), s = window.__smokeDrag ??= {}; \
-        if (!h || !h.offsetWidth || !q('resizable', '.resizable[data-ready]')) return false; \
+        if (!h || !q('resizable', '.resizable[data-ready]')) return false; \
         const send = (type) => h.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 1, \
           pointerType: 'mouse', isPrimary: true, button: type === 'pointermove' ? -1 : 0, buttons: type === 'pointerup' ? 0 : 1, \
           clientX: s.x + (type === 'pointerdown' ? 0 : 80), clientY: s.y })); \
@@ -259,6 +262,17 @@ pub const END_STATES: &[(&str, &str)] = &[
         if (!s.captured) return false; \
         if (!s.up) { Element.prototype.setPointerCapture = s.own; send('pointerup', t, -80); s.up = true; } \
         return q('carousel', '.carousel-card.active')?.getAttribute('aria-label') === '2 of 2'; })()"),
+    // PointerVars writes its variables with web-sys on the web; on desktop a listener in the webview must. The check
+    // moves a script-made pointer to a quarter across and three quarters down (each poll, until the listener is in);
+    // the variables must say so, in pointer_vars' format (to the pixel the event's whole coordinates allow).
+    ("pointer-vars-follow", "(() => { const e = q('pointer-vars', '.spotlight'); if (!e) return false; \
+        const r = e.getBoundingClientRect(), v = (n) => e.style.getPropertyValue(n), near = (n, re, want, by) => \
+          re.test(v(n)) && Math.abs(parseFloat(v(n)) - want) <= by; \
+        const done = near('--mx', /^-?\\d+\\.\\d%$/, 25, 1) && near('--my', /^-?\\d+\\.\\d%$/, 75, 1) \
+          && near('--px', /^-?\\d\\.\\d{3}$/, -0.5, 0.02) && near('--py', /^-?\\d\\.\\d{3}$/, 0.5, 0.02); \
+        if (!done) e.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerId: 1, pointerType: 'mouse', \
+          isPrimary: true, clientX: Math.round(r.left + r.width / 4), clientY: Math.round(r.top + r.height * 3 / 4) })); \
+        return done; })()"),
 ];
 
 /// The script the binary runs in the webview once the page is up: how many sections hold their marker, whether
@@ -460,6 +474,10 @@ fn Motion() -> Element {
         }
         Smoke { name: "marquee",
             Marquee { label: "Teams that build with Atelier", span { "Northwind" } span { "Globex" } span { "Initech" } }
+        }
+        // Followed by the `pointer-vars-follow` end state.
+        Smoke { name: "pointer-vars",
+            PointerVars { class: "spotlight card", p { "Spotlight" } }
         }
         Smoke { name: "carousel",
             Carousel {
