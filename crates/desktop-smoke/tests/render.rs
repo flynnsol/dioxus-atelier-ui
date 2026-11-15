@@ -26,10 +26,22 @@ fn the_page_carries_the_library_styles() {
     assert!(html.contains(".btn"), "the component styles are missing");
 }
 
-/// The end states docs/desktop-fallbacks.md says are checked in the window: every name in backticks after "window".
+/// The end states docs/desktop-fallbacks.md says are checked in the window: the names in backticks right after
+/// "window" (or "windows `a` and `b`", "windows `a`, `b` and `c`").
 fn documented_end_states() -> Vec<&'static str> {
     let docs = include_str!("../../../docs/desktop-fallbacks.md");
-    let mut names: Vec<&str> = docs.split("indow `").skip(1).filter_map(|s| s.split('`').next()).collect();
+    let mut names = Vec::new();
+    // Not `split`: a name may hold "window" itself (`links-stay-in-window`).
+    for (at, _) in docs.match_indices("indow") {
+        let after = &docs[at + "indow".len()..];
+        let mut rest = after.strip_prefix('s').unwrap_or(after);
+        while let Some(name) = rest.strip_prefix(" `").and_then(|r| r.split_once('`')) {
+            names.push(name.0);
+            rest = name.1;
+            rest = rest.strip_prefix(',').or_else(|| rest.strip_prefix(" and")).unwrap_or("");
+            rest = rest.strip_prefix(" and").unwrap_or(rest);
+        }
+    }
     names.sort();
     names.dedup();
     names
