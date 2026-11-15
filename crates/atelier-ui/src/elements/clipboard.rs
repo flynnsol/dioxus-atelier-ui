@@ -7,6 +7,10 @@ use dioxus::prelude::*;
 /// Writes the text it is sent to the clipboard and reports whether that worked, then (2s later) that the
 /// confirmation can go. Where `navigator.clipboard` is missing or refuses (a page served over plain http, say), it
 /// falls back to selecting the text in a hidden textarea and `document.execCommand('copy')`.
+///
+/// Dioxus desktop runs the same script in its webview, so this is the clipboard path there as well, with no native
+/// clipboard crate. A desktop eval has the webview's transient user activation only while it runs on from a message,
+/// so the text is written as soon as it arrives, with nothing awaited first.
 const COPY_SCRIPT: &str = r#"const text = await dioxus.recv();
 const fallback = () => {
   const area = document.createElement('textarea');
@@ -95,5 +99,16 @@ mod tests {
     fn the_script_falls_back_to_a_textarea_and_reports_failure() {
         assert!(COPY_SCRIPT.contains("navigator.clipboard.writeText(text)") && COPY_SCRIPT.contains("execCommand('copy')"));
         assert!(COPY_SCRIPT.contains("dioxus.send(ok)"));
+    }
+
+    #[test]
+    fn the_clipboard_is_written_as_soon_as_the_text_arrives() {
+        // On desktop the eval's user activation lasts only while the script runs on from a message, so nothing may
+        // be awaited, and no timer may run, between the text arriving and the write.
+        let after_text = COPY_SCRIPT.split_once("await dioxus.recv();").expect("the text arrives first").1;
+        let before_write = after_text.split_once("navigator.clipboard.writeText(text)").expect("then it is written").0;
+        assert_eq!(before_write.matches("await").count(), 1, "only the write's own await: {before_write}");
+        assert!(before_write.trim_end().ends_with("try { await"), "{before_write}");
+        assert!(!before_write.contains("setTimeout") && !before_write.contains("requestAnimationFrame"), "{before_write}");
     }
 }

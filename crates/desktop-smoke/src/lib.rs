@@ -69,6 +69,19 @@ pub const END_STATES: &[(&str, &str)] = &[
         if (s.step === 1) { i.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true, data: '' })); enter({ isComposing: true }, 229); \
             i.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: 'に' })); enter({}, 229); s.at = Date.now(); s.step = 2; return false; } \
         if (Date.now() - s.at < 300) return false; s.composed = ran(); enter({}, 13); s.step = 3; return false; })()"),
+    // The copy goes through the webview's clipboard. Never the real one: both ways to copy are stubbed, and nothing is
+    // clicked unless both stubs took. A copy reads Copied and reports true; a refused one (a clipboard that rejects
+    // and an `execCommand` that fails) reads Copy failed, says so and reports false.
+    ("copy-button-stub", "(() => { const s = (window.__smokeCopy ||= { step: 0 }), b = q('copy-button', 'button.copy-button-btn'); if (!b) return false; \
+        const stub = (writeText) => { Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } }); \
+            document.execCommand = (c) => { (window.__execCopies ||= []).push(c); return false; }; return navigator.clipboard?.writeText === writeText; }; \
+        const said = () => q('copy-button', '[role=status]')?.textContent.trim(), words = () => b.textContent.trim(); \
+        if (s.step === 0) { if (!stub((t) => { window.__copied = t; return Promise.resolve(); })) return false; b.click(); s.step = 1; return false; } \
+        if (s.step === 1) { if (b.dataset.state !== 'copied') return false; s.ok = [window.__copied, words(), said()]; \
+            if (!stub(() => Promise.reject(new Error('refused')))) return false; b.click(); s.step = 2; return false; } \
+        if (s.step === 2) { if (b.dataset.state !== 'failed') return false; s.refused = [words(), said()]; s.step = 3; } \
+        return JSON.stringify([s.ok, s.refused, window.__execCopies, q('copy-button', '[data-results]')?.dataset.results]) === \
+            JSON.stringify([['https://atelier.example/invite/7f3k', 'Copied', 'Copied'], ['Copy failed', 'Copy failed: select the text'], ['copy'], 'true,false']); })()"),
 ];
 
 /// The script the binary runs in the webview once the page is up: how many sections hold their marker, whether
@@ -134,6 +147,7 @@ fn Elements() -> Element {
     let cities = ["Berlin", "Lagos", "Lisbon", "Osaka"].map(|c| SelectOption::new(c.to_lowercase(), c)).to_vec();
     let mut topic = use_signal(String::new);
     let mut city = use_signal(String::new);
+    let mut copies = use_signal(Vec::<bool>::new);
     rsx! {
         Smoke { name: "button",
             Button { variant: ButtonVariant::Primary, onclick: move |_| clicks += 1, "Clicked {clicks} times" }
@@ -152,7 +166,11 @@ fn Elements() -> Element {
             Combobox { id: "smoke-city", label_id: "smoke-city-label", options: cities, value: city(), oninput: move |v: String| city.set(v) }
         }
         Smoke { name: "code-block", CodeBlock { language: "Rust", code: "let total = price * qty;" } }
-        Smoke { name: "copy-button", CopyButton { text: "https://atelier.example/invite/7f3k", label: "Copy link" } }
+        Smoke { name: "copy-button",
+            CopyButton { text: "https://atelier.example/invite/7f3k", label: "Copy link", onresult: move |ok: bool| copies.push(ok) }
+            // Each copy's reported result, read by `copy-button-stub`.
+            p { "data-results": copies.iter().map(|ok| ok.to_string()).collect::<Vec<_>>().join(","), "Copies: {copies.len()}" }
+        }
         Smoke { name: "dropzone", Dropzone { label: "Drop PDFs or images here, or choose them", accept: ".pdf,image/*" } }
     }
 }
