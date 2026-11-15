@@ -268,9 +268,33 @@ fn key_code(e: &KeyboardEvent) -> u32 {
     e.data().as_web_event().key_code()
 }
 
+/// Off the web renderer Dioxus does not carry `keyCode` to Rust, so this is 0 and [`IME_KEY_CODE_JS`] marks the
+/// 229 case as `isComposing` in the webview instead.
 #[cfg(not(all(target_arch = "wasm32", feature = "web")))]
 fn key_code(_e: &KeyboardEvent) -> u32 {
     0
+}
+
+/// Off the web renderer, one capture listener on the document (added once per page) marks a keydown with key code 229
+/// in a palette's search box as `isComposing`, before Dioxus reads the event. WebKit sends the Enter that confirms an
+/// IME composition after `compositionend`, with `isComposing` false and key code 229; Dioxus keeps the first and drops
+/// the second, so without this that Enter would run a command.
+#[cfg(not(all(target_arch = "wasm32", feature = "web")))]
+const IME_KEY_CODE_JS: &str = "(() => { if (window.__atelierImeKeyCode) return; window.__atelierImeKeyCode = true; \
+     document.addEventListener('keydown', (e) => { \
+     if (e.keyCode === 229 && !e.isComposing && e.target instanceof Element && e.target.closest('.command-palette-input')) \
+     Object.defineProperty(e, 'isComposing', { value: true }); }, true); })()";
+
+/// The script that carries key code 229 to Rust, where Dioxus does not: none in the browser, which reads the key code
+/// itself.
+#[cfg(not(all(target_arch = "wasm32", feature = "web")))]
+fn key_code_fallback_js() -> Option<&'static str> {
+    Some(IME_KEY_CODE_JS)
+}
+
+#[cfg(all(target_arch = "wasm32", feature = "web"))]
+fn key_code_fallback_js() -> Option<&'static str> {
+    None
 }
 
 /// Listen on the document for `shortcut` and, each time it is pressed, send whether the palette should now be open:
@@ -434,6 +458,12 @@ pub fn CommandPalette(
             }
         })));
     }));
+
+    use_effect(|| {
+        if let Some(js) = key_code_fallback_js() {
+            document::eval(js);
+        }
+    });
 
     let (host, slot) = (base.clone(), listening.clone());
     use_effect(use_reactive!(|shortcut| {
@@ -698,6 +728,25 @@ mod tests {
         assert!(command_composing(false, "Enter", 229), "Safari's Enter that confirms a composition");
         assert!(!command_composing(false, "Enter", 13));
         assert!(!command_composing(false, "ArrowDown", 0));
+    }
+
+    #[cfg(not(all(target_arch = "wasm32", feature = "web")))]
+    #[test]
+    fn off_the_web_renderer_the_webview_marks_key_code_229_as_composing_in_the_search_box_only() {
+        // Dioxus does not carry `keyCode` across, so the webview folds 229 into the `isComposing` Rust does see.
+        assert_eq!(key_code_fallback_js(), Some(IME_KEY_CODE_JS));
+        for part in [
+            "if (window.__atelierImeKeyCode) return; window.__atelierImeKeyCode = true;",
+            "document.addEventListener('keydown', (e) => {",
+            "e.keyCode === 229 && !e.isComposing",
+            "e.target instanceof Element && e.target.closest('.command-palette-input')",
+            "Object.defineProperty(e, 'isComposing', { value: true })",
+            "}, true)",
+        ] {
+            assert!(IME_KEY_CODE_JS.contains(part), "{part}: {IME_KEY_CODE_JS}");
+        }
+        // What Rust then decides for that key, whose key code it sees as 0: the Enter runs nothing.
+        assert_eq!(command_key("Enter", command_composing(true, "Enter", 0), 0, 3), CommandKey::Nothing);
     }
 
     #[test]

@@ -57,6 +57,18 @@ pub const END_STATES: &[(&str, &str)] = &[
     ("calendar-local-today", "(() => { const n = new Date(), p = (v) => String(v).padStart(2, '0'); \
         const t = document.getElementById(`smoke-calendar-${n.getFullYear()}-${p(n.getMonth() + 1)}-${p(n.getDate())}`); \
         return !!t && q('calendar', '[aria-current=date]') === t; })()"),
+    // Dioxus does not carry `keyCode` to Rust, so on desktop the palette saw no 229 (WebKit's Enter that confirms an
+    // IME composition comes after `compositionend`, with `isComposing` false and key code 229). Open the palette,
+    // send a composition and that Enter: nothing may run. Then a plain Enter must run the first command.
+    ("palette-ime-enter", "(() => { const s = (window.__smokeIme ||= { step: 0 }), ran = () => q('command-palette', '[data-ran]')?.dataset.ran; \
+        if (s.step === 0) { q('command-palette', 'button')?.click(); s.step = 1; return false; } \
+        if (s.step === 3) return s.composed === '' && ran() === 'new'; \
+        const i = q('command-palette', 'dialog[open] .command-palette-input'); if (!i) return false; \
+        const enter = (init, code) => { const e = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, ...init }); \
+            if (code) Object.defineProperty(e, 'keyCode', { value: code }); i.dispatchEvent(e); }; \
+        if (s.step === 1) { i.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true, data: '' })); enter({ isComposing: true }, 229); \
+            i.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: 'に' })); enter({}, 229); s.at = Date.now(); s.step = 2; return false; } \
+        if (Date.now() - s.at < 300) return false; s.composed = ran(); enter({}, 13); s.step = 3; return false; })()"),
 ];
 
 /// The script the binary runs in the webview once the page is up: how many sections hold their marker, whether
@@ -150,6 +162,7 @@ fn Overlays() -> Element {
     let mut modal_open = use_signal(|| false);
     let shown_modal = use_signal(|| true);
     let mut palette_open = use_signal(|| false);
+    let mut ran = use_signal(String::new);
     let groups = vec![
         CommandGroup::new("Files", vec![CommandItem::new("new", "New file"), CommandItem::new("rename", "Rename file")]),
         CommandGroup::new("Theme", vec![CommandItem::new("dark", "Switch to dark theme")]),
@@ -184,7 +197,9 @@ fn Overlays() -> Element {
         }
         Smoke { name: "command-palette",
             Button { onclick: move |_| palette_open.set(true), "Open the commands" }
-            CommandPalette { id: "smoke-commands", open: palette_open, groups }
+            CommandPalette { id: "smoke-commands", open: palette_open, groups, onrun: move |id| ran.set(id) }
+            // The last command run, read by `palette-ime-enter`.
+            p { "data-ran": "{ran}", "Last run: {ran}" }
         }
         Smoke { name: "toast",
             ToastRegion { label: "Notifications", ToastButton {} }
