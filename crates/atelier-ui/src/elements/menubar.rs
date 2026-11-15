@@ -5,7 +5,7 @@ use std::rc::Rc;
 
 use dioxus::prelude::*;
 
-use super::menu_core::{focus_now, is_rtl, menu_step, menu_type_ahead, MenuKey};
+use super::menu_core::{focus_now, is_rtl, menu_step, menu_type_ahead, use_direction, MenuKey};
 use super::popover::{js_str, outside_press_script, stop_listening, Listening};
 
 /// What a [`MenubarItem`] is: a command, a check box, one of a set of radio choices, or a rule between groups.
@@ -441,6 +441,7 @@ pub fn Menubar(
     let base = if id.is_empty() { format!("menubar-{}", dioxus::core::current_scope_id().0) } else { id };
     debug_assert!(menubar_duplicate_id(&menus).is_none(), "Menubar {base}: the item id {:?} is used twice", menubar_duplicate_id(&menus));
     let state = use_signal(MenubarState::default);
+    use_direction(&base);
     let mut ready = use_signal(|| false);
     let bar = Bar { base: base.clone(), menus: Rc::new(menus), state, onselect };
     let listening = use_hook(|| Rc::new(Listening::default()));

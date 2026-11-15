@@ -5,6 +5,9 @@
 //! `MenuKey`, `menu_key` and `focus`. The right-to-left check for arrow keys, [`is_rtl`], is here too, for the
 //! Menubar, TreeView, Rating and Resizable.
 
+#[cfg(not(target_arch = "wasm32"))]
+use dioxus::prelude::*;
+
 use super::popover::js_str;
 use super::select::type_ahead;
 
@@ -103,15 +106,18 @@ pub(crate) fn menu_type_ahead(labels: &[&str], disabled: &[bool], current: Optio
     type_ahead(&shown, current.unwrap_or(last), buffer)
 }
 
-/// Focus the element `id` as soon as it can take focus (it is shown and visible), for up to 30 frames.
+/// Focus the element `id` as soon as it can take focus (it is shown and visible), for up to 30 frames. In the
+/// browser it starts a frame later (callers try [`focus_now`] first, or wait for a render); off the browser, where
+/// nothing can focus inside the handler, it tries at once, so a quick next key lands on the new element.
 ///
 /// Not the Menubar's `focus_script(id, wait)` (menubar.rs), which also reports whether focus landed, nor Popover's
 /// `focus_script` (popover.rs), which puts focus back on a popover's trigger.
 pub(crate) fn focus_script(id: &str) -> String {
+    let first = if cfg!(target_arch = "wasm32") { "requestAnimationFrame(go)" } else { "go()" };
     format!(
         "(() => {{ let n = 30; const go = () => {{ const e = document.getElementById('{id}'); \
          if (e && e.getClientRects().length && getComputedStyle(e).visibility === 'visible') return e.focus(); \
-         if (n-- > 0) requestAnimationFrame(go); }}; requestAnimationFrame(go); }})()",
+         if (n-- > 0) requestAnimationFrame(go); }}; {first}; }})()",
         id = js_str(id)
     )
 }
@@ -135,20 +141,90 @@ pub(crate) fn focus_now(id: &str) -> bool {
     false
 }
 
-/// Whether the element `id` is laid out right to left, read from its computed style when a key is pressed (so a `dir`
-/// set or changed later counts), so the arrows mirror. The Menubar, TreeView and Rating share it. Off the browser,
-/// never.
+/// Whether the element `id` is laid out right to left, so the arrows mirror. The Menubar, TreeView, Rating and
+/// Resizable share it. In the browser it is read from the computed style when a key is pressed (so a `dir` set or
+/// changed later counts). Off the browser it cannot be read inside the handler: it is the direction read once from
+/// the webview ([`use_direction`] reads it on mount; an id read nowhere yet is read now and is left to right until
+/// the answer comes), and a `dir` changed later is not seen.
 pub(crate) fn is_rtl(id: &str) -> bool {
     #[cfg(target_arch = "wasm32")]
-    if let Some(w) = web_sys::window() {
-        let el = w.document().and_then(|d| d.get_element_by_id(id));
-        if let Some(Ok(Some(style))) = el.map(|el| w.get_computed_style(&el)) {
-            return style.get_property_value("direction").is_ok_and(|d| d == "rtl");
+    {
+        if let Some(w) = web_sys::window() {
+            let el = w.document().and_then(|d| d.get_element_by_id(id));
+            if let Some(Ok(Some(style))) = el.map(|el| w.get_computed_style(&el)) {
+                return style.get_property_value("direction").is_ok_and(|d| d == "rtl");
+            }
         }
+        false
     }
     #[cfg(not(target_arch = "wasm32"))]
+    {
+        let (rtl, read) = DIRECTIONS.with_borrow_mut(|d| d.lookup(id));
+        if read {
+            let (id, script) = (id.to_string(), direction_script(id));
+            spawn(async move {
+                match document::eval(&script).join::<bool>().await {
+                    Ok(rtl) => DIRECTIONS.with_borrow_mut(|d| d.learn(&id, rtl)),
+                    Err(_) => DIRECTIONS.with_borrow_mut(|d| d.forget(&id)),
+                }
+            });
+        }
+        rtl
+    }
+}
+
+/// Read the direction of the element `id` (the component's root) from the webview once it is mounted, so the first
+/// key already mirrors; forget it when the component goes, as scope-made ids are reused. In the browser, nothing.
+pub(crate) fn use_direction(id: &str) {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let (read, gone) = (id.to_string(), id.to_string());
+        use_effect(move || {
+            DIRECTIONS.with_borrow_mut(|d| d.forget(&read));
+            is_rtl(&read);
+        });
+        use_drop(move || DIRECTIONS.with_borrow_mut(|d| d.forget(&gone)));
+    }
+    #[cfg(target_arch = "wasm32")]
     let _ = id;
-    false
+}
+
+/// Says whether the element `id` is laid out right to left (false when it is not in the page).
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+fn direction_script(id: &str) -> String {
+    format!("const e = document.getElementById('{}'); return !!e && getComputedStyle(e).direction === 'rtl';", js_str(id))
+}
+
+/// The directions read off the browser, by element id: `Some` once read, `None` while a read is under way.
+#[derive(Default)]
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+struct Directions(std::collections::HashMap<String, Option<bool>>);
+
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+impl Directions {
+    /// Whether `id` is known to be right to left, and whether to start reading it (nothing known nor under way).
+    fn lookup(&mut self, id: &str) -> (bool, bool) {
+        match self.0.get(id) {
+            Some(known) => (known.unwrap_or(false), false),
+            None => {
+                self.0.insert(id.to_string(), None);
+                (false, true)
+            }
+        }
+    }
+
+    fn learn(&mut self, id: &str, rtl: bool) {
+        self.0.insert(id.to_string(), Some(rtl));
+    }
+
+    fn forget(&mut self, id: &str) {
+        self.0.remove(id);
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+thread_local! {
+    static DIRECTIONS: std::cell::RefCell<Directions> = std::cell::RefCell::default();
 }
 
 #[cfg(test)]
@@ -264,7 +340,22 @@ mod tests {
     }
 
     #[test]
-    fn off_the_browser_nothing_runs_right_to_left() {
-        assert!(!is_rtl("anything"));
+    fn off_the_browser_the_direction_is_read_once_and_left_to_right_until_known() {
+        let mut d = Directions::default();
+        assert_eq!(d.lookup("bar"), (false, true), "unknown: left to right, and read it");
+        assert_eq!(d.lookup("bar"), (false, false), "a read under way is not started again");
+        d.learn("bar", true);
+        assert_eq!(d.lookup("bar"), (true, false), "then the answer, without another read");
+        assert_eq!(d.lookup("tree"), (false, true), "each element on its own");
+        d.forget("bar");
+        assert_eq!(d.lookup("bar"), (false, true), "forgotten (unmounted, or the read failed): read again");
+        let script = direction_script("a'b");
+        assert!(script.contains(r"getElementById('a\'b')") && script.contains("direction === 'rtl'") && script.starts_with("const e"), "{script}");
+    }
+
+    #[test]
+    fn off_the_browser_the_focus_script_tries_at_once_then_waits_for_frames() {
+        let focus = focus_script("x");
+        assert!(focus.ends_with("}; go(); })()") && focus.contains("requestAnimationFrame(go)"), "{focus}");
     }
 }

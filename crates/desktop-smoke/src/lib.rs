@@ -296,6 +296,13 @@ pub const END_STATES: &[(&str, &str)] = &[
         () => at(0) && key('ArrowDown'), () => at(1) && key('d'), () => at(2) && hover(0), \
         () => at(2) && (document.getElementById(m).dataset.pointer = 'moved', hover(0)), () => at(0)]; \
         if (s.step < steps.length && steps[s.step]() !== false) s.step += 1; return s.step === steps.length; })()"),
+    // DAU-199: off the browser each component reads its direction from the webview once, on mount. A few polls in
+    // (so the reads are back), Left goes once to each right-to-left part; mirrored, it moves forward.
+    ("rtl-arrows", "(() => { const s = window.__smokeRtl ??= { n: 0 }, el = (id) => document.getElementById(id); \
+        if (++s.n === 5) for (const id of ['smoke-rtl-rating-2', 'smoke-rtl-tree-item-src', 'smoke-rtl-bar-trigger-0']) \
+        el(id).dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })); \
+        return s.n > 5 && el('smoke-rtl-rating-3')?.getAttribute('aria-checked') === 'true' \
+        && el('smoke-rtl-tree-item-main')?.tabIndex === 0 && el('smoke-rtl-bar-trigger-1')?.tabIndex === 0; })()"),
 ];
 
 /// The script the binary runs in the webview once the page is up: how many sections hold their marker, whether
@@ -394,6 +401,7 @@ fn Overlays() -> Element {
     let mut modal_open = use_signal(|| false);
     let shown_modal = use_signal(|| true);
     let mut shown_drawer = use_signal(|| true);
+    let mut rtl_stars = use_signal(|| 2u8);
     let mut palette_open = use_signal(|| false);
     let mut ran = use_signal(String::new);
     let groups = vec![
@@ -424,6 +432,18 @@ fn Overlays() -> Element {
                         DropdownMenuItem { label: "Duplicate" }
                         DropdownMenuSeparator {}
                         DropdownMenuItem { label: "Delete" }
+                    }
+                }
+                // Right to left, driven by `rtl-arrows`.
+                Smoke { name: "rtl",
+                    div { dir: "rtl",
+                        Rating { id: "smoke-rtl-rating", label: "Mirrored", value: rtl_stars() as f64, onchange: move |v: u8| rtl_stars.set(v) }
+                        TreeView { id: "smoke-rtl-tree", label: "Mirrored files", default_expanded: vec!["src".to_string()],
+                            nodes: vec![TreeNode::folder("src", "src", vec![TreeNode::file("main", "main.rs")])],
+                        }
+                        Menubar { id: "smoke-rtl-bar", label: "Mirrored",
+                            menus: ["File", "Edit", "View"].map(|m| MenubarMenu::new(m, vec![MenubarItem::action(m, m)])).to_vec(),
+                        }
                     }
                 }
             }

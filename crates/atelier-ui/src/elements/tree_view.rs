@@ -1,5 +1,5 @@
 use super::data_table::id_part;
-use super::menu_core::{focus_script, is_rtl, menu_type_ahead, typeahead_buffer};
+use super::menu_core::{focus_script, is_rtl, menu_type_ahead, typeahead_buffer, use_direction};
 use super::select::now_ms;
 use dioxus::prelude::*;
 use std::collections::HashSet;
@@ -254,6 +254,7 @@ pub fn TreeView(
 ) -> Element {
     debug_assert!(tree_ids_unique(&nodes), "TreeView node ids must be unique");
     let tree_id = id.unwrap_or_else(|| format!("tree-{}", dioxus::core::current_scope_id().0));
+    use_direction(&tree_id);
     let mut own = use_signal(|| default_expanded.clone());
     let controlled = expanded.is_some();
     let open: Vec<String> = expanded.unwrap_or_else(|| own.cloned());

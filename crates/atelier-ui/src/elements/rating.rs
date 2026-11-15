@@ -1,7 +1,7 @@
 use dioxus::prelude::*;
 
 use super::input::non_empty;
-use super::menu_core::{focus_script, is_rtl};
+use super::menu_core::{focus_script, is_rtl, use_direction};
 
 /// How much of one star is filled.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -179,6 +179,7 @@ pub fn Rating(
     let max = rating_max(max);
     let base = if id.is_empty() { format!("rating-{}", dioxus::core::current_scope_id().0) } else { id.clone() };
     let mut preview = use_signal(|| None::<u16>);
+    use_direction(&base);
     if readonly {
         let value = rating_clamp(value, max, true);
         return rsx! {
