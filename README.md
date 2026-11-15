@@ -159,24 +159,28 @@ cargo test -p desktop-smoke                                  # the checks below
 
 The page has 26 sections in all: those 24, and two more that check desktop fallbacks, a `Reveal` at the top and a Modal that is open from the start. The Calendar has no value, so it opens on today.
 
-With `ATELIER_SMOKE_EXIT_AFTER_MS` the app checks the page in the webview every 100ms. It stops when every section holds its component, the tokens apply and every end state in `END_STATES` holds, or when the given time has passed. Then it prints `atelier-smoke: ok sections=26/26 styled=true ends=7/7 missing=- utc-differs=true` (`utc-differs`: whether the webview's local date was not the UTC date) and closes itself with exit code 0, or prints `atelier-smoke: FAILED ...` (with `missing=` naming the end states that do not hold) and exits 1. If the check itself has not answered 10 seconds after that deadline, a watchdog prints `FAILED` and exits 2, so the app cannot hang.
+With `ATELIER_SMOKE_EXIT_AFTER_MS` the app checks the page in the webview every 100ms. It stops when every section holds its component, the tokens apply and every end state in `END_STATES` holds, or when the given time has passed. Three end states run their own scripted clicks and keys. Then it prints `atelier-smoke: ok sections=26/26 styled=true ends=10/10 missing=- utc-differs=true` (`utc-differs`: whether the webview's local date was not the UTC date) and closes itself with exit code 0, or prints `atelier-smoke: FAILED ...` (with `missing=` naming the end states that do not hold) and exits 1. After a complete report, it asks the window to shrink below its 360×480 minimum and prints `atelier-smoke: min-size=ok 360x480 page=...`, or `min-size=FAILED` and exits 1. If the check itself has not answered 10 seconds after that deadline, a watchdog prints `FAILED` and exits 2, so the app cannot hang.
 
 What is verified (by `cargo test -p desktop-smoke`, which `cargo test --workspace` includes):
 
 - The library compiles natively with the `desktop` feature, and the smoke app compiles and links against webkit2gtk and GTK 3 on Linux.
 - Each of the 26 sections renders with `dioxus-ssr` on the native target without panicking, and contains its component's own markup.
-- `tests/launch.rs` opens the real window with that check. Each section must hold its component's markup, and `--space-4` must resolve on `<html>`. These end states must also be reached with no clicks or keys:
+- `tests/launch.rs` opens the real window with that check. Each section must hold its component's markup, and `--space-4` must resolve on `<html>`. These end states must also be reached with no user input (`palette-ime-enter`, `copy-button-stub` and `links-stay-in-window` script their own clicks and keys in the page):
   - `count-up-final`: CountUp shows 12,500 (no tween on desktop);
   - `reveal-shown`: the Reveal gained `.in` and is at opacity 1 (desktop delivers `onvisible`);
   - `marquee-visible`: the Marquee content is laid out and visible;
   - `carousel-active`: the active Carousel slide is shown;
   - `modal-opens`: the open-on-load Modal's `<dialog>` is open;
   - `theme-applied`: ThemeProvider's scripts set `<html data-theme>`;
+  - `palette-ime-enter`: an Enter with IME key code 229 (as WebKit sends after `compositionend`) runs no command, and a plain Enter does;
+  - `copy-button-stub`: with `navigator.clipboard` and `execCommand` stubbed (the real clipboard is never touched), a copy reads Copied and reports `true`, and a refused one reads Copy failed and reports `false`;
+  - `links-stay-in-window`: off-origin links go to the system opener (only recorded in smoke mode) and `#fragment` links stay in the window;
   - `calendar-local-today`: the webview's local date is drawn in the Calendar and is the day marked today, not the native UTC date. The test runs the window in UTC+14 or UTC-12, picked when it launches to be at least an hour clear of that zone's date change, and requires `utc-differs=true`. Near midnight UTC a run can still straddle the change; the test then relaunches once.
 - The test fails in any of these cases:
   - the binary exits with a non-zero code;
   - stderr contains panic text;
-  - the report is anything other than `ok sections=26/26 styled=true ends=7/7 missing=- utc-differs=true` (after the one relaunch);
+  - the report is anything other than `ok sections=26/26 styled=true ends=10/10 missing=- utc-differs=true` (after the one relaunch), or `min-size` is not `ok`;
+  - anything was handed to the system opener (the test points `$BROWSER` at a script that only records it);
   - the window has not closed itself within 60s (`ATELIER_SMOKE_LAUNCH_TIMEOUT_SECS`). The binary then runs in its own process group, and the test kills the whole group with SIGKILL, WebKit helper processes included.
 
 The launch test needs a reachable display (`DISPLAY` or `WAYLAND_DISPLAY`):
@@ -190,10 +194,12 @@ The launch test needs a reachable display (`DISPLAY` or `WAYLAND_DISPLAY`):
 - Modal, Drawer and AlertDialog open and close through scripts in the webview. Before this, they never opened on desktop.
 - Type-ahead in Select, DropdownMenu and TreeView, and the Drawer's flick speed, use a running native clock. Before this, the clock was always 0.
 - A Calendar without `today` uses the webview's local date.
+- The command palette ignores the Enter that confirms an IME composition (key code 229).
+- In the smoke app, in-page links stay in the window and off-origin ones open in the system browser. Left alone, dioxus-desktop sends every link, `#fragment` ones included, to the system opener. The window has a minimum size.
 
 What is not verified:
 
-- Interaction on desktop: clicks, keyboard handling, focus traps, drag and drop, the clipboard, closing dialogs, and opening the popover or menus. The known desktop gaps are listed in [docs/desktop-fallbacks.md](docs/desktop-fallbacks.md) for DAU-196:
+- Interaction on desktop: clicks, keyboard handling, focus traps, drag and drop (an OS file drop cannot be made in a test, and `DroppedFile` has no path yet), the real clipboard (only a stub is checked), closing dialogs, and opening the popover or menus. The known desktop gaps are listed in [docs/desktop-fallbacks.md](docs/desktop-fallbacks.md) for DAU-196:
   - Resizable does not resize by pointer drag;
   - inside a DropdownMenu, the arrow keys and type-ahead do nothing;
   - a mouse hover does not open a HoverCard;

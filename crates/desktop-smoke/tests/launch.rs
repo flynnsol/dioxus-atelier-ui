@@ -74,11 +74,25 @@ fn the_desktop_window_opens_renders_and_closes() {
     assert!(stdout.contains(" utc-differs=true"), "the local date was the UTC date, so the calendar check proved nothing:\n{stdout}");
 }
 
+/// A `$BROWSER` that only writes down what it is asked to open, so nothing handed to the system opener opens a
+/// browser: the script and its record.
+fn fake_browser() -> (std::path::PathBuf, std::path::PathBuf) {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = std::env::temp_dir().join(format!("desktop-smoke-browser-{}", std::process::id()));
+    let (script, opened) = (dir.join("browser.sh"), dir.join("opened.txt"));
+    std::fs::create_dir_all(&dir).and_then(|_| std::fs::write(&opened, "")).expect("an empty record");
+    std::fs::write(&script, format!("#!/bin/sh\necho \"$@\" >> '{}'\n", opened.display())).expect("the script");
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).expect("an executable script");
+    (script, opened)
+}
+
 /// Opens the window in a time zone picked now, checks it closed itself cleanly with a complete report, and returns
 /// its stdout.
 fn launch() -> String {
+    let (browser, opened) = fake_browser();
     let mut child = Command::new(env!("CARGO_BIN_EXE_desktop-smoke"))
         .env("ATELIER_SMOKE_EXIT_AFTER_MS", "20000")
+        .env("BROWSER", &browser)
         .env("TZ", local_date_is_not_utc(utc_minute()))
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -113,5 +127,10 @@ fn launch() -> String {
     // The desktop fallbacks reached their end states in the real window (docs/desktop-fallbacks.md).
     let ends = desktop_smoke::END_STATES.len();
     assert!(stdout.contains(&format!(" ends={ends}/{ends} missing=-")), "an end state does not hold:\n{stdout}\nstderr:\n{stderr}");
+    assert!(stdout.contains("atelier-smoke: min-size=ok "), "the window went below its minimum size:\n{stdout}\nstderr:\n{stderr}");
+    // In smoke mode links are only recorded in the page.
+    let handed = std::fs::read_to_string(&opened).unwrap_or_default();
+    std::fs::remove_dir_all(opened.parent().expect("the temp dir")).ok();
+    assert!(handed.is_empty(), "the window handed links to the system opener:\n{handed}");
     stdout
 }

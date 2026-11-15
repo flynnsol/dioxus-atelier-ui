@@ -39,6 +39,100 @@ pub const SECTIONS: &[(&str, &str)] = &[
     ("sidebar", r#"class="sidebar-nav""#),
 ];
 
+/// Link clicks in the desktop window (docs/desktop-fallbacks.md, DAU-206): dioxus-desktop hands every link click to
+/// the system opener with its raw `href` (`#install` as `file:///<cwd>/%23install`), so the app takes them over.
+pub mod links {
+    /// What a click on a link does in the desktop window: open an off-origin `http`, `https`, `mailto` or `tel` URL
+    /// in the system browser (whatever its `target`), go to a fragment of the page in the window, or nothing (another
+    /// app path, which has no page without a router, or a scheme such as `file:` or `javascript:`).
+    #[derive(Clone, Debug, PartialEq, Eq)]
+    pub enum LinkAction {
+        System(String),
+        Fragment(String),
+        Stay,
+    }
+
+    /// `scheme://host` of an absolute URL, or `None` for one with no authority (`mailto:`).
+    fn origin(url: &str) -> Option<&str> {
+        let (scheme, rest) = url.split_once("://")?;
+        Some(&url[..scheme.len() + 3 + rest.find('/').unwrap_or(rest.len())])
+    }
+
+    /// What a click on a link to `href` does, from the page at `page` (both absolute, as the webview resolves them).
+    pub fn link_action(href: &str, page: &str) -> LinkAction {
+        let document = |url: &str| url.split('#').next().unwrap_or_default().to_string();
+        if let Some((_, fragment)) = href.split_once('#').filter(|_| document(href) == document(page)) {
+            return LinkAction::Fragment(fragment.to_string());
+        }
+        if origin(href).is_some_and(|o| Some(o) == origin(page)) {
+            return LinkAction::Stay;
+        }
+        match href.split_once(':').map(|(scheme, _)| scheme.to_ascii_lowercase()).as_deref() {
+            Some("http" | "https" | "mailto" | "tel") => LinkAction::System(href.to_string()),
+            _ => LinkAction::Stay,
+        }
+    }
+
+    /// Installed once by the app: stops dioxus-desktop sending link clicks to the system itself, and sends Rust
+    /// `[href, page]` for each primary click on a link nothing else handled (a router's `Link` prevents the
+    /// default), except a `download` link.
+    pub const LINKS_JS: &str = "if (window.interpreter) window.interpreter.intercept_link_redirects = false; \
+        addEventListener('click', (e) => { if (e.defaultPrevented || e.button !== 0) return; \
+        const a = e.target instanceof Element ? e.target.closest('a[href]') : null; if (!a || a.hasAttribute('download')) return; \
+        e.preventDefault(); dioxus.send([a.href, location.href]); });";
+
+    /// Goes to `fragment` without a navigation (which dioxus-desktop blocks once the page has loaded): the address
+    /// gains it, and its element, or the top for an empty one, scrolls into view.
+    pub fn fragment_script(fragment: &str) -> String {
+        format!(
+            "const f = {fragment:?}; history.pushState(null, '', '#' + f); \
+             const t = f && document.getElementById(decodeURIComponent(f)); if (t) t.scrollIntoView(); else if (!f) scrollTo(0, 0);"
+        )
+    }
+
+    /// Hands `url` to dioxus-desktop's own opener (the system browser), or with `record` (smoke mode) only records
+    /// it on `<html data-opened>`, so a check never opens a browser.
+    pub fn opener_script(url: &str, record: bool) -> String {
+        if record { format!("(d => {{ d.opened = (d.opened ? d.opened + ' ' : '') + {url:?}; }})(document.documentElement.dataset)") } else { format!("window.interpreter.sendIpcMessage('browser_open', {{ href: {url:?} }})") }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        const PAGE: &str = "dioxus://index.html/";
+
+        #[test]
+        fn off_origin_links_go_to_the_system_browser_page_links_stay_and_the_rest_do_nothing() {
+            for url in ["https://atelier.example/docs", "http://example.com/x?y=1#z", "mailto:a@example.com", "tel:+15550100", "HTTPS://EXAMPLE.COM/"] {
+                assert_eq!(link_action(url, PAGE), LinkAction::System(url.to_string()), "{url}");
+            }
+            assert_eq!(link_action("dioxus://index.html/#install", "dioxus://index.html/#other"), LinkAction::Fragment("install".into()));
+            assert_eq!(link_action("dioxus://index.html/#", PAGE), LinkAction::Fragment(String::new()), "the top");
+            // Windows and Android serve the app over http: its own origin is not off-origin.
+            assert_eq!(link_action("http://dioxus.index.html/#a", "http://dioxus.index.html/"), LinkAction::Fragment("a".into()));
+            for url in ["dioxus://index.html/docs", "dioxus://index.html/docs#a", "http://dioxus.index.html/x", "file:///etc/passwd", "javascript:alert(1)", ""] {
+                let page = if url.starts_with("http") { "http://dioxus.index.html/" } else { PAGE };
+                assert_eq!(link_action(url, page), LinkAction::Stay, "{url}");
+            }
+        }
+
+        #[test]
+        fn the_scripts_take_over_from_dioxus_and_leave_handled_clicks_alone() {
+            for part in ["intercept_link_redirects = false", "e.defaultPrevented || e.button !== 0", "closest('a[href]')", "hasAttribute('download')", "e.preventDefault(); dioxus.send([a.href, location.href])"] {
+                assert!(LINKS_JS.contains(part), "{part}: {LINKS_JS}");
+            }
+            assert!(fragment_script("a\"b").contains(r#"const f = "a\"b"; history.pushState(null, '', '#' + f)"#));
+            assert_eq!(opener_script("https://a.example/", false), r#"window.interpreter.sendIpcMessage('browser_open', { href: "https://a.example/" })"#);
+            assert!(opener_script("https://a.example/", true).contains(r#"+ "https://a.example/";"#) && !opener_script("x", true).contains("browser_open"));
+        }
+    }
+}
+
+/// The smallest the window may be made, in logical pixels (width, height): the library's phone layouts start at
+/// 320px wide, and below 480px tall a Modal or the command palette has little room left to scroll in.
+pub const MIN_WINDOW: (f64, f64) = (360.0, 480.0);
+
 /// The end states the desktop fallbacks must reach in the real window with no interaction (docs/desktop-fallbacks.md):
 /// each a name and a JS expression that is true once it holds. `q(name, selector)` finds `selector` in that section.
 pub const END_STATES: &[(&str, &str)] = &[
@@ -82,6 +176,13 @@ pub const END_STATES: &[(&str, &str)] = &[
         if (s.step === 2) { if (b.dataset.state !== 'failed') return false; s.refused = [words(), said()]; s.step = 3; } \
         return JSON.stringify([s.ok, s.refused, window.__execCopies, q('copy-button', '[data-results]')?.dataset.results]) === \
             JSON.stringify([['https://atelier.example/invite/7f3k', 'Copied', 'Copied'], ['Copy failed', 'Copy failed: select the text'], ['copy'], 'true,false']); })()"),
+    // dioxus-desktop sent every link to the system opener (`#install` as a file URL). Only the two off-origin links
+    // may reach it (recorded on `<html data-opened>` in smoke mode), and `#smoke` must stay in the window.
+    ("links-stay-in-window", "(() => { const s = (window.__smokeLinks ||= { step: 0 }); \
+        if (s.step === 0) { s.path = location.pathname; for (const h of ['#install', 'https://atelier.example/docs', 'https://atelier.example/blog', '/elsewhere', '#smoke']) \
+            q('sidebar', `a[href=\"${h}\"]`).click(); s.at = Date.now(); s.step = 1; return false; } \
+        return Date.now() - s.at > 500 && document.documentElement.dataset.opened === 'https://atelier.example/docs https://atelier.example/blog' \
+            && location.hash === '#smoke' && location.pathname === s.path; })()"),
 ];
 
 /// The script the binary runs in the webview once the page is up: how many sections hold their marker, whether
@@ -303,6 +404,9 @@ fn Navigation() -> Element {
                     SidebarItem { href: "#theming", "Theming" }
                 }
             }
+            // Read by `links-stay-in-window`: two off-origin links, another app path and the top of the page.
+            p { a { href: "https://atelier.example/docs", "Docs " } a { href: "https://atelier.example/blog", target: "_blank", rel: "noopener", "Blog " }
+                a { href: "/elsewhere", "Elsewhere " } a { href: "#smoke", "Back to the top" } }
         }
     }
 }
