@@ -285,6 +285,17 @@ pub const END_STATES: &[(&str, &str)] = &[
           send('pointerdown', 0); return false; } \
         if (!s.up) { if (Date.now() - s.t < 1500) return false; send('pointerup', s.far); s.up = true; } \
         return !d.open; })()"),
+    // DAU-198: inside an open DropdownMenu the keys and hover read the items and `data-pointer` from the webview.
+    // Each poll checks where focus landed after the last step, then takes the next: open, End, Home, Down, type `d`,
+    // an unmarked hover (ignored), then a marked one.
+    ("dropdown-menu-keys", "(() => { const s = window.__smokeKeys ??= { step: 0 }, m = 'smoke-keys-menu', \
+        at = (n) => document.activeElement?.id === `${m}-item-${n}`, item = (n) => document.getElementById(`${m}-item-${n}`), \
+        key = (k) => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true })), \
+        hover = (n) => item(n).dispatchEvent(new PointerEvent('pointermove', { pointerType: 'mouse', bubbles: true })); \
+        const steps = [() => q('menu-keys', '#smoke-keys-trigger').click(), () => at(0) && key('End'), () => at(2) && key('Home'), \
+        () => at(0) && key('ArrowDown'), () => at(1) && key('d'), () => at(2) && hover(0), \
+        () => at(2) && (document.getElementById(m).dataset.pointer = 'moved', hover(0)), () => at(0)]; \
+        if (s.step < steps.length && steps[s.step]() !== false) s.step += 1; return s.step === steps.length; })()"),
 ];
 
 /// The script the binary runs in the webview once the page is up: how many sections hold their marker, whether
@@ -405,7 +416,17 @@ fn Overlays() -> Element {
         }
         // Open from the start, so the window shows that a dialog opens on desktop without a click.
         Smoke { name: "modal-open",
-            Modal { open: shown_modal, title: "Opened on load", p { "Close it to see the page." } }
+            Modal { open: shown_modal, title: "Opened on load", p { "Close it to see the page." }
+                // Inside the open modal, as the page around it is inert: driven by `dropdown-menu-keys`.
+                Smoke { name: "menu-keys",
+                    DropdownMenu { id: "smoke-keys", trigger: rsx! { "Edit" },
+                        DropdownMenuItem { label: "Edit" }
+                        DropdownMenuItem { label: "Duplicate" }
+                        DropdownMenuSeparator {}
+                        DropdownMenuItem { label: "Delete" }
+                    }
+                }
+            }
         }
         // Open from the start, and dragged closed by the `drawer-drag` end state.
         Smoke { name: "drawer",

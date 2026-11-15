@@ -69,18 +69,31 @@ pub(crate) fn menu_place(placement: DropdownMenuPlacement, trigger: PopoverRect,
 /// Whether the mouse has really moved over the menu whose top panel is `panel` since it opened: the open script marks
 /// the panel (`data-pointer="moved"`) on the first `pointermove` with a movement. Until then hover does nothing, so a
 /// menu that opens under a resting pointer (from the keyboard, say) keeps focus on its first item: Firefox sends a
-/// pointer event to the item that appears under the pointer. Off the browser, never.
-fn pointer_moved(panel: &str) -> bool {
+/// pointer event to the item that appears under the pointer. Off the browser the mark is read through
+/// [`pointer_script`] and `then` runs when the answer comes.
+fn when_pointer_moved(panel: &str, then: impl FnOnce() + 'static) {
     #[cfg(target_arch = "wasm32")]
     {
         let panel = web_sys::window().and_then(|w| w.document()).and_then(|d| d.get_element_by_id(panel));
-        panel.and_then(|p| p.get_attribute("data-pointer")).as_deref() == Some("moved")
+        if panel.and_then(|p| p.get_attribute("data-pointer")).as_deref() == Some("moved") {
+            then();
+        }
     }
     #[cfg(not(target_arch = "wasm32"))]
     {
-        let _ = panel;
-        false
+        let script = pointer_script(panel);
+        spawn(async move {
+            if document::eval(&script).join::<bool>().await.unwrap_or(false) {
+                then();
+            }
+        });
     }
+}
+
+/// Whether the panel `panel` carries the open script's `data-pointer="moved"` mark (see [`when_pointer_moved`]).
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+fn pointer_script(panel: &str) -> String {
+    format!("return document.getElementById('{}')?.dataset.pointer === 'moved';", js_str(panel))
 }
 
 /// Forget any earlier pointer movement on the menu panel `p` (a JS variable) and mark the first real one; see
@@ -178,28 +191,46 @@ const OWN_ITEMS: &str = ":scope > [role^=menuitem], :scope > [role=group] > [rol
 pub(crate) type OrderedItem = (usize, String, bool);
 
 /// The menu `menu`'s own items in document order, read from the DOM when a key is pressed, so items that are
-/// rendered conditionally, reordered or keyed are always counted where they are. Off the browser, none.
-fn dom_items(menu: &str) -> Vec<OrderedItem> {
+/// rendered conditionally, reordered or keyed are always counted where they are. In the browser they are read at
+/// once and `then` gets them inside the key handler, which returns what `then` does; off the browser they are read
+/// through [`items_script`], `then` runs when the answer comes, and this returns `true` at once.
+fn with_items(menu: &str, then: impl FnOnce(Vec<OrderedItem>) -> bool + 'static) -> bool {
     #[cfg(target_arch = "wasm32")]
     {
         use wasm_bindgen::JsCast;
-        let prefix = format!("{menu}-item-");
         let panel = web_sys::window().and_then(|w| w.document()).and_then(|d| d.get_element_by_id(menu));
-        let Some(nodes) = panel.and_then(|p| p.query_selector_all(OWN_ITEMS).ok()) else { return Vec::new() };
-        (0..nodes.length())
-            .filter_map(|k| nodes.item(k)?.dyn_into::<web_sys::Element>().ok())
-            .filter_map(|e| {
-                let n = e.id().strip_prefix(&prefix)?.parse().ok()?;
-                let label = e.query_selector(".dropdown-menu-item-label").ok().flatten().and_then(|l| l.text_content()).unwrap_or_default();
-                Some((n, label, e.get_attribute("aria-disabled").as_deref() == Some("true")))
-            })
-            .collect()
+        let Some(nodes) = panel.and_then(|p| p.query_selector_all(OWN_ITEMS).ok()) else { return then(Vec::new()) };
+        let items = (0..nodes.length()).filter_map(|k| nodes.item(k)?.dyn_into::<web_sys::Element>().ok()).filter_map(|e| {
+            let label = e.query_selector(".dropdown-menu-item-label").ok().flatten().and_then(|l| l.text_content()).unwrap_or_default();
+            own_item(menu, &e.id(), label, e.get_attribute("aria-disabled").as_deref() == Some("true"))
+        });
+        then(items.collect())
     }
     #[cfg(not(target_arch = "wasm32"))]
     {
-        let _ = (menu, OWN_ITEMS);
-        Vec::new()
+        let (script, menu) = (items_script(menu), menu.to_string());
+        spawn(async move {
+            let read = document::eval(&script).join::<Vec<(String, String, bool)>>().await.unwrap_or_default();
+            then(read.into_iter().filter_map(|(id, label, disabled)| own_item(&menu, &id, label, disabled)).collect());
+        });
+        true
     }
+}
+
+/// The item of menu `menu` whose element is `id` (`{menu}-item-{n}`), or `None` for any other element.
+fn own_item(menu: &str, id: &str, label: String, disabled: bool) -> Option<OrderedItem> {
+    let n = id.strip_prefix(menu)?.strip_prefix("-item-")?.parse().ok()?;
+    Some((n, label, disabled))
+}
+
+/// Sends the menu `menu`'s own items as `[id, label, disabled]`, in document order (see [`with_items`]).
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+fn items_script(menu: &str) -> String {
+    format!(
+        "return [...(document.getElementById('{}')?.querySelectorAll('{OWN_ITEMS}') ?? [])].map((e) => \
+         [e.id, e.querySelector('.dropdown-menu-item-label')?.textContent ?? '', e.getAttribute('aria-disabled') === 'true']);",
+        js_str(menu)
+    )
 }
 
 /// The number of the item `key` lands on, given the items in document `order` and the focused one's number
@@ -279,9 +310,18 @@ impl MenuList {
 
     /// Focus the item `key` (First or Last) lands on, from nothing focused.
     pub(crate) fn focus_end(&self, key: MenuKey) {
-        if let Some(i) = order_step(&dom_items(&self.id), None, key) {
-            self.focus(i);
-        }
+        self.step_to(key, false);
+    }
+
+    /// Focus the item `key` lands on, from the focused item (`from_focused`, read once the items are, so keys that
+    /// come before an answer from the webview still add up) or from nothing; see [`with_items`].
+    fn step_to(&self, key: MenuKey, from_focused: bool) {
+        let list = self.clone();
+        with_items(&self.id, move |items| {
+            // Copy the focused item out first: a read guard held across `focus` would panic.
+            let active = if from_focused { *list.active.peek() } else { None };
+            order_step(&items, active, key).map(|i| list.focus(i)).is_some()
+        });
     }
 
     /// Forget the focused item and close any submenu, once the menu has closed.
@@ -340,20 +380,20 @@ impl MenuList {
                 if key == " " {
                     e.prevent_default();
                 }
-                let active = *self.active.peek();
-                if let Some(i) = order_type_ahead(&dom_items(&self.id), active, &buffer) {
+                let list = self.clone();
+                // Off the browser the answer comes later, so the key is kept from the page whether it finds or not.
+                let found = with_items(&self.id, move |items| {
+                    let active = *list.active.peek();
+                    order_type_ahead(&items, active, &buffer).map(|i| list.focus(i)).is_some()
+                });
+                if found {
                     e.prevent_default();
-                    self.focus(i);
                 }
             }
             MenuKey::Activate | MenuKey::OpenSub => {}
             step => {
                 e.prevent_default();
-                // Copy the focused item out first: a read guard held in the `if let` across `focus` would panic.
-                let active = *self.active.peek();
-                if let Some(i) = order_step(&dom_items(&self.id), active, step) {
-                    self.focus(i);
-                }
+                self.step_to(step, true);
             }
         }
     }
@@ -409,8 +449,13 @@ fn MenuItem(label: String, kind: ItemKind, disabled: bool, keep_open: bool, onse
             onclick: move |_| click(),
             // Moving the mouse over an item focuses it; a menu that opens under a resting pointer does not.
             onpointermove: move |e: PointerEvent| {
-                if e.pointer_type() == "mouse" && !disabled && *hover.active.peek() != Some(i) && pointer_moved(&hover.root.panel) {
-                    hover.focus(i);
+                if e.pointer_type() == "mouse" && !disabled && *hover.active.peek() != Some(i) {
+                    let list = hover.clone();
+                    when_pointer_moved(&hover.root.panel, move || {
+                        if *list.active.peek() != Some(i) {
+                            list.focus(i);
+                        }
+                    });
                 }
             },
             onkeydown: move |e: KeyboardEvent| {
@@ -626,8 +671,9 @@ pub fn DropdownMenuSub(
                 },
                 onpointermove: move |e: PointerEvent| {
                     let here = *hover_list.open_sub.peek() == Some(i) && *hover_list.active.peek() == Some(i);
-                    if e.pointer_type() == "mouse" && !here && pointer_moved(&hover_list.root.panel) {
-                        hover(false);
+                    if e.pointer_type() == "mouse" && !here {
+                        let show = hover.clone();
+                        when_pointer_moved(&hover_list.root.panel, move || show(false));
                     }
                 },
                 onkeydown: move |e: KeyboardEvent| {
@@ -813,6 +859,19 @@ mod tests {
         assert_eq!(order_type_ahead(&o, Some(5), "o"), Some(1));
         assert_eq!(order_type_ahead(&o, Some(0), "s"), None, "Save as is disabled");
         assert_eq!(order_step(&[], None, First), None);
+    }
+
+    #[test]
+    fn off_the_browser_the_items_and_the_pointer_mark_are_read_from_the_webview() {
+        let items = items_script("a'b-menu");
+        assert!(items.contains(r"getElementById('a\'b-menu')") && items.contains(OWN_ITEMS), "{items}");
+        assert!(items.contains(".dropdown-menu-item-label") && items.contains("aria-disabled") && items.starts_with("return "), "{items}");
+        assert_eq!(own_item("m-menu", "m-menu-item-3", "Edit".into(), true), Some((3, "Edit".into(), true)));
+        for other in ["m-menu-item-1-menu-item-0", "m-menu-item-", "n-menu-item-1", "m-menuitem-1"] {
+            assert_eq!(own_item("m-menu", other, String::new(), false), None, "{other} is not one of its items");
+        }
+        let pointer = pointer_script("p'q");
+        assert!(pointer.contains(r"getElementById('p\'q')") && pointer.contains("dataset.pointer === 'moved'"), "{pointer}");
     }
 
     #[test]
