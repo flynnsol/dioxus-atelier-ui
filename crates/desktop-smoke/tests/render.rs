@@ -26,6 +26,15 @@ fn the_page_carries_the_library_styles() {
     assert!(html.contains(".btn"), "the component styles are missing");
 }
 
+/// The end states docs/desktop-fallbacks.md says are checked in the window: every name in backticks after "window".
+fn documented_end_states() -> Vec<&'static str> {
+    let docs = include_str!("../../../docs/desktop-fallbacks.md");
+    let mut names: Vec<&str> = docs.split("indow `").skip(1).filter_map(|s| s.split('`').next()).collect();
+    names.sort();
+    names.dedup();
+    names
+}
+
 #[test]
 fn the_window_check_tests_every_desktop_fallback_end_state() {
     let script = check_script();
@@ -33,13 +42,14 @@ fn the_window_check_tests_every_desktop_fallback_end_state() {
     for (name, test) in END_STATES {
         assert!(script.contains(&format!("[{name:?}, () => {test}]")), "{name} is not in the script");
     }
-    // And none of the fixed ones may go missing from the list.
-    for want in [
-        "count-up-final", "reveal-shown", "marquee-visible", "carousel-active", "modal-opens", "theme-applied", "calendar-local-today",
-        "palette-ime-enter", "copy-button-stub", "links-stay-in-window",
-    ] {
-        assert!(END_STATES.iter().any(|(n, _)| *n == want), "{want} is not checked in the window");
-    }
+    let mut checked: Vec<&str> = END_STATES.iter().map(|(n, _)| *n).collect();
+    assert!(!checked.is_empty());
+    checked.sort();
+    let all = checked.len();
+    checked.dedup();
+    assert_eq!(checked.len(), all, "an end state name is used twice");
+    // Both ways: a documented window check that is gone, or an end state the docs do not name, fails here.
+    assert_eq!(checked, documented_end_states(), "END_STATES and the window checks named in docs/desktop-fallbacks.md differ");
     let html = render();
     // Natively the counter shows its final number from the first render (no tween), and the Reveal starts hidden.
     assert!(html.contains(r#"<span aria-hidden="true">12,500</span>"#), "{html}");

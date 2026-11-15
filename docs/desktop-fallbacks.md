@@ -12,7 +12,8 @@ How it was found: a grep of `crates/atelier-ui/src` for `target_arch`, `web_sys`
 "Window" means the real desktop window: `cargo test -p desktop-smoke` (`tests/launch.rs`) opens it, and the page must
 reach each named end state in `END_STATES` (`crates/desktop-smoke/src/lib.rs`) with no real clicks or keys: an
 interaction end state (a pointer one included) dispatches script-made events from inside the webview itself. The
-page makes the window 1024 by 800 logical pixels, so it is at least 48rem wide whatever the display's scale. "Lib test"
+page makes the window 1024 by 800 logical pixels, so it is at least 48rem wide whatever the display's scale. `tests/render.rs`
+requires the end states named after "window" in this file to be exactly those in `END_STATES`. "Lib test"
 means a native unit or `dioxus-ssr` test in the library.
 
 ## Rust paths that are wasm-only
