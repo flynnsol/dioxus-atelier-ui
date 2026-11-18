@@ -195,7 +195,7 @@ class CommandPalette(harness.BrowserCase):
     def test_leaving_the_page_removes_the_shortcut_listener(self, name, br):
         pg = self.palette(br, counted=True)
         with_palette = pg.evaluate("() => liveKeydownListeners()")
-        pg.click('nav.sidebar a[href="/elements/button"]')
+        pg.click('#sidebar a[href="/elements/button"]')
         expect(pg.locator("main h1")).to_have_text("Button")
         try:
             pg.wait_for_function("n => liveKeydownListeners() <= n", arg=with_palette - 1, timeout=3000)

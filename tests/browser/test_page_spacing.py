@@ -24,7 +24,7 @@ SETTLE_JS = "() => document.fonts.ready.then(() => new Promise(r => requestAnima
 # From the bottom of what sits right above main (the header; on a phone, the sidebar's menu row) to the title.
 TOP_JS = """() => {
   const r = s => document.querySelector(s)?.getBoundingClientRect();
-  const main = r('main'), title = r('main h1'), above = [r('header.nav'), r('.sidebar')]
+  const main = r('main'), title = r('main h1'), above = [r('header.nav'), r('#sidebar')]
     .filter(b => b && b.bottom <= main.top + 1).map(b => b.bottom);
   return { top: title.top - Math.max(...above), gap: r('.component-page-demo').top - r('.component-page-summary').bottom };
 }"""

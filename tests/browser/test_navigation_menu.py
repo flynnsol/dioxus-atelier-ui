@@ -230,12 +230,12 @@ PANEL_DEMOS = (
 # is what the pointer finds at its centre: not covered, not clipped.
 CONTAINED_JS = """sel => { const p = document.querySelector(sel), r = p.getBoundingClientRect(), d = p.closest('.component-page-demo').getBoundingClientRect();
   if (!(r.width > 0 && r.left >= d.left - 0.5 && r.right <= d.right + 0.5 && r.top >= d.top - 0.5 && r.bottom <= d.bottom + 0.5)) return false;
-  const s = document.querySelector('.sidebar');
+  const s = document.querySelector('#sidebar');
   if (s && innerWidth >= 1024 && getComputedStyle(s).display !== 'none' && s.getBoundingClientRect().right > r.left + 0.5) return false;
   const t = p.querySelector('.navigation-menu-group-title, a.navigation-link-card'), b = t.getBoundingClientRect();
   const hit = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); return !!hit && t.contains(hit) }"""
 CONTAINED_DETAIL_JS = """sel => { const p = document.querySelector(sel), r = p.getBoundingClientRect(), d = p.closest('.component-page-demo').getBoundingClientRect();
-  const s = document.querySelector('.sidebar')?.getBoundingClientRect(), t = p.querySelector('.navigation-menu-group-title, a.navigation-link-card').getBoundingClientRect();
+  const s = document.querySelector('#sidebar')?.getBoundingClientRect(), t = p.querySelector('.navigation-menu-group-title, a.navigation-link-card').getBoundingClientRect();
   const hit = document.elementFromPoint(t.left + t.width / 2, t.top + t.height / 2);
   return { panel: [r.left, r.top, r.right, r.bottom].map(Math.round), demo: [d.left, d.top, d.right, d.bottom].map(Math.round), sidebarRight: s && Math.round(s.right), hit: hit && hit.outerHTML.slice(0, 80) } }"""
 # The panels' region as place_script measures it: the data-navigation-bounds ancestor inside the viewport's 16px gutters.

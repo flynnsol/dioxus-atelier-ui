@@ -37,11 +37,11 @@ KBD = "/elements/kbd"
 KBD_NEIGHBOURS = ("/elements/aspect-ratio", "/elements/field")
 
 # Selectors.
-SIDEBAR = "nav.sidebar"
+SIDEBAR = "#sidebar"
 SIDEBAR_PANEL = "#sidebar-panel"
 SIDEBAR_TOGGLE = "#sidebar-toggle"
-SIDEBAR_GROUP = ".sidebar-group"
-CURRENT_IN_SIDEBAR = ".sidebar [aria-current=page]"
+SIDEBAR_GROUP = "#sidebar .sidebar-nav-section"
+CURRENT_IN_SIDEBAR = "#sidebar [aria-current=page]"
 HEADER_LINKS = ".nav-list a"
 PALETTE = ".palette-host dialog"
 PALETTE_HOST = ".palette-host"
@@ -58,7 +58,7 @@ def exactly(options, name):
 
 
 def sidebar_link(pg, href):
-    return pg.locator(f".sidebar-link[href='{href}']")
+    return pg.locator(f"#sidebar .sidebar-nav-item[href='{href}']")
 
 
 def prev_link(pg):
@@ -95,7 +95,7 @@ class NavCase(harness.BrowserCase):
 
     def order(self, pg):
         """The sidebar's entries in DOM order, which is registry order: [(href, name)]."""
-        js = "[...document.querySelectorAll('.sidebar-link')].map(a => [a.getAttribute('href'), a.textContent.trim()])"
+        js = "[...document.querySelectorAll('#sidebar .sidebar-nav-item')].map(a => [a.getAttribute('href'), a.querySelector('.sidebar-nav-label').textContent.trim()])"
         return [tuple(entry) for entry in pg.evaluate(js)]
 
     def entries(self, br):

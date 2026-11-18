@@ -98,7 +98,7 @@ class OutsidePress(harness.BrowserCase):
         path, root, trigger = component
         pg = self.counted(br, START)
         baseline = self.live(pg)
-        pg.click(f'nav.sidebar a[href="{path}"]')   # client-side, so the app (and the listener count) carries on
+        pg.click(f'#sidebar a[href="{path}"]')   # client-side, so the app (and the listener count) carries on
         expect(pg.locator(root)).to_be_attached()
         if root == MENU[1]:
             pg.wait_for_selector(root + "[data-ready]", state="attached")

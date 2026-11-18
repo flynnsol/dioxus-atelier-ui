@@ -76,7 +76,7 @@ class TooltipEscape(harness.BrowserCase):
         for n in (1, 2):
             with self.subTest(round=n):
                 self.hover_open(pg, root, trigger, bubble, baseline)
-                pg.locator("nav.sidebar a").first.focus()   # focus well away from the trigger; the pointer stays put
+                pg.locator("#sidebar a").first.focus()   # focus well away from the trigger; the pointer stays put
                 self.assertFalse(pg.evaluate("sel => document.querySelector(sel).contains(document.activeElement)", root))
                 pg.keyboard.press("Escape")
                 expect(pg.locator(root)).to_have_attribute("data-state", "closed")
@@ -101,7 +101,7 @@ class TooltipEscape(harness.BrowserCase):
         path, root, trigger, bubble = component
         pg = self.counted(br, START)
         baseline = self.live(pg)
-        pg.click(f'nav.sidebar a[href="{path}"]')   # client-side, so the app (and the listener count) carries on
+        pg.click(f'#sidebar a[href="{path}"]')   # client-side, so the app (and the listener count) carries on
         expect(pg.locator(root)).to_be_attached()
         self.hover_open(pg, root, trigger, bubble, self.live(pg))
         pg.go_back()   # unmounts the open component with the pointer still over where it was

@@ -108,7 +108,7 @@ class HoverCard(harness.BrowserCase):
         pg.hover(ADA + "-trigger")
         self.state(pg, ADA, "open")
         expect(pg.locator(ADA)).to_have_attribute("data-listening", "1")
-        pg.locator("nav.sidebar a").first.focus()   # focus well away; the pointer stays on the trigger
+        pg.locator("#sidebar a").first.focus()   # focus well away; the pointer stays on the trigger
         pg.keyboard.press("Escape")
         self.state(pg, ADA, "closed")
         self.stays(pg, ADA, "closed", 900)          # dismissed, not reopened by the resting pointer

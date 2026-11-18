@@ -108,9 +108,9 @@ SETTLE_JS = "() => document.fonts.ready.then(() => new Promise(r => requestAnima
 # Every sidebar link (clipped or not) and the sidebar box against every footer box: where they share columns,
 # how far apart they are. The layout guard measures clipped links too, so this does as well.
 CLEARANCE_JS = """() => {
-  const side = document.querySelector('.sidebar'), foot = document.querySelector('footer.footer');
+  const side = document.querySelector('#sidebar'), foot = document.querySelector('footer.footer');
   const ov = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left);
-  const boxes = [side, ...side.querySelectorAll('.sidebar-link')];
+  const boxes = [side, ...side.querySelectorAll('#sidebar .sidebar-nav-item')];
   const feet = [foot, ...foot.querySelectorAll('p, a')];
   const out = [];
   for (const e of boxes) for (const f of feet) {
@@ -123,14 +123,14 @@ CLEARANCE_JS = """() => {
 }""" % GAP
 
 STICKY_JS = """() => {
-  const s = document.querySelector('.sidebar'), h = document.querySelector('header.nav'), S = s.getBoundingClientRect();
+  const s = document.querySelector('#sidebar'), h = document.querySelector('header.nav'), S = s.getBoundingClientRect();
   return { pos: getComputedStyle(s).position, top: S.top, bottom: S.bottom, header: h.getBoundingClientRect().bottom,
            over: getComputedStyle(s).overflowY, scrolls: s.scrollHeight > s.clientHeight, vh: innerHeight };
 }"""
 
 LINK_GAP_JS = """() => {
-  const gaps = [...document.querySelectorAll('.sidebar-list')].flatMap(u => {
-    const links = [...u.querySelectorAll('.sidebar-link')].map(a => a.getBoundingClientRect());
+  const gaps = [...document.querySelectorAll('#sidebar .sidebar-nav-list')].flatMap(u => {
+    const links = [...u.querySelectorAll('#sidebar .sidebar-nav-item')].map(a => a.getBoundingClientRect());
     return links.slice(1).map((r, i) => r.top - links[i].bottom);
   });
   return Math.min(...gaps);
@@ -138,9 +138,9 @@ LINK_GAP_JS = """() => {
 
 # Links (and their text) that reach past the sidebar's content box, and whether the sidebar scrolls sideways.
 WIDTH_JS = """() => {
-  const s = document.querySelector('.sidebar'), S = s.getBoundingClientRect(), cs = getComputedStyle(s), r = document.createRange();
+  const s = document.querySelector('#sidebar'), S = s.getBoundingClientRect(), cs = getComputedStyle(s), r = document.createRange();
   const right = S.right - parseFloat(cs.borderRightWidth) - parseFloat(cs.paddingRight) + 0.5;
-  const out = [...s.querySelectorAll('.sidebar-link')].filter(a => { r.selectNodeContents(a);
+  const out = [...s.querySelectorAll('#sidebar .sidebar-nav-item')].filter(a => { r.selectNodeContents(a);
     return a.getBoundingClientRect().right > right || r.getBoundingClientRect().right > right; }).map(a => a.textContent.trim());
   return { out, sw: s.scrollWidth, cw: s.clientWidth };
 }"""
@@ -149,12 +149,12 @@ WIDTH_JS = """() => {
 SHELL_JS = """() => {
   const box = sel => { const e = document.querySelector(sel); if (!e) return null;
     const r = e.getBoundingClientRect(); return { top: r.top + scrollY, bottom: r.bottom + scrollY, left: r.left, right: r.right, width: r.width }; };
-  return { body: box('.shell-body'), main: box('.shell-body > main'), footer: box('footer.footer'), sidebar: box('.sidebar'),
+  return { body: box('.shell-body'), main: box('.shell-body > main'), footer: box('footer.footer'), sidebar: box('#sidebar'),
            doc: document.documentElement.scrollHeight, vw: document.documentElement.clientWidth };
 }"""
 
 PHONE_JS = """() => {
-  const s = document.querySelector('.sidebar'), m = document.querySelector('main'), f = document.querySelector('footer.footer');
+  const s = document.querySelector('#sidebar'), m = document.querySelector('main'), f = document.querySelector('footer.footer');
   return { pos: getComputedStyle(s).position, toggle: getComputedStyle(document.getElementById('sidebar-toggle')).display,
            panel: getComputedStyle(document.getElementById('sidebar-panel')).display,
            order: s.getBoundingClientRect().bottom <= m.getBoundingClientRect().top + 1 && m.getBoundingClientRect().bottom <= f.getBoundingClientRect().top + 1,
@@ -175,7 +175,7 @@ class SidebarAndFooter(unittest.TestCase):
 
     def scroll(self, pg, y, sidebar_end=False):
         """Scroll the page to y (clamped), optionally the sidebar to its end, then wait for that and a frame."""
-        pg.evaluate("([y, side]) => { scrollTo(0, y); if (side) document.querySelector('.sidebar').scrollTop = 1e6; }", [y, sidebar_end])
+        pg.evaluate("([y, side]) => { scrollTo(0, y); if (side) document.querySelector('#sidebar').scrollTop = 1e6; }", [y, sidebar_end])
         pg.wait_for_function("y => Math.abs(scrollY - Math.min(y, document.documentElement.scrollHeight - innerHeight)) < 1", arg=y)
         pg.evaluate(SETTLE_JS)
 
@@ -242,7 +242,8 @@ class SidebarAndFooter(unittest.TestCase):
     @per_browser
     def test_on_a_phone_the_menu_and_footer_order_are_unchanged(self, name, br):
         got = self.open(br, "/elements/kbd", width=390, height=780).evaluate(PHONE_JS)
-        self.assertEqual((got["pos"], got["toggle"], got["panel"]), ("static", "inline-flex", "none"), f"{name}: {got}")
+        # The library's toggle is inline-flex, blockified to flex as an item of the .sidebar-nav grid.
+        self.assertEqual((got["pos"], got["toggle"], got["panel"]), ("static", "flex", "none"), f"{name}: {got}")
         self.assertTrue(got["order"], f"{name}: sidebar, then page, then footer: {got}")
         self.assertAlmostEqual(got["width"], got["vw"], delta=1, msg=f"{name}: the footer spans the phone width {got}")
 

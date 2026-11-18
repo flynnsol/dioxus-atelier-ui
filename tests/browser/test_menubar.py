@@ -214,7 +214,7 @@ class Menubar(harness.BrowserCase):
         pg.hover(TRIGGER.format(1))
         self.assert_open(pg, 1)
         settles(baseline + 1, "after switching")
-        pg.click('nav.sidebar a[href="/elements/button"]')
+        pg.click('#sidebar a[href="/elements/button"]')
         expect(pg.locator("main h1")).to_have_text("Button")
         settles(baseline, "after leaving the page with a menu open")
         self.assertEqual(pg.errs, [], name)

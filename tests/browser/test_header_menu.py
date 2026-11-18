@@ -8,7 +8,7 @@ from playwright.sync_api import expect
 
 MENU, TRIGGER, PANEL = "#gallery-menu", "#gallery-menu-item-0", "#gallery-menu-panel-0"
 CARD = PANEL + " a.navigation-link-card[href='{}']"
-ON_TOP_JS = """sel => { const p = document.querySelector(sel).getBoundingClientRect(), s = document.querySelector('.sidebar').getBoundingClientRect();
+ON_TOP_JS = """sel => { const p = document.querySelector(sel).getBoundingClientRect(), s = document.querySelector('#sidebar').getBoundingClientRect();
   const inside = p.left >= 0 && p.right <= document.documentElement.clientWidth && p.top >= 0 && p.bottom <= innerHeight, x = Math.max(p.left, s.left) + 8, y = Math.max(p.top, s.top) + 8;
   return [inside, x < Math.min(p.right, s.right) && document.querySelector(sel).contains(document.elementFromPoint(x, y))] }"""
 # Runs after the app's own click handling (it listens lower down): whether the app cancelled the browser's navigation.

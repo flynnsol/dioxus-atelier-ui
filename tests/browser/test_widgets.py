@@ -37,7 +37,7 @@ def HEADER(pg):
 
 # Each component has its own page, /<category>/<slug>, with its demo in .component-page-demo. The old long
 # category pages (/widgets, /elements ...) now redirect to their first entry.
-ENTRIES_JS = "[...document.querySelectorAll('.sidebar-link')].map(a => a.getAttribute('href'))"
+ENTRIES_JS = "[...document.querySelectorAll('#sidebar .sidebar-nav-item')].map(a => a.getAttribute('href'))"
 RECT_JS = "s => { const r = document.querySelector(s).getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom] }"
 
 
@@ -51,7 +51,7 @@ def go(pg, path, ms=300):
     component page does not reload the app each time, and waits until that page is the one shown."""
     pg.evaluate("p => { history.pushState(null, '', p); dispatchEvent(new PopStateEvent('popstate')) }", path)
     pg.wait_for_function("""p => location.pathname === p && document.querySelector('main h1') && (p === '/'
-        ? !document.querySelector('.sidebar') : document.querySelector('.sidebar-link[aria-current=page]')?.getAttribute('href') === p)""", arg=path)
+        ? !document.querySelector('#sidebar') : document.querySelector('#sidebar .sidebar-nav-item[aria-current=page]')?.getAttribute('href') === p)""", arg=path)
     pg.wait_for_timeout(ms)
 
 
