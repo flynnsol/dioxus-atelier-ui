@@ -149,6 +149,8 @@ dioxus = { version = "0.7.10", features = ["desktop"] }
 atelier-ui = { git = "https://github.com/flynnsol/dioxus-atelier-ui", tag = "v0.1.0", features = ["desktop"] }
 ```
 
+Then call `atelier_ui::desktop_links::use_desktop_links()` once in your root component. Without it, dioxus-desktop sends every link click, `#fragment` ones included, to the system opener. With it, in-page links scroll in the window and off-origin `http`, `https`, `mailto` and `tel` links open in the system browser. `use_desktop_links_with(|url| ...)` hands those off-origin URLs to your own function instead.
+
 `crates/desktop-smoke` is a desktop app that renders one section for each of these components, across the categories: Button, Badge, Rating, Select, Combobox, CodeBlock, CopyButton, Dropzone, Tabs, Accordion, Modal, Popover, DropdownMenu, CommandPalette, ToastRegion, DataTable, Calendar, DatePicker, TreeView, CountUp, StatTile, Marquee, PointerVars, Carousel, Sidebar, Resizable and Drawer. The list of sections, each with the markup it must hold, is `SECTIONS` in `crates/desktop-smoke/src/lib.rs`. It does not reuse the gallery's demos, because the gallery is a web-only binary whose pages depend on its router and test helpers. It inlines `PALETTES_SRC`, `TOKENS_SRC` and `COMPONENTS_SRC` in `<style>` tags, because a plain `cargo run` has no `dx` bundle to serve `asset!` files from.
 
 ```sh
@@ -203,7 +205,7 @@ The launch test needs a reachable display (`DISPLAY` or `WAYLAND_DISPLAY`):
 - Type-ahead in Select, DropdownMenu and TreeView, and the Drawer's flick speed, use a running native clock. Before this, the clock was always 0.
 - A Calendar without `today` uses the webview's local date.
 - The command palette ignores the Enter that confirms an IME composition (key code 229).
-- In the smoke app, in-page links stay in the window and off-origin ones open in the system browser. Left alone, dioxus-desktop sends every link, `#fragment` ones included, to the system opener. The window has a minimum size.
+- With `use_desktop_links` (which the smoke app calls), in-page links stay in the window and off-origin ones open in the system browser. Left alone, dioxus-desktop sends every link, `#fragment` ones included, to the system opener. The window has a minimum size.
 - Resizable handles resize by pointer drag: the webview measures the panels and captures the pointer.
 - A Carousel swipe captures its pointer on the track, so a swipe that ends off the track still counts.
 - A slow drag on the Drawer handle past a third of the panel closes it: the webview measures the panel.

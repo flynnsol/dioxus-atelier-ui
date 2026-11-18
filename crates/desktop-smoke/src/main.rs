@@ -24,7 +24,7 @@ fn main() {}
 
 #[cfg(not(target_arch = "wasm32"))]
 mod app {
-    use desktop_smoke::links::{fragment_script, link_action, opener_script, skip_bad_payload, LinkAction, LINKS_JS};
+    use atelier_ui::desktop_links::{use_desktop_links, use_desktop_links_with};
     use desktop_smoke::{check_script, min_size_verdict, Showcase, MIN_WINDOW};
     use dioxus::prelude::*;
     use std::time::{Duration, Instant};
@@ -90,29 +90,17 @@ mod app {
         (before, after, page)
     }
 
-    /// Takes link clicks over from dioxus-desktop (`desktop_smoke::links`); in smoke mode it never opens a browser.
-    fn follow_links() {
-        let smoke = deadline_ms().is_some();
-        spawn(async move {
-            let mut clicks = document::eval(LINKS_JS);
-            loop {
-                let (href, page) = match clicks.recv::<(String, String)>().await {
-                    Ok(click) => click,
-                    Err(e) if skip_bad_payload(&e) => continue,
-                    Err(_) => break,
-                };
-                match link_action(&href, &page) {
-                    LinkAction::System(url) => document::eval(&opener_script(&url, smoke)),
-                    LinkAction::Fragment(fragment) => document::eval(&fragment_script(&fragment)),
-                    LinkAction::Stay => continue,
-                };
-            }
-        });
-    }
-
     #[component]
     pub fn App() -> Element {
-        use_hook(follow_links);
+        // Smoke mode (fixed for the process, so the hook order never changes) only records an off-origin link on
+        // `<html data-opened>`, so a check never opens a browser.
+        if deadline_ms().is_some() {
+            use_desktop_links_with(|url| {
+                document::eval(&format!("(d => {{ d.opened = (d.opened ? d.opened + ' ' : '') + {url:?}; }})(document.documentElement.dataset)"));
+            });
+        } else {
+            use_desktop_links();
+        }
         use_hook(|| {
             if let Some(ms) = deadline_ms() {
                 let limit = Duration::from_millis(ms);

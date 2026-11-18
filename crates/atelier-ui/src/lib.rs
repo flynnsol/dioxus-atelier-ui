@@ -3,6 +3,9 @@
 //! Animation crates are wasm-only (see the project plan); never add them as plain
 //! dependencies, or server builds stop hydrating.
 
+/// Link clicks in a Dioxus desktop window (`use_desktop_links`); native `desktop` builds only.
+#[cfg(all(feature = "desktop", not(target_arch = "wasm32")))]
+pub mod desktop_links;
 pub mod elements;
 pub mod fonts;
 pub mod motion;
