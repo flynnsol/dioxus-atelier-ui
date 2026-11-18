@@ -776,13 +776,15 @@ mod tests {
             match c {
                 '{' => {
                     let mut prelude = squash(&text[start..i]);
-                    let group = ["@media", "@supports", "@container", "@layer"].iter().any(|p| prelude.starts_with(p));
+                    // A cascade layer wraps a whole sheet: its rules are compared as if it were not there.
+                    let layer = prelude.starts_with("@layer");
+                    let group = ["@media", "@supports", "@container"].iter().any(|p| prelude.starts_with(p));
                     if group {
                         // `(min-width:48rem)` and `(min-width: 48rem)` are one query.
                         prelude = prelude.replace(": ", ":");
                     }
                     let skipping = context.iter().any(|c| c.as_deref() == Some(""));
-                    if !skipping && !group && !prelude.starts_with('@') {
+                    if !skipping && !group && !layer && !prelude.starts_with('@') {
                         let at = context.iter().flatten().cloned().collect::<Vec<_>>().join(" ");
                         let mut depth = 0;
                         let mut from = 0;
@@ -800,7 +802,7 @@ mod tests {
                         rules.push((at, prelude[from..].trim().to_string()));
                     }
                     // A group's prelude names its rules; a style rule's body and any other at-rule hold none.
-                    context.push(if group { Some(prelude) } else { Some(String::new()) });
+                    context.push(if layer { None } else if group { Some(prelude) } else { Some(String::new()) });
                     start = i + 1;
                 }
                 '}' => {
@@ -833,9 +835,9 @@ mod tests {
 
     #[test]
     fn the_css_rule_reader_splits_lists_and_keeps_at_rules() {
-        let css = "/* c { } */\n.a{color:red}\n.b, .c:is(.d, .e) { x: y; }\n@media (min-width:  48rem) {\n  .a { x: y; }\n}\n@keyframes k { from { x: y; } }\n.f\n{ x: y }";
+        let css = "/* c { } */\n.a{color:red}\n.b, .c:is(.d, .e) { x: y; }\n@media (min-width:  48rem) {\n  .a { x: y; }\n}\n@keyframes k { from { x: y; } }\n.f\n{ x: y }\n@layer l.a, l.b;\n@layer l.a { .g { x: y; } }";
         let rules = css_rules(css);
         let at = "@media (min-width:48rem)".to_string();
-        assert_eq!(rules, [("".into(), ".a".into()), ("".into(), ".b".into()), ("".into(), ".c:is(.d, .e)".into()), (at, ".a".into()), ("".into(), ".f".into())]);
+        assert_eq!(rules, [("".into(), ".a".into()), ("".into(), ".b".into()), ("".into(), ".c:is(.d, .e)".into()), (at, ".a".into()), ("".into(), ".f".into()), ("".into(), ".g".into())]);
     }
 }

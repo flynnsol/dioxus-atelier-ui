@@ -1,8 +1,8 @@
 //! Stylesheets shipped with the crate.
 //!
-//! Plain CSS: `atelier-tokens.css` defines the design variables (override them in your own
-//! stylesheet loaded after it) and `atelier-ui.css` styles the components using only
-//! those variables.
+//! Plain CSS: `atelier-tokens.css` defines the design variables and `atelier-ui.css` styles the
+//! components using only those variables. Override them in your own stylesheet, linked before or
+//! after them: the library's CSS sits in `atelier.*` cascade layers, which unlayered CSS beats.
 
 use dioxus::prelude::*;
 
@@ -84,7 +84,7 @@ pub(crate) mod css {
     }
 
     /// [`super::assert_tokens_only`] on the block `name`, plus balanced braces and, when it moves, a reduced-motion
-    /// block that turns its transitions off outright (the tokens only shorten them to near zero).
+    /// block that turns its transitions off outright (the global reduced-motion rule only shortens them to near zero).
     pub(crate) fn assert_tokens_only(name: &str, own: &[&str]) {
         let css = section(name);
         super::assert_tokens_only(css, own);
@@ -785,6 +785,43 @@ mod tests {
         // An unclosed block would swallow every rule after it into a media query.
         for (name, css) in [("atelier-tokens.css", TOKENS_SRC), ("atelier-ui.css", COMPONENTS_SRC), ("atelier-palettes.css", PALETTES_SRC)] {
             assert_eq!(css.matches('{').count(), css.matches('}').count(), "unbalanced braces in {name}");
+        }
+    }
+
+    /// `css` with its comments blanked out, so braces inside them are not counted.
+    fn without_comments(css: &str) -> String {
+        let mut out = String::new();
+        let mut rest = css;
+        while let Some(at) = rest.find("/*") {
+            out.push_str(&rest[..at]);
+            rest = &rest[at + rest[at..].find("*/").expect("an unclosed comment") + 2..];
+        }
+        out + rest
+    }
+
+    #[test]
+    fn every_library_sheet_fixes_the_layer_order_and_keeps_all_its_rules_in_its_own_layer() {
+        // dx links static-head sheets in source-path order, so an app's own sheet can come first; in layers, unlayered
+        // app CSS wins anyway. Tokens come before palettes so a chosen palette still beats the default colours.
+        let order = "@layer atelier.fonts, atelier.tokens, atelier.palettes, atelier.components;\n";
+        for (name, layer, css) in [
+            ("atelier-fonts.css", "atelier.fonts", crate::fonts::FONTS_SRC),
+            ("atelier-palettes.css", "atelier.palettes", PALETTES_SRC),
+            ("atelier-tokens.css", "atelier.tokens", TOKENS_SRC),
+            ("atelier-ui.css", "atelier.components", COMPONENTS_SRC),
+        ] {
+            assert!(css.starts_with(order), "{name} must start with the layer order");
+            let code = without_comments(&css[order.len()..]);
+            let body = code.trim().strip_prefix(&format!("@layer {layer} {{")).unwrap_or_else(|| panic!("{name}: everything sits in @layer {layer}"));
+            // The layer's own brace closes only at the very end: nothing outside it.
+            let mut depth = 1;
+            for (at, c) in body.char_indices() {
+                depth += match c { '{' => 1, '}' => -1, _ => 0 };
+                if depth == 0 {
+                    assert_eq!(at, body.len() - 1, "{name}: a rule after the end of @layer {layer}");
+                }
+            }
+            assert_eq!(depth, 0, "{name}: @layer {layer} is not closed");
         }
     }
 

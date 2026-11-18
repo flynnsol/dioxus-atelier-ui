@@ -59,6 +59,7 @@ mod tests {
     #[test]
     fn the_rule_is_not_trapped_inside_an_unclosed_media_query() {
         let before = &COMPONENTS_SRC[..COMPONENTS_SRC.find(".aspect-ratio {").expect("rule missing")];
-        assert_eq!(before.matches('{').count(), before.matches('}').count(), "unbalanced braces before .aspect-ratio");
+        // Only the sheet's own `@layer atelier.components {` is open around it.
+        assert_eq!(before.matches('{').count(), before.matches('}').count() + 1, "unbalanced braces before .aspect-ratio");
     }
 }

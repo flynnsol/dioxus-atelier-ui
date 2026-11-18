@@ -1,4 +1,6 @@
-/* Animated component styles. Load after tokens.css. Tokens only; no raw colours. */
+@layer atelier.fonts, atelier.tokens, atelier.palettes, atelier.components;
+@layer atelier.components {
+/* Animated component styles. In @layer atelier.components, after the tokens. Tokens only; no raw colours. */
 
 /* Accordion: Rust toggles .open and aria-expanded; CSS animates height with
    grid rows (0fr to 1fr), so no measuring is needed. */
@@ -811,7 +813,7 @@ html:has(dialog.modal[open]) { overflow: hidden; scrollbar-gutter: stable; }
    :dir() too where it is supported (separate rules, so a browser without :dir() keeps the first). */
 [dir="rtl"] .sidebar-nav-collapse-icon { scale: -1 1; }
 .sidebar-nav-collapse-icon:dir(rtl) { scale: -1 1; }
-/* Instant, not the near-zero duration the tokens give everything else: important and more specific than their `*`. */
+/* Instant, not the near-zero duration the last rule here gives everything else: important and more specific than its `*`. */
 @media (prefers-reduced-motion: reduce) {
   .sidebar-nav-chevron, .sidebar-nav-item, .sidebar-nav-collapse-icon, .sidebar-nav-collapse, .sidebar-nav-toggle { transition: none !important; }
 }
@@ -868,7 +870,7 @@ html:has(dialog.modal[open]) { overflow: hidden; scrollbar-gutter: stable; }
   .resizable-handle:hover { color: var(--color-accent); }
   .resizable-handle:hover::after { background: var(--color-accent-text); }
 }
-/* Instant, not the near-zero duration the tokens give everything else: important and more specific than their `*`. The
+/* Instant, not the near-zero duration the last rule here gives everything else: important and more specific than its `*`. The
    panels too, so a new size is laid out in the same frame rather than after a transition of every property. */
 @media (prefers-reduced-motion: reduce) {
   .resizable-handle, .resizable-handle::after, .resizable-panel { transition: none !important; }
@@ -3900,7 +3902,7 @@ html:has(dialog.alert-dialog[open]) { overflow: hidden; scrollbar-gutter: stable
 @starting-style {
   .navigation-menu-panel[data-state="open"] { opacity: 0; transform: translateY(calc(-1 * var(--space-1))); }
 }
-/* Instant, not the near-zero duration the tokens give everything else: important and more specific than their `*`. */
+/* Instant, not the near-zero duration the last rule here gives everything else: important and more specific than its `*`. */
 @media (prefers-reduced-motion: reduce) {
   .navigation-menu-panel, .navigation-menu-chevron, .navigation-menu-trigger, .navigation-menu-link, .navigation-link-card { transition: none !important; }
   .navigation-menu-panel { transform: none; }
@@ -4076,7 +4078,7 @@ html:has(dialog.alert-dialog[open]) { overflow: hidden; scrollbar-gutter: stable
   .calendar-nav:not([aria-disabled="true"]):hover { background: var(--color-surface-alt); }
   .calendar-day[aria-selected="false"]:not([aria-disabled="true"]):hover { background: var(--color-surface-alt); }
 }
-/* Instant, not the near-zero duration the tokens give everything else: important and more specific than their `*`. */
+/* Instant, not the near-zero duration the last rule here gives everything else: important and more specific than its `*`. */
 @media (prefers-reduced-motion: reduce) {
   .calendar-nav, .calendar-day { transition: none !important; }
 }
@@ -4155,7 +4157,7 @@ a.item-main[href], button.item-main:not(:disabled) { cursor: pointer; }
 @media (hover: hover) and (pointer: fine) {
   a.item-main[href]:hover, button.item-main:not(:disabled):hover { background: var(--color-surface-alt); }
 }
-/* Instant, not the near-zero duration the tokens give everything else: important and more specific than their `*`. */
+/* Instant, not the near-zero duration the last rule here gives everything else: important and more specific than its `*`. */
 @media (prefers-reduced-motion: reduce) {
   .item-main { transition: none !important; }
 }
@@ -4254,7 +4256,7 @@ a.item-main[href], button.item-main:not(:disabled) { cursor: pointer; }
   /* Set by place_script in menubar.rs when the menu would cross the viewport's edge. */
   .menubar-popup[data-align="end"] { inset-inline-start: auto; inset-inline-end: 0; }
 }
-/* Instant, not the near-zero duration the tokens give everything else: important and more specific than their `*`. */
+/* Instant, not the near-zero duration the last rule here gives everything else: important and more specific than its `*`. */
 @media (prefers-reduced-motion: reduce) {
   .menubar-trigger, .menubar-item { transition: none !important; }
 }
@@ -4292,7 +4294,7 @@ a.item-main[href], button.item-main:not(:disabled) { cursor: pointer; }
 @media (hover: hover) and (pointer: fine) {
   .command-palette-option:hover { background: var(--color-surface-alt); }
 }
-/* Instant, not the near-zero duration the tokens give everything else: important and more specific than their `*`. */
+/* Instant, not the near-zero duration the last rule here gives everything else: important and more specific than its `*`. */
 @media (prefers-reduced-motion: reduce) {
   .command-palette-option { transition: none !important; }
 }
@@ -4785,7 +4787,7 @@ a.feature-main .feature-title { color: var(--color-accent-text); }
   a.feature-main:hover { border-color: var(--color-accent); }
   a.feature-main:hover .feature-title { text-decoration: underline; }
 }
-/* Instant, not the near-zero duration the tokens give everything else: important and more specific than their `*`. */
+/* Instant, not the near-zero duration the last rule here gives everything else: important and more specific than its `*`. */
 @media (prefers-reduced-motion: reduce) {
   a.feature-main { transition: none !important; }
 }
@@ -5097,3 +5099,16 @@ button.stepper-target .stepper-title { text-decoration: underline; text-decorati
   .tree-row, .tree-chevron[data-open]::before { transition: none !important; }
 }
 /* end TreeView */
+
+/* Reduced motion, for everything: near-zero durations. Here rather than in the tokens because an !important in an
+   earlier layer wins, so the components' more specific `transition: none !important` could not make theirs instant. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+}

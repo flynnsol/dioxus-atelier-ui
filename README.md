@@ -80,7 +80,7 @@ fn App() -> Element {
 
 ### Styles and fonts
 
-The stylesheets (`atelier-fonts.css`, `atelier-palettes.css`, `atelier-tokens.css`, `atelier-ui.css`) are declared with `asset!` and `with_static_head(true)`, so `dx` links them in the page `<head>` at build time and the first paint already has styles. The files are written in source-path order, and the library keeps them in the order fonts, palettes, tokens, components. Load your own stylesheet after them to override tokens.
+The stylesheets (`atelier-fonts.css`, `atelier-palettes.css`, `atelier-tokens.css`, `atelier-ui.css`) are declared with `asset!` and `with_static_head(true)`, so `dx` links them in the page `<head>` at build time and the first paint already has styles. The files are written in source-path order, so your own stylesheet may come before or after them. Either way it wins: the library's CSS is in cascade layers (`@layer atelier.fonts, atelier.tokens, atelier.palettes, atelier.components`, declared at the top of every sheet), and any unlayered CSS beats layered CSS whatever the order, so `:root { --text-display: 7rem; }` in your stylesheet overrides the token. If your app uses layers of its own, declare them after `atelier` (for example `@layer atelier, app;` at the top of your stylesheet) so they win too.
 
 The first paint is smoother with a small `index.html`. The gallery's (`gallery/index.html`) shows how to:
 

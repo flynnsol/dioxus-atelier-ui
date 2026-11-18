@@ -233,8 +233,9 @@ mod tests {
 
     #[test]
     fn reduced_motion_cuts_all_transitions_so_fill_reveals_are_instant() {
-        let css = strip_comments(TOKENS_SRC);
-        let at = css.find("@media (prefers-reduced-motion: reduce)").expect("reduced-motion block");
+        // The global rule closes the components' layer: in the tokens' earlier layer its !important would win.
+        let css = strip_comments(COMPONENTS_SRC);
+        let at = css.rfind("@media (prefers-reduced-motion: reduce) {\n  *, *::before, *::after {").expect("reduced-motion block");
         let block = &css[at..];
         assert!(block.contains("transition-duration: 0.01ms !important"), "{block}");
         assert!(block.contains("transition-delay: 0ms !important"));

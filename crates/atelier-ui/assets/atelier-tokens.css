@@ -1,5 +1,7 @@
+@layer atelier.fonts, atelier.tokens, atelier.palettes, atelier.components;
+@layer atelier.tokens {
 /* Atelier UI design tokens (from the Dioxus Atelier design skill).
-   Override any variable in a stylesheet loaded after this one.
+   Everything is in @layer atelier.tokens, so any unlayered app CSS overrides a variable whatever the link order.
    Components use var(--*) only; no raw colours outside :root blocks. */
 
 /* ---------- Colour (palette: Emerald Lab) ---------- */
@@ -197,13 +199,9 @@ a { color: inherit; }
 .reveal--fast { --reveal-dur: var(--dur-base); --reveal-step: 40ms; }
 
 /* ---------- Reduced motion ---------- */
+/* The near-zero durations for everything are at the end of atelier-ui.css: an !important in this earlier layer would
+   beat the components' own instant `transition: none !important`. */
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-    transition-delay: 0ms !important;
-    scroll-behavior: auto !important;
-  }
   .reveal { opacity: 1; transform: none; }
+}
 }
