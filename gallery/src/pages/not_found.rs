@@ -1,4 +1,4 @@
-use crate::routes::{follow, Route};
+use crate::routes::Route;
 use atelier_ui::prelude::*;
 use dioxus::prelude::*;
 
@@ -11,7 +11,7 @@ pub fn NotFound(segments: Vec<String>) -> Element {
             lede: format!("There is nothing at /{}.", segments.join("/")),
             align: HeroAlign::Start,
             actions: rsx! {
-                Button { variant: ButtonVariant::Primary, class: "btn--arrow", href: Route::Home {}.to_string(), onclick: follow(Route::Home {}),
+                Button { variant: ButtonVariant::Primary, class: "btn--arrow", href: Route::Home {}.to_string(), onnavigate: move |_| { navigator().push(Route::Home {}); },
                     "Back to the gallery"
                     Arrow {}
                 }

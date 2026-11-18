@@ -1,3 +1,4 @@
+use super::navigation_menu::plain_click;
 use dioxus::prelude::*;
 
 /// Visual weight. Use one `Primary` per view.
@@ -42,11 +43,19 @@ pub fn button_class(variant: ButtonVariant, size: ButtonSize, extra: &str) -> St
     c
 }
 
+/// Whether a link's click is a plain one for `onnavigate`: lock keys (Caps Lock, Num Lock) are not held modifiers.
+fn plain(button: Option<dioxus::html::input_data::MouseButton>, modifiers: Modifiers) -> bool {
+    plain_click(button, modifiers & (Modifiers::CONTROL | Modifiers::SHIFT | Modifiers::ALT | Modifiers::META))
+}
+
 /// A button, or a link that looks like one when `href` is set.
 ///
 /// A disabled button is a real `disabled` button. A disabled link has no `href` (so it cannot be
 /// followed) and says `aria-disabled`. The `disabled` attribute is only written when it applies,
 /// because the browser treats the presence of a boolean attribute as true.
+///
+/// Any global attribute (`aria_haspopup`, `aria_expanded`, `aria_keyshortcuts`, `title`...) is passed through to the
+/// element.
 #[component]
 pub fn Button(
     #[props(default)] variant: ButtonVariant,
@@ -57,6 +66,10 @@ pub fn Button(
     #[props(default)] id: String,
     #[props(default)] class: String,
     #[props(default)] onclick: EventHandler<MouseEvent>,
+    // With `href`: takes over a plain left click, without a reload, and gets `href` (to push a router route, say).
+    // Clicks with a modifier key or another button are left to the browser (a new tab, a download).
+    #[props(default)] onnavigate: Option<EventHandler<String>>,
+    #[props(extends = GlobalAttributes)] attributes: Vec<Attribute>,
     children: Element,
 ) -> Element {
     let class = button_class(variant, size, &class);
@@ -65,16 +78,21 @@ pub fn Button(
             a {
                 id: if id.is_empty() { None } else { Some(id.clone()) },
                 class: "{class}",
-                href: if disabled { None } else { Some(href) },
+                href: if disabled { None } else { Some(href.clone()) },
                 role: if disabled { Some("link") } else { None },
                 aria_disabled: if disabled { Some("true") } else { None },
-                onclick: move |e| {
+                onclick: move |e: MouseEvent| {
                     if disabled {
                         e.prevent_default();
-                    } else {
-                        onclick.call(e);
+                        return;
                     }
+                    if let (Some(go), true) = (&onnavigate, plain(e.trigger_button(), e.modifiers())) {
+                        e.prevent_default();
+                        go.call(href.clone());
+                    }
+                    onclick.call(e);
                 },
+                ..attributes,
                 {children}
             }
         },
@@ -85,6 +103,7 @@ pub fn Button(
                 r#type: if submit { "submit" } else { "button" },
                 disabled: if disabled { Some("true") } else { None },
                 onclick: move |e| onclick.call(e),
+                ..attributes,
                 {children}
             }
         },
@@ -161,5 +180,41 @@ mod tests {
         }
         assert!(render(with).contains(r#"id="save""#));
         assert!(!render(without).contains("id="));
+    }
+
+    #[test]
+    fn aria_attributes_pass_through_to_the_button_and_the_link() {
+        fn button() -> Element {
+            rsx! { Button { aria_haspopup: "dialog", aria_expanded: "false", aria_keyshortcuts: "Control+K Meta+K", "Search" } }
+        }
+        fn link() -> Element {
+            rsx! { Button { href: "/docs", aria_label: "Read the docs", "Docs" } }
+        }
+        let html = render(button);
+        for attr in [r#"aria-haspopup="dialog""#, r#"aria-expanded="false""#, r#"aria-keyshortcuts="Control+K Meta+K""#, r#"type="button""#] {
+            assert!(html.contains(attr), "{attr}: {html}");
+        }
+        let html = render(link);
+        assert!(html.contains(r#"aria-label="Read the docs""#) && html.contains(r#"href="/docs""#), "{html}");
+    }
+
+    #[test]
+    fn onnavigate_takes_plain_clicks_only_and_lock_keys_are_not_held() {
+        use dioxus::html::input_data::MouseButton;
+        assert!(plain(Some(MouseButton::Primary), Modifiers::empty()));
+        assert!(plain(None, Modifiers::empty()), "a keyboard Enter has no button");
+        assert!(plain(Some(MouseButton::Primary), Modifiers::CAPS_LOCK | Modifiers::NUM_LOCK));
+        for m in [Modifiers::CONTROL, Modifiers::META, Modifiers::SHIFT, Modifiers::ALT, Modifiers::CAPS_LOCK | Modifiers::CONTROL] {
+            assert!(!plain(Some(MouseButton::Primary), m), "{m:?} opens a tab, a window or a download");
+        }
+        assert!(!plain(Some(MouseButton::Auxiliary), Modifiers::empty()), "a middle click opens a tab");
+    }
+
+    #[test]
+    fn a_link_with_onnavigate_still_has_its_href() {
+        fn app() -> Element {
+            rsx! { Button { href: "/docs", onnavigate: move |_: String| {}, "Docs" } }
+        }
+        assert!(render(app).contains(r#"href="/docs""#));
     }
 }

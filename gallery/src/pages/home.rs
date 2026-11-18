@@ -1,5 +1,5 @@
 use crate::registry::{self, Category};
-use crate::routes::{follow, Route};
+use crate::routes::Route;
 use atelier_ui::prelude::*;
 use dioxus::prelude::*;
 
@@ -23,7 +23,7 @@ pub fn Home() -> Element {
             title: "Motion, widgets and tokens for Dioxus",
             lede: "Plain-CSS design tokens, light and dark themes, and animated components, built from the Atelier recipes.",
             actions: rsx! {
-                Button { variant: ButtonVariant::Primary, class: "btn--arrow", href: Route::components().to_string(), onclick: follow(Route::components()),
+                Button { variant: ButtonVariant::Primary, class: "btn--arrow", href: Route::components().to_string(), onnavigate: move |_| { navigator().push(Route::components()); },
                     "Browse components"
                     Arrow {}
                 }
@@ -41,7 +41,7 @@ pub fn Home() -> Element {
         }
         Section { tone: SectionTone::Accent, title: "See it move", lede: "Every component has its own page with a live demo and its code: try the keyboard, the reduced-motion switch and the theme toggle.",
             div { class: "hero-actions",
-                Button { href: Route::components().to_string(), onclick: follow(Route::components()), "Open the components" }
+                Button { href: Route::components().to_string(), onnavigate: move |_| { navigator().push(Route::components()); }, "Open the components" }
             }
         }
     }

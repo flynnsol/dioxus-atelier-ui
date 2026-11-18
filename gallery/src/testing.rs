@@ -599,9 +599,7 @@ mod tests {
 
     /// Hand-written library markup the site keeps on purpose: (file, markup, how many times, why). The same list, with
     /// the same reasons, is in docs/gallery-dogfood-audit.md. Each count is exact: one more use, or one fewer, fails.
-    const CHROME_ALLOWED: [(&str, Markup, usize, &str); 13] = [
-        ("search.rs", Tag("button"), 1, "Search button: Button cannot pass aria-haspopup, aria-expanded or aria-keyshortcuts"),
-        ("search.rs", Class("btn"), 1, "Search button: Button cannot pass aria-haspopup, aria-expanded or aria-keyshortcuts"),
+    const CHROME_ALLOWED: [(&str, Markup, usize, &str); 11] = [
         ("layout.rs", Tag("a"), 1, "Skip link: the library styles .skip-link but has no component"),
         ("layout.rs", Tag("nav"), 1, "Components sidebar: the library Sidebar is a column from 48rem, not 64rem, and cuts long names short"),
         ("layout.rs", Class("sidebar"), 1, "Components sidebar: the library Sidebar is a column from 48rem, not 64rem, and cuts long names short"),

@@ -19,7 +19,6 @@ one more use fails, and so does one fewer (a stale entry). The entries are exact
 
 | File | Markup | Count | Why |
 | --- | --- | --- | --- |
-| `search.rs` | `button` element, `btn` class | 1 each | Search button: `Button` cannot pass `aria-haspopup`, `aria-expanded` or `aria-keyshortcuts` |
 | `layout.rs` | `a` element | 1 | Skip link: the library styles `.skip-link` but has no component |
 | `layout.rs` | `nav` element, `sidebar` class | 1 each | Components sidebar: the library `Sidebar` is a column from 48rem, not 64rem, and cuts long names short |
 | `layout.rs` | `button` element | 1 | Components sidebar: its phone menu button |
@@ -44,7 +43,7 @@ attribute order.
 | --- | --- | --- |
 | Header and primary nav (`layout.rs`) | `Nav`, router `Link`s with the library `link-draw` class; the brand is a `Link` with `.brand` | See `brand` above. |
 | Components dropdown | `NavigationMenu`, `NavigationTrigger`, `NavigationPanel`, `NavigationLinkCard`; group and title as the `navigation-menu-group` markup `NavigationPanel` documents | |
-| Search button | `Kbd` inside a hand-written `button.btn` | Allow-listed: see above. |
+| Search button | `Button` with `aria-haspopup`, `aria-expanded` and `aria-keyshortcuts`, and a `Kbd` hint | |
 | Search dialog | `CommandPalette` | |
 | Palette and theme controls | `PalettePicker`, `ThemeToggle` | |
 | Skip link | `a.skip-link` | Allow-listed: see above. |
@@ -62,14 +61,11 @@ attribute order.
 
 Removed: `.muted` (repeated the library rule) and `.code`, `.code code`, `.component-page-code .code` (the code
 example is the library `CodeBlock`). What is left is page and demo layout, plus the styles of the hand-kept parts
-above (the sidebar, the pager, the Search button's phone size) and header-only sizing of library parts
+above (the sidebar, the pager), the Search button's phone size and header-only sizing of library parts
 (`header.nav .palette-picker`, `.gallery-menu`). `.card h3` and `.card p` space the Home and demo card content.
 
 ## Follow-ups
 
-- **Button: ARIA and router pass-through.** Let `Button` take extra ARIA attributes (`aria-haspopup`,
-  `aria-expanded`, `aria-keyshortcuts`) and follow a router route on a plain click. The Search button could then be a
-  `Button`, and the gallery's `routes::follow` helper could go.
 - **Sidebar: breakpoint and wrapping options.** Let `Sidebar` choose the width it becomes a column at (the gallery
   needs 64rem) and let long labels wrap instead of ending in an ellipsis. The components sidebar could then be the
   library `Sidebar`, once the browser guards are moved to its ids.

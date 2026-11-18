@@ -40,10 +40,9 @@ fn entry(slug: &str) -> Option<&'static Entry> {
 #[component]
 pub fn SearchButton(open: Signal<bool>) -> Element {
     rsx! {
-        button {
-            class: "btn search-open",
+        Button {
+            class: "search-open",
             id: "search-open",
-            r#type: "button",
             aria_haspopup: "dialog",
             aria_expanded: if open() { "true" } else { "false" },
             aria_keyshortcuts: shortcut().aria(),
