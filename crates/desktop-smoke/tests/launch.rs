@@ -150,7 +150,7 @@ fn launch() -> String {
     if stdout.contains("atelier-smoke: min-size=unverified ") {
         writeln!(std::io::stderr(), "\nwarning: minimum window size NOT verified (the window manager kept the size)").ok();
     } else {
-        assert!(stdout.contains("atelier-smoke: min-size=ok "), "the window went below its minimum size:\n{stdout}\nstderr:\n{stderr}");
+        assert!(stdout.contains("atelier-smoke: min-size=ok "), "the page went below its minimum size:\n{stdout}\nstderr:\n{stderr}");
     }
     // In smoke mode links are only recorded in the page.
     let handed = std::fs::read_to_string(browser.record()).unwrap_or_default();

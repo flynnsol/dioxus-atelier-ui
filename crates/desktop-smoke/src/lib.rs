@@ -42,15 +42,60 @@ pub const SECTIONS: &[(&str, &str)] = &[
     ("drawer", r#"<dialog class="drawer drawer--end""#),
 ];
 
-/// The smallest the window may be made, in logical pixels (width, height): the library's phone layouts start at
-/// 320px wide, and below 480px tall a Modal or the command palette has little room left to scroll in.
+/// The smallest the page (the webview's `innerWidth`×`innerHeight`) may be made, in logical pixels (width, height):
+/// the library's phone layouts start at 320px wide, and below 480px tall a Modal or the command palette has little
+/// room left to scroll in.
 pub const MIN_WINDOW: (f64, f64) = (360.0, 480.0);
 
-/// What the minimum-size check found, from the window's settled size `before` and `after` it was asked to shrink below
-/// `min`: `FAILED` if it went below, `unverified` if it did not change at all (a window manager that ignores the
-/// request, or one that keeps the window maximized, proves nothing), and `ok` if it shrank and stopped at the minimum.
-pub fn min_size_verdict(before: (f64, f64), after: (f64, f64), min: (f64, f64)) -> &'static str {
-    if after.0 < min.0 || after.1 < min.1 {
+/// The most a window's decorations can plausibly take from the page on one axis, in logical pixels (GNOME Wayland
+/// takes 52×99): a larger difference is a stale sample.
+pub const MAX_DECORATION: f64 = 200.0;
+
+/// Fits the window's minimum inner size so the page keeps `MIN_WINDOW`: it adds what the window counts as inner but
+/// the page does not get (GTK's client-side shadow and header bar on GNOME Wayland, 0 on X11 or with server-side
+/// decorations).
+#[derive(Default)]
+pub struct MinFit {
+    generation: u64,
+    decoration: (f64, f64),
+}
+
+impl MinFit {
+    pub const fn new() -> Self {
+        Self { generation: 0, decoration: (0.0, 0.0) }
+    }
+
+    /// Starts a fit and returns its generation; every fit started before it is then stale.
+    pub fn start(&mut self) -> u64 {
+        self.generation += 1;
+        self.generation
+    }
+
+    /// The minimum inner size (logical pixels) to apply for fit `generation`, from the window's inner size `before`
+    /// and `after` the `page` size was read, or `None`: a newer fit started, the window was not floating (maximized
+    /// or fullscreen) on either side of the read, the inner size changed meanwhile, or the difference is implausible.
+    /// The decoration only grows (rounded up), so a state that hides it, such as tiling, cannot lower the minimum.
+    pub fn finish(&mut self, generation: u64, floating: bool, before: (f64, f64), page: (f64, f64), after: (f64, f64)) -> Option<(f64, f64)> {
+        let (dx, dy) = (before.0 - page.0, before.1 - page.1);
+        if generation != self.generation || !floating || before != after || dx.abs() > MAX_DECORATION || dy.abs() > MAX_DECORATION {
+            return None;
+        }
+        self.decoration = (self.decoration.0.max(dx.ceil()), self.decoration.1.max(dy.ceil()));
+        Some((MIN_WINDOW.0 + self.decoration.0, MIN_WINDOW.1 + self.decoration.1))
+    }
+}
+
+/// `logical` in physical pixels at `scale`, rounded up so a fractional scale never leaves the page a pixel short.
+pub fn physical_min(logical: (f64, f64), scale: f64) -> (u32, u32) {
+    ((logical.0 * scale).ceil() as u32, (logical.1 * scale).ceil() as u32)
+}
+
+/// What the minimum-size check found, from the window's settled inner size `before` and `after` it was asked to shrink
+/// below the minimum, and the `page` size after: `FAILED` if the page went below `min`, `unverified` if the window did
+/// not change at all (a window manager that ignores the request, or one that keeps the window maximized, proves
+/// nothing), and `ok` if it shrank and the page stopped at the minimum.
+pub fn min_size_verdict(before: (f64, f64), after: (f64, f64), page: (f64, f64), min: (f64, f64)) -> &'static str {
+    if page.0 < min.0 || page.1 < min.1 {
         "FAILED"
     } else if after == before {
         "unverified"
@@ -60,12 +105,52 @@ pub fn min_size_verdict(before: (f64, f64), after: (f64, f64), min: (f64, f64)) 
 }
 
 #[test]
-fn the_size_check_fails_below_the_minimum_and_says_when_the_window_manager_ignored_it() {
+fn the_size_check_judges_the_page_and_says_when_the_window_manager_ignored_it() {
     let min = (360.0, 480.0);
-    assert_eq!(min_size_verdict((800.0, 600.0), (360.0, 480.0), min), "ok");
-    assert_eq!(min_size_verdict((800.0, 600.0), (264.0, 339.0), min), "FAILED");
-    assert_eq!(min_size_verdict((800.0, 600.0), (800.0, 470.0), min), "FAILED", "one side below is enough");
-    assert_eq!(min_size_verdict((1920.0, 1121.0), (1920.0, 1121.0), min), "unverified", "never resized");
+    assert_eq!(min_size_verdict((800.0, 600.0), (412.0, 579.0), (360.0, 480.0), min), "ok");
+    assert_eq!(min_size_verdict((800.0, 600.0), (360.0, 480.0), (308.0, 381.0), min), "FAILED", "the window met it, the page did not");
+    assert_eq!(min_size_verdict((800.0, 600.0), (800.0, 470.0), (800.0, 470.0), min), "FAILED", "one side below is enough");
+    assert_eq!(min_size_verdict((1920.0, 1121.0), (1920.0, 1121.0), (1920.0, 1121.0), min), "unverified", "never resized");
+}
+
+#[test]
+fn the_minimum_adds_what_the_page_does_not_get_rounded_up() {
+    let mut fit = MinFit::new();
+    let g = fit.start();
+    assert_eq!(fit.finish(g, true, (360.0, 480.0), (308.0, 381.0), (360.0, 480.0)), Some((412.0, 579.0)), "GNOME Wayland");
+    let mut fit = MinFit::new();
+    let g = fit.start();
+    assert_eq!(fit.finish(g, true, (800.0, 600.0), (800.0, 600.0), (800.0, 600.0)), Some(MIN_WINDOW), "X11 or server-side decorations");
+    let g = fit.start();
+    assert_eq!(fit.finish(g, true, (800.4, 600.0), (800.0, 601.0), (800.4, 600.0)), Some((361.0, 480.0)), "up, never below");
+}
+
+#[test]
+fn only_the_newest_consistent_fit_of_a_floating_window_applies() {
+    let mut fit = MinFit::new();
+    let (old, new) = (fit.start(), fit.start());
+    let gnome = |fit: &mut MinFit, g, floating| fit.finish(g, floating, (360.0, 480.0), (308.0, 381.0), (360.0, 480.0));
+    assert_eq!(gnome(&mut fit, old, true), None, "a newer resize started");
+    assert_eq!(gnome(&mut fit, new, false), None, "maximized or fullscreen");
+    assert_eq!(fit.finish(new, true, (360.0, 480.0), (308.0, 381.0), (420.0, 480.0)), None, "resized during the read");
+    assert_eq!(fit.finish(new, true, (900.0, 700.0), (360.0, 480.0), (900.0, 700.0)), None, "the page lagged a resize");
+    assert_eq!(gnome(&mut fit, new, true), Some((412.0, 579.0)));
+}
+
+#[test]
+fn a_state_that_hides_the_decorations_never_lowers_the_minimum() {
+    let mut fit = MinFit::new();
+    let g = fit.start();
+    fit.finish(g, true, (360.0, 480.0), (308.0, 381.0), (360.0, 480.0));
+    let g = fit.start();
+    assert_eq!(fit.finish(g, true, (700.0, 900.0), (700.0, 853.0), (700.0, 900.0)), Some((412.0, 579.0)), "tiled: no shadow");
+}
+
+#[test]
+fn the_physical_minimum_rounds_up_at_a_fractional_scale() {
+    assert_eq!(physical_min((412.0, 579.0), 1.25), (515, 724), "579 × 1.25 = 723.75");
+    assert_eq!(physical_min((360.0, 480.0), 2.0), (720, 960));
+    assert_eq!(physical_min((360.0, 480.0), 1.0), (360, 480));
 }
 
 /// The end states the desktop fallbacks must reach in the real window with no user input (docs/desktop-fallbacks.md);
