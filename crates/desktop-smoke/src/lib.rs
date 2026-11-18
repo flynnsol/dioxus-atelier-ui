@@ -223,6 +223,13 @@ pub const END_STATES: &[(&str, &str)] = &[
         if (s.step === 2) { if (b.dataset.state !== 'failed') return false; s.refused = [words(), said()]; s.step = 3; } \
         return JSON.stringify([s.ok, s.refused, window.__execCopies, q('copy-button', '[data-results]')?.dataset.results]) === \
             JSON.stringify([['https://atelier.example/invite/7f3k', 'Copied', 'Copied'], ['Copy failed', 'Copy failed: select the text'], ['copy'], 'true,false']); })()"),
+    // DAU-207: a pick hands Rust the full path. The native dialog cannot be driven, so the check sends the change its
+    // answer becomes (the interpreter's own `sendSerializedEvent`, the file named by its path), with a real file.
+    ("dropzone-picked-path", "(() => { const s = window.__smokePick ??= {}, i = q('dropzone', '.dropzone-input'), out = q('dropzone', '[data-want]'); \
+        if (!i || !out) return false; \
+        if (!s.sent) { s.sent = true; window.interpreter.sendSerializedEvent({ name: 'change', element: +i.getAttribute('data-dioxus-id'), bubbles: true, \
+          data: { value: '', valid: true, values: [{ key: '', file: { path: out.dataset.want, size: 0, last_modified: 0, content_type: '' } }] } }); return false; } \
+        return out.dataset.paths === out.dataset.want || `paths:${out.dataset.paths || 'none-reported'}`; })()"),
     // dioxus-desktop sent every link to the system opener (`#install` as a file URL). Only the two off-origin links
     // may reach it (recorded on `<html data-opened>` in smoke mode), and `#smoke` must stay in the window.
     ("links-stay-in-window", "(() => { const s = (window.__smokeLinks ||= { step: 0 }); \
@@ -415,6 +422,7 @@ fn Elements() -> Element {
     let mut topic = use_signal(String::new);
     let mut city = use_signal(String::new);
     let mut copies = use_signal(Vec::<bool>::new);
+    let mut picked = use_signal(Vec::<DroppedFile>::new);
     rsx! {
         Smoke { name: "button",
             Button { variant: ButtonVariant::Primary, onclick: move |_| clicks += 1, "Clicked {clicks} times" }
@@ -438,7 +446,14 @@ fn Elements() -> Element {
             // Each copy's reported result, read by `copy-button-stub`.
             p { "data-results": copies.iter().map(|ok| ok.to_string()).collect::<Vec<_>>().join(","), "Copies: {copies.len()}" }
         }
-        Smoke { name: "dropzone", Dropzone { label: "Drop PDFs or images here, or choose them", accept: ".pdf,image/*" } }
+        Smoke { name: "dropzone",
+            Dropzone { label: "Drop PDFs, images or TOML here, or choose them", accept: ".pdf,image/*,.toml", onfiles: move |list: Vec<DroppedFile>| picked.set(list) }
+            // The paths the Dropzone reported and the real file `dropzone-picked-path` picks, read by that check.
+            p { "data-want": concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml"),
+                "data-paths": picked.iter().map(|f| f.path.as_ref().map_or("none".into(), |p| p.display().to_string())).collect::<Vec<_>>().join(","),
+                "Picked: {picked.len()}"
+            }
+        }
     }
 }
 

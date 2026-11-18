@@ -3,9 +3,12 @@ use super::menu_core::focus_script;
 use super::popover::js_str;
 use dioxus::html::HasFileData;
 use dioxus::prelude::*;
+use std::path::PathBuf;
 
-/// A file someone chose or dropped: what a [`Dropzone`] reports. Names and sizes only; reading the bytes is up to you.
+/// A file someone chose or dropped: what a [`Dropzone`] reports. Names, sizes and, on desktop, the path; reading the
+/// bytes is up to you. More fields may come, so build one with [`DroppedFile::new`] rather than a struct literal.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct DroppedFile {
     /// The file's name, such as `report.pdf`.
     pub name: String,
@@ -13,12 +16,20 @@ pub struct DroppedFile {
     pub size: u64,
     /// Its MIME type as the browser reports it, such as `application/pdf`; empty when it does not know.
     pub mime: String,
+    /// Where the file is on disk, such as `/home/ada/report.pdf`: `Some` in a Dioxus desktop window, for a drop or a
+    /// pick through its native file dialog. Always `None` on the web, which never tells a page a file's path.
+    pub path: Option<PathBuf>,
 }
 
 impl DroppedFile {
-    /// A file with this name, size and MIME type.
+    /// A file with this name, size and MIME type, and no path.
     pub fn new(name: impl Into<String>, size: u64, mime: impl Into<String>) -> Self {
-        Self { name: name.into(), size, mime: mime.into() }
+        Self { name: name.into(), size, mime: mime.into(), path: None }
+    }
+
+    /// The same file, found at `path`.
+    pub fn with_path(self, path: impl Into<PathBuf>) -> Self {
+        Self { path: Some(path.into()), ..self }
     }
 }
 
@@ -178,9 +189,18 @@ fn hint(accept: &str, max_size: Option<u64>, multiple: bool) -> String {
     text
 }
 
-/// The browser's files as [`DroppedFile`]s.
+/// The renderer's path for a file, kept only when it is a full OS path: the web gives a name or a relative folder
+/// path (`webkitRelativePath`), and a script-made file on desktop only its name.
+fn os_path(path: PathBuf) -> Option<PathBuf> {
+    (!cfg!(target_arch = "wasm32") && path.is_absolute()).then_some(path)
+}
+
+/// The renderer's files as [`DroppedFile`]s.
 fn dropped(files: Vec<dioxus::html::FileData>) -> Vec<DroppedFile> {
-    files.into_iter().map(|f| DroppedFile::new(f.name(), f.size(), f.content_type().unwrap_or_default())).collect()
+    files
+        .into_iter()
+        .map(|f| DroppedFile { path: os_path(f.path()), ..DroppedFile::new(f.name(), f.size(), f.content_type().unwrap_or_default()) })
+        .collect()
 }
 
 /// A drop target for files that is also a file picker, with the chosen files listed under it, such as
@@ -194,7 +214,7 @@ fn dropped(files: Vec<dioxus::html::FileData>) -> Vec<DroppedFile> {
 /// the ones it turns away (duplicates included) are listed with the reason, and one polite status line says "2 files
 /// added, 1 rejected". `onfiles` receives the whole list after every change; a pick that takes nothing changes
 /// nothing and calls nothing. The input is emptied after each pick, so the same file can be chosen again. Names,
-/// sizes and types only: no upload. `disabled` mutes it and turns the picker and the drop off.
+/// sizes, types and, in a desktop window, paths ([`DroppedFile::path`]; `None` on the web): no upload. `disabled` mutes it and turns the picker and the drop off.
 #[component]
 pub fn Dropzone(
     #[props(into, default = "Drop files here or choose them".to_string())] label: String,
@@ -352,6 +372,16 @@ mod tests {
         let check = check_files(vec![f("x.txt", 1, "text/plain"), f("a.pdf", 1, ""), f("b.pdf", 1, "")], ".pdf", None, false);
         assert_eq!(check.accepted, [f("a.pdf", 1, "")]);
         assert_eq!(check.rejected.iter().map(|r| r.problem.clone()).collect::<Vec<_>>(), [FileProblem::WrongType, FileProblem::OnlyOne]);
+    }
+
+    #[test]
+    fn only_a_full_os_path_is_kept_so_the_web_and_script_made_files_give_none() {
+        let full = std::env::current_dir().unwrap().join("report.pdf");
+        assert_eq!(os_path(full.clone()), Some(full.clone()), "the desktop window's drops and picks");
+        assert_eq!(os_path(PathBuf::from("report.pdf")), None, "a name, as the web and script-made files give");
+        assert_eq!(os_path(PathBuf::new()), None);
+        assert_eq!(f("report.pdf", 1, "").path, None, "built by hand: no path");
+        assert_eq!(f("report.pdf", 1, "").with_path(full.clone()).path, Some(full));
     }
 
     #[test]
