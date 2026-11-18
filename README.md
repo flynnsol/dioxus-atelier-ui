@@ -84,7 +84,7 @@ The stylesheets (`atelier-fonts.css`, `atelier-palettes.css`, `atelier-tokens.cs
 
 The first paint is smoother with a small `index.html`. The gallery's (`gallery/index.html`) shows how to:
 
-- apply the stored theme and palette before the first paint;
+- apply the stored theme and palette before the first paint, for a client-rendered app (with server rendering, `ThemeProvider` already puts this script in the `<head>`);
 - preload the two above-the-fold fonts (`space-grotesk-700.woff2`, `inter-400.woff2`);
 - hold the app invisible until the fonts are ready.
 

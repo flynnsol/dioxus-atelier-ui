@@ -168,6 +168,20 @@ apply();"#,
     )
 }
 
+/// JS for `<head>` that applies the stored theme and palette before the body paints, the same way the effect in
+/// [`ThemeProvider`] does once the app runs. An unknown palette name matches no CSS and shows the default.
+fn first_paint_script() -> String {
+    format!(
+        r#"(function () {{
+  var root = document.documentElement, theme = null, palette = null;
+  try {{ theme = localStorage.getItem("{STORAGE_KEY}"); palette = localStorage.getItem("{PALETTE_STORAGE_KEY}"); }} catch (e) {{}}
+  var dark = theme === "dark" || ((!theme || theme === "system") && window.matchMedia("(prefers-color-scheme: dark)").matches);
+  root.dataset.theme = dark ? "dark" : "light";
+  if (palette) root.dataset.palette = palette;
+}})();"#
+    )
+}
+
 /// Read and change the theme from any component under [`ThemeProvider`].
 #[derive(Clone, Copy)]
 pub struct ThemeContext {
@@ -257,7 +271,12 @@ dioxus.send(t || "system"); dioxus.send(p || "");"#
         let _ = document::eval(&apply_palette_script(palette())).await;
     });
 
-    rsx! { {children} }
+    // SSR writes this into `<head>`, so it runs before the body paints, and fullstack hydration skips it. Where the
+    // app renders first (CSR web, desktop) it runs once on mount and sets what the effects above set.
+    rsx! {
+        document::Script { {first_paint_script()} }
+        {children}
+    }
 }
 
 #[cfg(test)]
@@ -337,6 +356,43 @@ mod tests {
         assert!(js.contains(PALETTE_STORAGE_KEY) && js.contains("localStorage.setItem"), "{js}");
         assert!(js.contains("try") && js.contains("catch"), "storage can throw in private windows: {js}");
         assert_ne!(PALETTE_STORAGE_KEY, STORAGE_KEY);
+    }
+
+    #[test]
+    fn the_first_paint_script_reads_both_keys_and_follows_the_system_without_a_choice() {
+        let js = first_paint_script();
+        assert!(js.contains(&format!(r#"localStorage.getItem("{STORAGE_KEY}")"#)), "{js}");
+        assert!(js.contains(&format!(r#"localStorage.getItem("{PALETTE_STORAGE_KEY}")"#)), "{js}");
+        assert!(js.contains("prefers-color-scheme: dark") && js.contains("try"), "{js}");
+        assert!(js.contains("dataset.theme") && js.contains("dataset.palette"), "{js}");
+    }
+
+    #[test]
+    fn rendering_the_provider_puts_the_first_paint_script_in_the_head() {
+        use dioxus::document::{Document, Eval, NoOpDocument, ScriptProps};
+        use std::{cell::RefCell, rc::Rc};
+        // Stands in for the server document, which writes head scripts into the SSR `<head>`.
+        #[derive(Default)]
+        struct Head(RefCell<Vec<String>>);
+        impl Document for Head {
+            fn eval(&self, js: String) -> Eval {
+                NoOpDocument.eval(js)
+            }
+            fn create_script(&self, props: ScriptProps) {
+                self.0.borrow_mut().push(props.script_contents().unwrap_or_default());
+            }
+        }
+        fn app() -> Element {
+            rsx! { ThemeProvider { span { "body" } } }
+        }
+        let head = Rc::new(Head::default());
+        let mut vdom = VirtualDom::new(app);
+        vdom.provide_root_context(head.clone() as Rc<dyn Document>);
+        vdom.rebuild_in_place();
+        let scripts = head.0.borrow();
+        assert_eq!(scripts.len(), 1, "{scripts:?}");
+        assert!(scripts[0].contains(STORAGE_KEY) && scripts[0].contains(PALETTE_STORAGE_KEY), "{scripts:?}");
+        assert_eq!(dioxus_ssr::render(&vdom), "<span>body</span>", "the script must not reach the body");
     }
 
     #[test]
