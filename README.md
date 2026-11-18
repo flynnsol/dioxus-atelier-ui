@@ -88,7 +88,7 @@ The first paint is smoother with a small `index.html`. The gallery's (`gallery/i
 - preload the two above-the-fold fonts (`space-grotesk-700.woff2`, `inter-400.woff2`);
 - hold the app invisible until the fonts are ready.
 
-The `Styles` and `Fonts` components load the same CSS and fonts from Rust, for apps that do not use static head links.
+For apps that do not use static head links, `Styles` loads the palettes, tokens and component styles from Rust in the same order, and `Fonts` loads the fonts.
 
 Bundled fonts are Space Grotesk (headings) and Inter (body), Latin subset, SIL OFL 1.1. See `crates/atelier-ui/assets/fonts/README.md`.
 

@@ -25,10 +25,12 @@ pub const TOKENS_SRC: &str = include_str!("../assets/atelier-tokens.css");
 pub const COMPONENTS_SRC: &str = include_str!("../assets/atelier-ui.css");
 pub const PALETTES_SRC: &str = include_str!("../assets/atelier-palettes.css");
 
-/// Loads the tokens, then the component styles. Render it once near the app root.
+/// Loads the palettes, the tokens, then the component styles, in the order of the static head links. Render it once
+/// near the app root, with [`crate::fonts::Fonts`] for the fonts.
 #[component]
 pub fn Styles() -> Element {
     rsx! {
+        document::Stylesheet { href: PALETTES_CSS }
         document::Stylesheet { href: TOKENS_CSS }
         document::Stylesheet { href: COMPONENTS_CSS }
     }
@@ -117,6 +119,29 @@ pub(crate) mod css_guard {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn styles_links_the_palettes_then_the_tokens_then_the_components() {
+        use dioxus::document::{Document, Eval, LinkProps, NoOpDocument};
+        use std::{cell::RefCell, rc::Rc};
+        // SSR renders no head, so a document that records the links it is asked to add stands in for one.
+        #[derive(Default)]
+        struct Links(RefCell<Vec<String>>);
+        impl Document for Links {
+            fn eval(&self, js: String) -> Eval {
+                NoOpDocument.eval(js)
+            }
+            fn create_link(&self, props: LinkProps) {
+                self.0.borrow_mut().push(props.href.unwrap_or_default());
+            }
+        }
+        let links = Rc::new(Links::default());
+        let mut vdom = VirtualDom::new(Styles);
+        vdom.provide_root_context(links.clone() as Rc<dyn Document>);
+        vdom.rebuild_in_place();
+        let expected: Vec<String> = [PALETTES_CSS, TOKENS_CSS, COMPONENTS_CSS].iter().map(|a| a.to_string()).collect();
+        assert_eq!(*links.0.borrow(), expected, "palettes, tokens, then the component styles");
+    }
 
     #[test]
     fn the_tokens_only_guard_lets_tokens_and_listed_lengths_through_and_catches_the_rest() {
