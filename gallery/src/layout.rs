@@ -1,7 +1,9 @@
 use crate::registry::{self, Category};
 use crate::routes::{nav, Route};
+use atelier_ui::elements::SidebarBreakpoint;
 use atelier_ui::prelude::*;
 use dioxus::prelude::*;
+use dioxus::router::Navigator;
 
 /// The Components nav link's `aria-current`. A section link is current on any page under it, but the router
 /// marks a link only on its exact URL (the first entry's page), so this marks the rest of the section.
@@ -25,18 +27,22 @@ fn blurb(category: Category) -> &'static str {
     }
 }
 
+/// An `onnavigate` handler that follows an in-app href through the router.
+fn router_push(navigator: Navigator) -> impl FnMut(String) + Copy {
+    move |href: String| {
+        if let Ok(to) = href.parse::<Route>() {
+            navigator.push(to);
+        }
+    }
+}
+
 /// The header's Components dropdown from 48rem (a phone keeps the plain link). The Components link before it still
 /// opens the first page, so its trigger is an icon-only chevron named "Browse components". One column per category:
 /// what it holds, its first `MENU_ENTRIES` entries and, if it has more, its first page. The current entry's card is
 /// `aria-current`; its category's title is underlined. Plain clicks on a card go through the router, not a reload.
 #[component]
 fn ComponentsMenu(current: Option<registry::Entry>) -> Element {
-    let navigator = navigator();
-    let go = move |href: String| {
-        if let Ok(to) = href.parse::<Route>() {
-            navigator.push(to);
-        }
-    };
+    let go = router_push(navigator());
     rsx! {
         div { class: "gallery-menu",
             NavigationMenu { id: "gallery-menu", label: "Component categories",
@@ -102,7 +108,7 @@ pub fn Shell() -> Element {
         }
         div { class: if sidebar { "shell-body shell-body--sidebar" } else { "shell-body" },
             if sidebar {
-                Sidebar {}
+                ComponentsSidebar {}
             }
             main { id: "main", tabindex: "-1",
                 // Keyed by route so the page-in animation replays on navigation.
@@ -122,56 +128,22 @@ pub fn Shell() -> Element {
     }
 }
 
-/// Every registry entry, grouped by category. The router link marks the current page with `aria-current`.
-/// Below 64rem the list hides behind a button; Escape closes it and returns focus to the button, and choosing
-/// a link closes it. While closed the list is `display: none`, so its links are out of the tab order.
-///
-/// This disclosure mirrors the library `Nav` menu (crates/atelier-ui/src/elements/nav.rs): toggle, Escape and
-/// focus return must stay in sync with it until the behaviour is extracted into atelier-ui. It is not the library
-/// `Sidebar` yet: see docs/gallery-dogfood-audit.md for why (DAU-189).
+/// Every registry entry, grouped by category, in the library Sidebar: a menu button below 64rem, a sticky column below
+/// the header from it. The current page is `aria-current`; plain clicks go through the router, not a reload.
 #[component]
-fn Sidebar() -> Element {
-    let mut open = use_signal(|| false);
-    let mut send = move |input: SidebarInput| {
-        let (next, focus_toggle) = sidebar_step(open(), input);
-        open.set(next);
-        if focus_toggle {
-            document::eval("document.getElementById('sidebar-toggle')?.focus()");
-        }
-    };
-    let (expanded, panel_class) = sidebar_attrs(open());
+fn ComponentsSidebar() -> Element {
+    let route = use_route::<Route>();
+    let go = router_push(navigator());
     rsx! {
-        nav { class: "sidebar", aria_label: "Components",
-            onkeydown: move |e: KeyboardEvent| send(if e.key() == Key::Escape { SidebarInput::Escape } else { SidebarInput::OtherKey }),
-            button {
-                class: "sidebar-toggle",
-                id: "sidebar-toggle",
-                r#type: "button",
-                aria_expanded: expanded,
-                aria_controls: "sidebar-panel",
-                onclick: move |_| send(SidebarInput::Toggle),
-                "Components"
-                span { class: "select-chevron", aria_hidden: "true" }
-            }
-            div { class: panel_class, id: "sidebar-panel",
-                onclick: move |_| send(SidebarInput::Choose),
-                for category in Category::ALL {
-                    div { class: "sidebar-group", key: "{category.slug()}",
-                        p { class: "sidebar-heading", id: "sidebar-{category.slug()}", "{category.label()}" }
-                        ul { class: "sidebar-list", aria_labelledby: "sidebar-{category.slug()}",
-                            for entry in registry::all().iter().filter(|e| e.category == category) {
-                                li { key: "{entry.slug}",
-                                    // A break chance between camel-case words, so a long name wraps at a word (DAU-188).
-                                    // One span, so the link's flex layout sees one item, not a word and <wbr> each.
-                                    Link { class: "sidebar-link", to: entry.route(),
-                                        span {
-                                            for (i, word) in words(entry.name).into_iter().enumerate() {
-                                                if i > 0 { wbr {} }
-                                                "{word}"
-                                            }
-                                        }
-                                    }
-                                }
+        Sidebar { id: "sidebar", label: "Components", breakpoint: SidebarBreakpoint::Lg, wrap_labels: true, sticky_top: "var(--sidebar-top)",
+            for category in Category::ALL {
+                SidebarSection { key: "{category.slug()}", title: category.label(),
+                    for entry in registry::all().iter().filter(|e| e.category == category) {
+                        SidebarItem { key: "{entry.slug}", href: entry.route().to_string(), current: route == entry.route(), onnavigate: go,
+                            // A break chance between camel-case words, so a long name wraps at a word (DAU-188).
+                            for (i, word) in words(entry.name).into_iter().enumerate() {
+                                if i > 0 { wbr {} }
+                                "{word}"
                             }
                         }
                     }
@@ -197,33 +169,9 @@ fn words(name: &str) -> Vec<&str> {
     out
 }
 
-/// What reaches the sidebar menu: the button, a click inside the panel (choosing a link), or a key.
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum SidebarInput {
-    Toggle,
-    Choose,
-    Escape,
-    OtherKey,
-}
-
-/// The menu's next open state, and whether focus goes back to the menu button.
-fn sidebar_step(open: bool, input: SidebarInput) -> (bool, bool) {
-    match input {
-        SidebarInput::Toggle => (!open, false),
-        SidebarInput::Choose => (false, false),
-        SidebarInput::Escape => (false, open),
-        SidebarInput::OtherKey => (open, false),
-    }
-}
-
-/// The button's `aria-expanded` and the panel's class for an open state.
-fn sidebar_attrs(open: bool) -> (&'static str, &'static str) {
-    if open { ("true", "sidebar-panel is-open") } else { ("false", "sidebar-panel") }
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{sidebar_attrs, sidebar_step, words, SidebarInput};
+    use super::words;
     use crate::registry::{all, Category};
     use crate::routes::{nav, Route};
     use crate::testing::render_at;
@@ -247,7 +195,7 @@ mod tests {
                 distinct.push(e.category);
             }
         }
-        let groups: Vec<&str> = side.split(r#"class="sidebar-group""#).skip(1).collect();
+        let groups: Vec<&str> = side.split(r#"class="sidebar-nav-section""#).skip(1).collect();
         assert_eq!(groups.len(), distinct.len(), "one group per category in use: {side}");
         assert_eq!(groups.len(), Category::ALL.len(), "{side}");
         for (category, group) in Category::ALL.iter().zip(groups) {
@@ -288,7 +236,7 @@ mod tests {
         assert_eq!(words("Button"), ["Button"]);
         assert_eq!(words("Input OTP"), ["Input OTP"]);
         let side = render_at("/elements/kbd");
-        assert!(sidebar(&side).contains(">Dropdown<wbr/>Menu<wbr/>Checkbox<wbr/>Item</span></a>"), "{side}");
+        assert!(sidebar(&side).contains(r#"<span class="sidebar-nav-label">Dropdown<wbr/>Menu<wbr/>Checkbox<wbr/>Item</span></a>"#), "{side}");
     }
 
     #[test]
@@ -315,12 +263,18 @@ mod tests {
         assert!(button.contains(r#"type="button""#) && button.contains(r#"aria-expanded="false""#), "{button}");
         assert!(button.contains(r#"aria-controls="sidebar-panel""#), "{button}");
         assert!(html.contains(r#"id="sidebar-panel""#), "the button controls the list");
-        let css = include_str!("../assets/gallery.css");
-        let block = css.split("Sidebar (DAU-131)").nth(1).expect("a sidebar block");
-        assert!(declarations(block, ".sidebar-panel:not(.is-open)").contains("display:none"), "closed is out of the tab order");
-        let wide = block.split("@media (min-width: 64rem)").nth(1).expect("a wide block");
-        assert!(declarations(wide, ".sidebar-toggle").contains("display:none"), "{wide}");
-        assert!(declarations(wide, ".sidebar-panel, .sidebar-panel:not(.is-open)").contains("display:block"), "{wide}");
+    }
+
+    /// The library Sidebar, a column from 64rem (a menu button below), with long names wrapping, below the header.
+    #[test]
+    fn the_sidebar_is_the_library_sidebar_from_64rem_with_wrapping_names() {
+        let html = render_at("/components");
+        let side = sidebar(&html);
+        let nav = &html[html[..html.find(side).unwrap()].rfind("<nav").unwrap()..];
+        let nav = &nav[..nav.find('>').unwrap()];
+        assert!(nav.contains(r#"class="sidebar-nav sidebar-nav--lg sidebar-nav--wrap""#) && nav.contains(r#"id="sidebar""#), "{nav}");
+        assert!(nav.contains(r#"style="--sidebar-nav-top: var(--sidebar-top);""#), "{nav}");
+        assert!(!html.contains("sidebar-link") && !html.contains("sidebar-group"), "no hand-written sidebar left: {side}");
     }
 
     /// Home, every primary nav destination outside the components section, and not-found paths.
@@ -380,7 +334,7 @@ mod tests {
         let css = include_str!("../assets/gallery.css");
         let block = css.split("Sidebar (DAU-131)").nth(1).expect("a sidebar block");
         let wide = block.split("@media (min-width: 64rem)").nth(1).expect("a wide block");
-        assert!(declarations(wide, ".shell-body--sidebar > .sidebar").contains("grid-row:1/span2"), "{wide}");
+        assert!(declarations(wide, ".shell-body--sidebar > .sidebar-nav").contains("grid-row:1/span2"), "{wide}");
         assert!(declarations(wide, ".shell-body--sidebar > main, .shell-body--sidebar > .footer").contains("grid-column:2"), "{wide}");
         assert!(declarations(wide, ".shell-body--sidebar").contains("grid-template-rows:1frauto"), "the footer row takes no spare height: {wide}");
     }
@@ -481,35 +435,5 @@ mod tests {
         assert!(title.contains("text-decoration-line:underline"), "not colour alone: {title}");
         assert!(css.contains("@supports not (grid-template-rows: subgrid)"), "without subgrid the entries just stack");
         assert!(declarations(css, ".gallery-menu .navigation-menu-group").contains("grid-row:spanvar(--menu-rows)"));
-    }
-
-    #[test]
-    fn the_rendered_closed_menu_matches_the_closed_attributes() {
-        let html = render_at("/components");
-        let (expanded, class) = sidebar_attrs(false);
-        assert!(html.contains(&format!(r#"aria-expanded="{expanded}" aria-controls="sidebar-panel""#)), "{html}");
-        assert!(html.contains(&format!(r#"<div class="{class}" id="sidebar-panel""#)), "{html}");
-    }
-
-    #[test]
-    fn the_menu_button_opens_and_closes_the_panel() {
-        let (open, focus) = sidebar_step(false, SidebarInput::Toggle);
-        assert!(open && !focus);
-        assert_eq!(sidebar_attrs(open), ("true", "sidebar-panel is-open"));
-        assert_eq!(sidebar_step(true, SidebarInput::Toggle), (false, false));
-    }
-
-    #[test]
-    fn choosing_a_link_closes_the_menu() {
-        assert_eq!(sidebar_step(true, SidebarInput::Choose), (false, false));
-        assert_eq!(sidebar_attrs(false), ("false", "sidebar-panel"));
-    }
-
-    #[test]
-    fn escape_closes_an_open_menu_and_returns_focus_to_the_button() {
-        assert_eq!(sidebar_step(true, SidebarInput::Escape), (false, true));
-        // Closed already: nothing changes and focus stays where it is.
-        assert_eq!(sidebar_step(false, SidebarInput::Escape), (false, false));
-        assert_eq!(sidebar_step(true, SidebarInput::OtherKey), (true, false));
     }
 }

@@ -20,9 +20,6 @@ one more use fails, and so does one fewer (a stale entry). The entries are exact
 | File | Markup | Count | Why |
 | --- | --- | --- | --- |
 | `layout.rs` | `a` element | 1 | Skip link: the library styles `.skip-link` but has no component |
-| `layout.rs` | `nav` element, `sidebar` class | 1 each | Components sidebar: the library `Sidebar` is a column from 48rem, not 64rem, and cuts long names short |
-| `layout.rs` | `button` element | 1 | Components sidebar: its phone menu button |
-| `layout.rs` | `ul` element | 1 | Components sidebar: its lists |
 | `layout.rs` | `brand` class | 2 | Header and footer brand: `Nav` and `Footer` take the brand as markup; the library has no brand text component |
 | `layout.rs` | `muted` class | 1 | Footer line: the library has no muted text component; `.muted` is its text helper |
 | `pages/home.rs` | `muted` class | 1 | Home card counts: as above |
@@ -47,7 +44,7 @@ attribute order.
 | Search dialog | `CommandPalette` | |
 | Palette and theme controls | `PalettePicker`, `ThemeToggle` | |
 | Skip link | `a.skip-link` | Allow-listed: see above. |
-| Components sidebar | The gallery's own `nav.sidebar` in `layout.rs` | Allow-listed: see above, and Follow-ups. Its labels wrap between words (DAU-188), and the layout, sticky-sidebar and phone browser guards use its ids. |
+| Components sidebar | `Sidebar` (`breakpoint: Lg`, `wrap_labels`), `SidebarSection`, `SidebarItem` (through the router), with a `<wbr>` between a name's words (DAU-188) | |
 | Footer | `Footer`, with `.brand` and `.muted` text | Allow-listed: see above. |
 | Home | `Hero`, `Section`, `Card`, `Button` links (through the router) with `Arrow` | The category cards stay `Card`s: `FeatureGrid` needs an icon per feature, and its links reload the page. |
 | Not found | `Hero` (text to the start), a `Button` link with `Arrow` | |
@@ -61,11 +58,6 @@ attribute order.
 
 Removed: `.muted` (repeated the library rule) and `.code`, `.code code`, `.component-page-code .code` (the code
 example is the library `CodeBlock`). What is left is page and demo layout, plus the styles of the hand-kept parts
-above (the sidebar, the pager), the Search button's phone size and header-only sizing of library parts
-(`header.nav .palette-picker`, `.gallery-menu`). `.card h3` and `.card p` space the Home and demo card content.
-
-## Follow-ups
-
-- **Sidebar: breakpoint and wrapping options.** Let `Sidebar` choose the width it becomes a column at (the gallery
-  needs 64rem) and let long labels wrap instead of ending in an ellipsis. The components sidebar could then be the
-  library `Sidebar`, once the browser guards are moved to its ids.
+above (the pager), the Search button's phone size, the sidebar's place in the shell and header-only sizing of
+library parts (`header.nav .palette-picker`, `.gallery-menu`). `.card h3` and `.card p` space the Home and demo card
+content. The hand-written sidebar's own rules are gone with it (DAU-210).

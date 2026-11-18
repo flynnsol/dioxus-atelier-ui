@@ -152,47 +152,18 @@ main:focus { outline: none; }
 .component-page-notes ul { margin: 0; padding-inline-start: var(--space-6); display: grid; gap: var(--space-2); }
 
 /* ---------- Sidebar (DAU-131) ---------- */
-/* Phone first: a "Components" button opens the grouped list below the header. From 64rem the list is a
-   sticky column beside the page and the button goes away. Colours come from the tokens only.
+/* The library Sidebar (64rem, wrapping labels) draws the menu button, the panel and the sticky column; this places it.
    Only the components section has a sidebar (.shell-body--sidebar); elsewhere the page takes the full width. */
 .shell-body { display: block; --sidebar-top: 65px; /* the header's height, its 1px bottom border included (measured; DAU-155) */ }
 .shell-body > main { min-width: 0; }
-.sidebar { padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--color-border); }
-.sidebar-toggle {
-  display: inline-flex; align-items: center; gap: var(--space-2); min-height: 44px; padding-inline: var(--space-4);
-  background: transparent; color: var(--color-text); border: 1px solid var(--color-border);
-  border-radius: var(--radius-pill); font: inherit; cursor: pointer;
-}
-/* Reuses the library Select chevron (atelier-ui.css .select-chevron); this flip matches .dropdown-button's. */
-.sidebar-toggle[aria-expanded="true"] .select-chevron { transform: translateY(25%) rotate(225deg); }
-.sidebar-panel:not(.is-open) { display: none; }
-.sidebar-panel { padding-block: var(--space-4) var(--space-2); }
-.sidebar-group + .sidebar-group { margin-top: var(--space-6); }
-.sidebar-heading { margin: 0 0 var(--space-2); color: var(--color-text-muted); font-size: var(--text-label); font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; }
-/* The track never grows past the list, and a name too long for it wraps (at a <wbr> between its words first), so
-   no link reaches past the sidebar column and under the footer however long the names get (DAU-188). */
-.sidebar-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-1); }
-.sidebar-link {
-  display: flex; align-items: center; min-height: 44px; padding-inline: var(--space-3); overflow-wrap: anywhere;
-  border-radius: var(--radius-pill); color: var(--color-text); text-decoration: none;
-  transition: background-color var(--dur-fast) var(--ease-out);
-}
-.sidebar-link:hover { background: var(--color-surface-alt); }
-.sidebar-link:focus-visible { outline: 2px solid var(--color-accent-text); outline-offset: 2px; }
-.sidebar-link[aria-current="page"] { background: var(--color-surface-alt); color: var(--color-accent-text); font-weight: 600; box-shadow: inset 3px 0 0 var(--color-accent); }
+.shell-body--sidebar > .sidebar-nav { padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--color-border); }
 @media (min-width: 64rem) {
   .shell-body--sidebar { display: grid; grid-template-columns: 16rem minmax(0, 1fr); grid-template-rows: 1fr auto; align-items: start; }
-  .sidebar { position: sticky; top: var(--sidebar-top); max-height: calc(100vh - var(--sidebar-top)); overflow-y: auto; padding: var(--space-6) var(--space-4); border-bottom: 0; border-right: 1px solid var(--color-border); }
-  .sidebar-toggle { display: none; }
-  .sidebar-panel, .sidebar-panel:not(.is-open) { display: block; padding-block: 0; }
-  .sidebar-link { min-height: 36px; }
   /* The footer is the second row of the page column and the sidebar spans both rows (DAU-154): it sticks below
      the header down to the page end, and its clipped links never line up with the footer. When the sidebar is
      the taller column, the 1fr page row takes the spare height (grid-template-rows above), so the footer ends the page. */
-  .shell-body--sidebar > .sidebar { grid-row: 1 / span 2; }
+  .shell-body--sidebar > .sidebar-nav { grid-row: 1 / span 2; padding: var(--space-6) var(--space-4); border-bottom: 0; border-right: 1px solid var(--color-border); }
   .shell-body--sidebar > main, .shell-body--sidebar > .footer { grid-column: 2; }
-  /* Overrides the base 4px gap on desktop: 4px measured 3.99997px in Firefox, below the layout guard's minimum. */
-  .sidebar-list { gap: var(--space-2); }
 }
 
 /* A component page's own demo: takes the full width of the demo slot's wrapping row (DAU-132). */
@@ -270,7 +241,7 @@ main:focus { outline: none; }
 
 /* ---------- Sidebar demos (DAU-83) ---------- */
 /* Demo-only layout for the library Sidebar pages: the sidebars over the page they open on a phone, beside it from
-   48rem. Its classes never match the gallery's own .sidebar. */
+   48rem. Its classes never match the gallery's own sidebar, #sidebar. */
 .sidebar-demo { display: grid; gap: var(--space-6); align-items: start; padding: var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-card); background: var(--color-bg); }
 .sidebar-demo-page { display: grid; gap: var(--space-2); align-content: start; min-width: 0; min-height: 100%; }
 .sidebar-demo-page > p { margin: 0; }

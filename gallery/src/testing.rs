@@ -599,12 +599,8 @@ mod tests {
 
     /// Hand-written library markup the site keeps on purpose: (file, markup, how many times, why). The same list, with
     /// the same reasons, is in docs/gallery-dogfood-audit.md. Each count is exact: one more use, or one fewer, fails.
-    const CHROME_ALLOWED: [(&str, Markup, usize, &str); 11] = [
+    const CHROME_ALLOWED: [(&str, Markup, usize, &str); 7] = [
         ("layout.rs", Tag("a"), 1, "Skip link: the library styles .skip-link but has no component"),
-        ("layout.rs", Tag("nav"), 1, "Components sidebar: the library Sidebar is a column from 48rem, not 64rem, and cuts long names short"),
-        ("layout.rs", Class("sidebar"), 1, "Components sidebar: the library Sidebar is a column from 48rem, not 64rem, and cuts long names short"),
-        ("layout.rs", Tag("button"), 1, "Components sidebar: its phone menu button"),
-        ("layout.rs", Tag("ul"), 1, "Components sidebar: its lists"),
         ("layout.rs", Class("brand"), 2, "Header and footer brand: Nav and Footer take the brand as markup; the library has no brand text component"),
         ("layout.rs", Class("muted"), 1, "Footer line: the library has no muted text component; .muted is its text helper"),
         ("pages/home.rs", Class("muted"), 1, "Home card counts: the library has no muted text component; .muted is its text helper"),
