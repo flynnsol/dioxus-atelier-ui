@@ -1,4 +1,4 @@
-//! A side navigation: named sections of links, a menu button on a phone and an optional icon rail from 48rem.
+//! A side navigation: named sections of links, a menu button on a phone and an optional icon rail from its breakpoint.
 
 use std::cell::Cell;
 use std::rc::Rc;
@@ -8,6 +8,16 @@ use dioxus::prelude::*;
 
 use super::navigation_menu::plain_click;
 use super::popover::js_str;
+
+/// Where a [`Sidebar`] turns from a phone menu into a column.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SidebarBreakpoint {
+    /// From 48rem.
+    #[default]
+    Md,
+    /// From 64rem.
+    Lg,
+}
 
 /// What reaches a [`Sidebar`]'s phone menu: its button, a chosen item, or Escape.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -102,7 +112,7 @@ fn move_script(panel: &str, item: &str) -> String {
     )
 }
 
-/// Focus the menu button `toggle`, unless it is not shown (from 48rem), where focus stays where it is.
+/// Focus the menu button `toggle`, unless it is not shown (from the breakpoint), where focus stays where it is.
 fn focus_toggle_script(toggle: &str) -> String {
     format!("const t = document.getElementById('{}'); if (t && getComputedStyle(t).display !== 'none') t.focus();", js_str(toggle))
 }
@@ -137,11 +147,12 @@ impl Side {
 ///
 /// On a phone it is a menu button (named `toggle_label`, else `label`) over a closed panel: the button opens and
 /// closes it, choosing an item closes it, and Escape closes it and puts focus back on the button. A closed panel is
-/// not displayed, so its links are out of the tab order. From 48rem the panel is always shown as a sticky column,
+/// not displayed, so its links are out of the tab order. From `breakpoint` (48rem, or 64rem with `Lg`) the panel is always shown as a sticky column,
 /// `sticky_top` below the top of the viewport (the height of a sticky header), that scrolls inside itself when it
 /// is taller than the screen. With `collapsible`, a "Sidebar labels" button there (`aria-expanded`, controlling the
 /// panel) folds it to a 44px rail: each item shows its icon, or the first letter of its text when it has none, and
-/// its label is clipped but still read as the link's name. Up, Down, Home and End move focus between the items in
+/// its label is clipped but still read as the link's name. Labels are cut short with an ellipsis, or with
+/// `wrap_labels` run onto more lines. Up, Down, Home and End move focus between the items in
 /// page order; Tab still visits each one. The current item's accent bar sits on its start edge (the right, right to
 /// left) and stays visible in forced colours. Colours, spacing, radii and type come from tokens; reduced motion drops
 /// the transitions. `data-ready` appears once it is live in the browser.
@@ -158,17 +169,23 @@ pub fn Sidebar(
     /// The phone menu button's text; `label` when empty.
     #[props(default, into)]
     toggle_label: String,
-    /// Adds a button, from 48rem, that folds the sidebar to a rail and back.
+    /// Adds a button, from the breakpoint, that folds the sidebar to a rail and back.
     #[props(default)]
     collapsible: bool,
     /// Starts as the rail (with `collapsible`). Read once.
     #[props(default)]
     default_collapsed: bool,
-    /// How far below the top of the viewport the column sticks from 48rem, as a CSS length or `var()`, such as
+    /// How far below the top of the viewport the column sticks, as a CSS length or `var()`, such as
     /// `"4rem"`; the column is never taller than the viewport below it. A value that could break out of the style
     /// attribute is replaced by `0px` (see [`sidebar_sticky_top`]).
     #[props(default = "0px".to_string(), into)]
     sticky_top: String,
+    /// Where it becomes a column: [`SidebarBreakpoint::Md`] (48rem) or `Lg` (64rem).
+    #[props(default)]
+    breakpoint: SidebarBreakpoint,
+    /// Lets a long label run onto more lines instead of ending in an ellipsis. The rail still clips it.
+    #[props(default)]
+    wrap_labels: bool,
     /// The `SidebarSection`s.
     children: Element,
 ) -> Element {
@@ -185,9 +202,15 @@ pub fn Sidebar(
     let rail = collapsible && collapsed();
     let state = if is_open { "open" } else { "closed" };
     let button_text = if toggle_label.is_empty() { label.clone() } else { toggle_label };
+    let mut class = String::from("sidebar-nav");
+    for (on, modifier) in [(rail, " sidebar-nav--collapsed"), (breakpoint == SidebarBreakpoint::Lg, " sidebar-nav--lg"), (wrap_labels, " sidebar-nav--wrap")] {
+        if on {
+            class.push_str(modifier);
+        }
+    }
     rsx! {
         nav {
-            class: if rail { "sidebar-nav sidebar-nav--collapsed" } else { "sidebar-nav" },
+            class: "{class}",
             id: "{base}",
             aria_label: "{label}",
             style: "--sidebar-nav-top: {sidebar_sticky_top(&sticky_top)};",
@@ -348,7 +371,7 @@ mod tests {
     fn escape_closes_an_open_menu_and_returns_focus_to_its_button_only_when_it_was_open() {
         assert_eq!(sidebar_step(true, Escape), (false, true));
         assert_eq!(sidebar_step(false, Escape), (false, false), "closed already: focus stays where it is");
-        // And only to a button that is shown: from 48rem it is not, so focus stays put.
+        // And only to a button that is shown: from the breakpoint it is not, so focus stays put.
         let script = focus_toggle_script("s'-toggle");
         assert!(script.contains(r"getElementById('s\'-toggle')") && script.contains("display !== 'none'"), "{script}");
     }
@@ -501,6 +524,20 @@ mod tests {
     }
 
     #[test]
+    fn a_wide_breakpoint_and_wrapped_labels_are_classes_on_the_nav_and_the_defaults_add_neither() {
+        assert_eq!(SidebarBreakpoint::default(), SidebarBreakpoint::Md);
+        fn app() -> Element {
+            rsx! {
+                Sidebar { id: "w", label: "W", breakpoint: SidebarBreakpoint::Lg, wrap_labels: true, collapsible: true, default_collapsed: true,
+                    SidebarSection { SidebarItem { href: "/", "A" } }
+                }
+            }
+        }
+        assert!(tag(&render(app), r#"id="w""#).contains(r#"class="sidebar-nav sidebar-nav--collapsed sidebar-nav--lg sidebar-nav--wrap""#));
+        assert!(render(sample).contains(r#"<nav class="sidebar-nav" id="s""#), "the defaults render as before");
+    }
+
+    #[test]
     fn two_sidebars_never_share_ids() {
         fn app() -> Element {
             rsx! {
@@ -560,27 +597,62 @@ mod tests {
         declarations_in(section(), selector)
     }
 
+    /// Per breakpoint: its media query, and the selectors its wide rules start with for the nav, for parts inside it and
+    /// for the rail. Each scope sits in `:where()`, so the rules weigh what they did before there was a choice.
+    const WIDE: [(&str, &str, &str, &str); 2] = [
+        ("(min-width: 48rem)", ".sidebar-nav:where(:not(.sidebar-nav--lg))", ":where(.sidebar-nav:not(.sidebar-nav--lg))", ".sidebar-nav--collapsed:where(:not(.sidebar-nav--lg))"),
+        ("(min-width: 64rem)", ".sidebar-nav--lg", ":where(.sidebar-nav--lg)", ".sidebar-nav--collapsed:where(.sidebar-nav--lg)"),
+    ];
+
     #[test]
-    fn on_a_phone_the_panel_is_a_closed_menu_and_from_48rem_a_sticky_column_that_scrolls_inside_itself() {
+    fn on_a_phone_the_panel_is_a_closed_menu_and_from_its_breakpoint_a_sticky_column_that_scrolls_inside_itself() {
         assert!(declarations(".sidebar-nav-panel").contains("display: none"), "closed is out of the tab order");
         assert!(declarations(r#".sidebar-nav-panel[data-state="open"]"#).contains("display: grid"));
         assert!(declarations(".sidebar-nav-toggle").contains("min-height: 44px"));
         assert!(declarations(".sidebar-nav-item").contains("min-height: 44px"));
         assert!(declarations(".sidebar-nav-collapse").contains("display: none"), "no rail on a phone");
+        assert!(declarations(".sidebar-nav-collapse").contains("min-height: 44px"));
         assert!(declarations(".sidebar-nav-initial").contains("display: none"), "the initial only in the rail");
-        let wide = media("(min-width: 48rem)");
-        assert!(declarations_in(wide, ".sidebar-nav-toggle").contains("display: none"));
-        let column = declarations_in(wide, ".sidebar-nav");
-        for d in ["position: sticky", "top: var(--sidebar-nav-top)", "overflow-y: auto", "max-height: calc(100vh - var(--sidebar-nav-top))", "max-height: calc(100dvh - var(--sidebar-nav-top))"] {
-            assert!(column.contains(d), "{d} missing from {column}");
+        for (query, nav, inside, rail) in WIDE {
+            let wide = media(query);
+            assert!(declarations_in(wide, &format!("{inside} .sidebar-nav-toggle")).contains("display: none"), "{query}");
+            assert!(declarations_in(wide, &format!("{inside} .sidebar-nav-panel")).contains("display: grid"), "{query}");
+            assert!(declarations_in(wide, &format!("{inside} .sidebar-nav-collapse")).contains("display: inline-flex"), "{query}");
+            let column = declarations_in(wide, nav);
+            for d in ["position: sticky", "top: var(--sidebar-nav-top)", "overflow-y: auto", "max-height: calc(100vh - var(--sidebar-nav-top))", "max-height: calc(100dvh - var(--sidebar-nav-top))"] {
+                assert!(column.contains(d), "{query}: {d} missing from {column}");
+            }
+            assert!(column.find("100vh").unwrap() < column.find("100dvh").unwrap(), "the dynamic viewport after its fallback");
+            // The rail keeps each label as the link's name, clipped rather than removed, and shows an initial for an
+            // item with no icon in the same 44px square.
+            let clip = declarations_in(wide, &format!("{rail} :is(.sidebar-nav-label, .sidebar-nav-heading, .sidebar-nav-collapse-label)"));
+            assert!(clip.contains("clip: rect(0 0 0 0)") && clip.contains("position: absolute") && !clip.contains("display: none"), "{query}: {clip}");
+            assert!(declarations_in(wide, &format!("{rail} .sidebar-nav-item")).contains("width: 44px"), "{query}");
+            assert!(declarations_in(wide, &format!("{rail} .sidebar-nav-initial")).contains("display: inline-grid"), "{query}");
         }
-        assert!(column.find("100vh").unwrap() < column.find("100dvh").unwrap(), "the dynamic viewport after its fallback");
-        // The rail keeps each label as the link's name, clipped rather than removed, and shows an initial for an item
-        // with no icon in the same 44px square.
-        let rail = declarations_in(wide, ".sidebar-nav--collapsed :is(.sidebar-nav-label, .sidebar-nav-heading, .sidebar-nav-collapse-label)");
-        assert!(rail.contains("clip: rect(0 0 0 0)") && rail.contains("position: absolute") && !rail.contains("display: none"), "{rail}");
-        assert!(declarations_in(wide, ".sidebar-nav--collapsed .sidebar-nav-item").contains("width: 44px"));
-        assert!(declarations_in(wide, ".sidebar-nav--collapsed .sidebar-nav-initial").contains("display: inline-grid"));
+    }
+
+    #[test]
+    fn both_breakpoints_have_the_same_wide_rules_each_for_its_own_sidebars() {
+        let rules = |query: &str, nav: &str, inside: &str, rail: &str| {
+            let block = media(query).replace(rail, "RAIL").replace(inside, "IN").replace(nav, "NAV");
+            assert!(!block.contains("sidebar-nav--lg"), "{query}: an unscoped selector: {block}");
+            block[block.find('{').unwrap()..].to_string()
+        };
+        let [(q1, n1, i1, r1), (q2, n2, i2, r2)] = WIDE;
+        assert_eq!(rules(q1, n1, i1, r1), rules(q2, n2, i2, r2), "the two blocks drifted apart");
+        for line in media(q1).lines().skip(1).filter(|l| l.starts_with("  .") || l.starts_with("  :")) {
+            assert!(line.contains("not(.sidebar-nav--lg)"), "the 48rem rules leave a 64rem sidebar alone: {line}");
+        }
+    }
+
+    #[test]
+    fn wrapped_labels_break_onto_more_lines_and_the_rail_still_clips_them() {
+        let wrap = declarations(".sidebar-nav--wrap .sidebar-nav-label");
+        for d in ["white-space: normal", "overflow: visible", "overflow-wrap: anywhere"] {
+            assert!(wrap.contains(d), "{d} missing from {wrap}");
+        }
+        assert!(section().find(".sidebar-nav--wrap .sidebar-nav-label").unwrap() < section().find("@media (min-width: 48rem)").unwrap(), "before the rail rules, which win");
     }
 
     #[test]
@@ -602,11 +674,12 @@ mod tests {
     }
 
     /// The lengths the sidebar may write itself, each with its reason; everything else comes from a token.
-    const OWN_LENGTHS: [&str; 4] = [
+    const OWN_LENGTHS: [&str; 5] = [
         "1px",   // borders, and the forced-colours outline
         "44px",  // touch targets, and the rail's width
-        "48rem", // the breakpoint (a media query cannot read a custom property)
-        "16rem", // the column's width from 48rem, --sidebar-nav-width (override it to change it)
+        "48rem", // the Md breakpoint (a media query cannot read a custom property)
+        "64rem", // the Lg breakpoint
+        "16rem", // the column's width, --sidebar-nav-width (override it to change it)
     ];
 
     #[test]

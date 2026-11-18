@@ -660,11 +660,13 @@ html:has(dialog.modal[open]) { overflow: hidden; scrollbar-gutter: stable; }
 /* end Nav variants */
 
 /* Sidebar. Phone first: a full-width menu button over a closed panel that opens in place, as a disclosure. From 48rem
-   the panel is always shown as a sticky column, --sidebar-nav-top (set by Rust) below the top of the viewport, that
+   (64rem with .sidebar-nav--lg; a media query cannot read a custom property, so the wide rules are written once per
+   breakpoint, each scoped in :where() so it weighs what it did before) the panel is always shown as a sticky column, --sidebar-nav-top (set by Rust) below the top of the viewport, that
    scrolls inside itself; .sidebar-nav--collapsed folds it to a rail of 44px icons (or, for an item with no icon,
-   its initial) whose labels are clipped, not removed, so each link keeps its name. A closed panel is not displayed, so its links are out of the tab order.
+   its initial) whose labels are clipped, not removed, so each link keeps its name. Labels end in an ellipsis, or with
+   .sidebar-nav--wrap run onto more lines. A closed panel is not displayed, so its links are out of the tab order.
    Colours, spacing, radii and type come from tokens; the only lengths of its own are 1px borders, 44px targets, the
-   48rem breakpoint and the column's width (16rem). Reduced motion drops the turns and tints. */
+   48rem and 64rem breakpoints and the column's width (16rem). Reduced motion drops the turns and tints. */
 .sidebar-nav { display: grid; gap: var(--space-2); min-width: 0; color: var(--color-text); --sidebar-nav-width: 16rem; }
 .sidebar-nav-toggle {
   display: inline-flex;
@@ -686,7 +688,21 @@ html:has(dialog.modal[open]) { overflow: hidden; scrollbar-gutter: stable; }
 .sidebar-nav-toggle[aria-expanded="true"] .sidebar-nav-chevron { transform: rotate(180deg); }
 .sidebar-nav-panel { display: none; }
 .sidebar-nav-panel[data-state="open"] { display: grid; gap: var(--space-4); align-content: start; }
-.sidebar-nav-collapse { display: none; }
+/* Styled here and shown only from the breakpoint, so each breakpoint's block just shows it. */
+.sidebar-nav-collapse {
+  display: none;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 44px;
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-text-muted);
+  font: inherit;
+  font-size: var(--text-small);
+  cursor: pointer;
+}
 .sidebar-nav-section { display: grid; gap: var(--space-1); min-width: 0; }
 .sidebar-nav-heading { margin: 0; padding: 0 var(--space-3); color: var(--color-text-muted); font-size: var(--text-label); font-weight: 600; text-transform: uppercase; }
 .sidebar-nav-list { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
@@ -709,8 +725,18 @@ html:has(dialog.modal[open]) { overflow: hidden; scrollbar-gutter: stable; }
 .sidebar-nav-icon { display: inline-grid; place-items: center; flex: none; }
 .sidebar-nav-icon svg { width: var(--space-4); height: var(--space-4); }
 .sidebar-nav-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sidebar-nav--wrap .sidebar-nav-label { overflow: visible; white-space: normal; overflow-wrap: anywhere; }
 /* What the rail shows for an item with no icon: its initial. Hidden from screen readers (the label is the name). */
-.sidebar-nav-initial { display: none; }
+.sidebar-nav-initial {
+  display: none;
+  place-items: center;
+  width: var(--space-6);
+  height: var(--space-6);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-alt);
+  font-size: var(--text-small);
+  font-weight: 700;
+}
 /* The current item: bold, tinted and with an accent bar on its start edge (the right, right to left), so it never
    depends on colour alone. */
 .sidebar-nav-item[aria-current="page"] { background: var(--color-surface-alt); color: var(--color-accent-text); font-weight: 700; }
@@ -736,7 +762,7 @@ html:has(dialog.modal[open]) { overflow: hidden; scrollbar-gutter: stable; }
   .sidebar-nav-item:hover, .sidebar-nav-collapse:hover, .sidebar-nav-toggle:hover { background: var(--color-surface-alt); }
 }
 @media (min-width: 48rem) {
-  .sidebar-nav {
+  .sidebar-nav:where(:not(.sidebar-nav--lg)) {
     position: sticky;
     top: var(--sidebar-nav-top);
     align-self: start;
@@ -746,39 +772,40 @@ html:has(dialog.modal[open]) { overflow: hidden; scrollbar-gutter: stable; }
     overflow-y: auto;
     overscroll-behavior: contain;
   }
-  .sidebar-nav-toggle { display: none; }
-  .sidebar-nav-panel, .sidebar-nav-panel[data-state="open"] { display: grid; gap: var(--space-4); align-content: start; }
-  .sidebar-nav-collapse {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-3);
-    min-height: 44px;
-    padding: 0 var(--space-3);
-    border: 0;
-    border-radius: var(--radius-md);
-    background: transparent;
-    color: var(--color-text-muted);
-    font: inherit;
-    font-size: var(--text-small);
-    cursor: pointer;
+  :where(.sidebar-nav:not(.sidebar-nav--lg)) .sidebar-nav-toggle { display: none; }
+  :where(.sidebar-nav:not(.sidebar-nav--lg)) .sidebar-nav-panel { display: grid; gap: var(--space-4); align-content: start; }
+  :where(.sidebar-nav:not(.sidebar-nav--lg)) .sidebar-nav-collapse { display: inline-flex; }
+  .sidebar-nav--collapsed:where(:not(.sidebar-nav--lg)) { width: max-content; }
+  .sidebar-nav--collapsed:where(:not(.sidebar-nav--lg)) .sidebar-nav-collapse-icon { transform: rotate(180deg); }
+  .sidebar-nav--collapsed:where(:not(.sidebar-nav--lg)) .sidebar-nav-initial { display: inline-grid; }
+  .sidebar-nav--collapsed:where(:not(.sidebar-nav--lg)) :is(.sidebar-nav-label, .sidebar-nav-heading, .sidebar-nav-collapse-label) { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .sidebar-nav--collapsed:where(:not(.sidebar-nav--lg)) .sidebar-nav-item { width: 44px; padding: 0; justify-content: center; }
+  .sidebar-nav--collapsed:where(:not(.sidebar-nav--lg)) .sidebar-nav-collapse { width: 44px; padding: 0; justify-content: center; }
+  .sidebar-nav--collapsed:where(:not(.sidebar-nav--lg)) .sidebar-nav-section + .sidebar-nav-section { padding-top: var(--space-4); border-top: 1px solid var(--color-border); }
+  .sidebar-nav--collapsed:where(:not(.sidebar-nav--lg)) .sidebar-nav-section + .sidebar-nav-section > .sidebar-nav-list:first-child { padding-top: 0; border-top: 0; }
+}
+@media (min-width: 64rem) {
+  .sidebar-nav--lg {
+    position: sticky;
+    top: var(--sidebar-nav-top);
+    align-self: start;
+    width: var(--sidebar-nav-width);
+    max-height: calc(100vh - var(--sidebar-nav-top));
+    max-height: calc(100dvh - var(--sidebar-nav-top));
+    overflow-y: auto;
+    overscroll-behavior: contain;
   }
-  .sidebar-nav--collapsed { width: max-content; }
-  .sidebar-nav--collapsed .sidebar-nav-collapse-icon { transform: rotate(180deg); }
-  .sidebar-nav--collapsed .sidebar-nav-initial {
-    display: inline-grid;
-    place-items: center;
-    width: var(--space-6);
-    height: var(--space-6);
-    border-radius: var(--radius-sm);
-    background: var(--color-surface-alt);
-    font-size: var(--text-small);
-    font-weight: 700;
-  }
-  .sidebar-nav--collapsed :is(.sidebar-nav-label, .sidebar-nav-heading, .sidebar-nav-collapse-label) { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-  .sidebar-nav--collapsed .sidebar-nav-item { width: 44px; padding: 0; justify-content: center; }
-  .sidebar-nav--collapsed .sidebar-nav-collapse { width: 44px; padding: 0; justify-content: center; }
-  .sidebar-nav--collapsed .sidebar-nav-section + .sidebar-nav-section { padding-top: var(--space-4); border-top: 1px solid var(--color-border); }
-  .sidebar-nav--collapsed .sidebar-nav-section + .sidebar-nav-section > .sidebar-nav-list:first-child { padding-top: 0; border-top: 0; }
+  :where(.sidebar-nav--lg) .sidebar-nav-toggle { display: none; }
+  :where(.sidebar-nav--lg) .sidebar-nav-panel { display: grid; gap: var(--space-4); align-content: start; }
+  :where(.sidebar-nav--lg) .sidebar-nav-collapse { display: inline-flex; }
+  .sidebar-nav--collapsed:where(.sidebar-nav--lg) { width: max-content; }
+  .sidebar-nav--collapsed:where(.sidebar-nav--lg) .sidebar-nav-collapse-icon { transform: rotate(180deg); }
+  .sidebar-nav--collapsed:where(.sidebar-nav--lg) .sidebar-nav-initial { display: inline-grid; }
+  .sidebar-nav--collapsed:where(.sidebar-nav--lg) :is(.sidebar-nav-label, .sidebar-nav-heading, .sidebar-nav-collapse-label) { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .sidebar-nav--collapsed:where(.sidebar-nav--lg) .sidebar-nav-item { width: 44px; padding: 0; justify-content: center; }
+  .sidebar-nav--collapsed:where(.sidebar-nav--lg) .sidebar-nav-collapse { width: 44px; padding: 0; justify-content: center; }
+  .sidebar-nav--collapsed:where(.sidebar-nav--lg) .sidebar-nav-section + .sidebar-nav-section { padding-top: var(--space-4); border-top: 1px solid var(--color-border); }
+  .sidebar-nav--collapsed:where(.sidebar-nav--lg) .sidebar-nav-section + .sidebar-nav-section > .sidebar-nav-list:first-child { padding-top: 0; border-top: 0; }
 }
 /* The rail button's arrow points to the start edge, so it is mirrored right to left: the dir attribute everywhere,
    :dir() too where it is supported (separate rules, so a browser without :dir() keeps the first). */
