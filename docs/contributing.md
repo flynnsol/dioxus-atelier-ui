@@ -25,7 +25,7 @@ cd gallery && dx serve     # run the gallery
 
 ## Continuous integration and the live gallery
 
-`.github/workflows/ci.yml` runs on pushes to `main`, on pull requests and on manual dispatch: `cargo test --workspace` (with `ATELIER_SMOKE_SKIP_LAUNCH=1`, since CI has no display), clippy with `-D warnings` and the wasm32 check. On `main` (and on a manual dispatch) it then builds the gallery with `tools/build_pages.sh` and deploys it to GitHub Pages at <https://flynnsol.github.io/dioxus-atelier-ui/>. The deploy job runs only for `main`, and skips itself while the repository is private.
+`.github/workflows/ci.yml` runs on pushes to `main`, on pull requests and on manual dispatch: `cargo test --workspace` (with `ATELIER_SMOKE_SKIP_LAUNCH=1`, since CI has no display), clippy with `-D warnings` and the wasm32 check, on the Rust version pinned in the workflow (`RUST_VERSION`). On `main` (and on a manual dispatch) it then builds the gallery with `tools/build_pages.sh` and deploys it to GitHub Pages at <https://flynnsol.github.io/dioxus-atelier-ui/>. The deploy job runs only for `main`, and skips itself while the repository is private.
 
 `tools/build_pages.sh [out-dir]` builds the same site locally (default `target/pages`). It passes `--base-path dioxus-atelier-ui` to `dx build`, so the site only works when served under `/dioxus-atelier-ui/`; `dx serve` and the browser tests keep serving at `/`.
 
