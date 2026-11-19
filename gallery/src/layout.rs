@@ -36,6 +36,19 @@ fn router_push(navigator: Navigator) -> impl FnMut(String) + Copy {
     }
 }
 
+/// Under a base path (the Pages build), prefixes every root-path `a` href in the page, now and as the page changes, so
+/// a click, a new tab and a copied link stay in the site. The router prefixes its own `Link`s; the rest are written as
+/// `/...`, which the demos must keep, since their source is the code example readers copy (DAU-224). The handlers
+/// that route plain clicks read their href prop, never the attribute, so they see the unprefixed path. Prepended:
+/// `const prefix = "/<base>";`.
+const PREFIX_LINKS: &str = r#"
+const fix = a => { const h = a.localName === 'a' && a.getAttribute('href');
+  if (h && h[0] === '/' && h[1] !== '/' && h !== prefix && !h.startsWith(prefix + '/')) a.setAttribute('href', prefix + h); };
+const scan = n => { if (n.nodeType !== 1) return; fix(n); n.querySelectorAll('a[href]').forEach(fix); };
+scan(document.body);
+new MutationObserver(ms => ms.forEach(m => m.type === 'attributes' ? fix(m.target) : m.addedNodes.forEach(scan)))
+  .observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['href'] });"#;
+
 /// The header's Components dropdown from 48rem (a phone keeps the plain link). The Components link before it still
 /// opens the first page, so its trigger is an icon-only chevron named "Browse components". One column per category:
 /// what it holds, its first `MENU_ENTRIES` entries and, if it has more, its first page. The current entry's card is
@@ -85,6 +98,13 @@ pub fn Shell() -> Element {
         Route::ComponentPage { category, slug } => registry::find(category, slug).copied(),
         _ => None,
     };
+    // The history's prefix, as the router's `Link`s use it: `None` at `/`, where the links already stay in the site.
+    let prefix = router().prefix();
+    use_effect(move || {
+        if let Some(prefix) = &prefix {
+            document::eval(&format!("const prefix = {prefix:?};{PREFIX_LINKS}"));
+        }
+    });
     rsx! {
         a { class: "skip-link", href: "#main", "Skip to content" }
         Nav {
@@ -304,6 +324,20 @@ mod tests {
             assert!(!html.contains(r#"id="sidebar-panel""#), "{path} has a sidebar");
             assert!(!html.contains("shell-body--sidebar"), "{path} has the sidebar layout");
             assert!(html.contains(r#"<div class="shell-body"><main"#), "{path}");
+        }
+    }
+
+    /// Every link on every page is a fragment, another origin or a root path the base-path script prefixes: none is
+    /// relative or protocol-relative, which it would leave alone (DAU-224).
+    #[test]
+    fn every_link_is_a_fragment_an_external_url_or_a_root_path() {
+        for path in component_paths().into_iter().chain(other_pages()) {
+            let html = render_at(&path);
+            for href in html.split(r#" href=""#).skip(1).map(|s| s.split('"').next().unwrap()) {
+                let external = ["https://", "http://", "mailto:", "tel:"].iter().any(|s| href.starts_with(s));
+                let root = href.starts_with('/') && !href.starts_with("//");
+                assert!(href.starts_with('#') || external || root, "{path}: {href:?}");
+            }
         }
     }
 
