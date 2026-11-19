@@ -22,6 +22,9 @@ M = "#marquee-demo .marquee"
 TRACK = M + " .marquee-track"
 STATE_JS = "sel => getComputedStyle(document.querySelector(sel)).animationPlayState"
 X_JS = "sel => new DOMMatrix(getComputedStyle(document.querySelector(sel)).transform).m41"
+CLOCK_JS = "sel => document.querySelector(sel).getAnimations()[0].currentTime"
+# How far the track travels in two 60 Hz frames: half its width (one loop) over the loop's duration in seconds.
+TWO_FRAMES_JS = "sel => { const t = document.querySelector(sel); return t.offsetWidth / 2 / parseFloat(getComputedStyle(t).animationDuration) * 2 / 60 }"
 
 
 def setUpModule():
@@ -55,12 +58,15 @@ class Marquee(harness.BrowserCase):
         expect(pg.locator(M)).to_have_attribute("data-state", "paused")
         expect(button).to_have_text("▶Play")
         self.wait_state(pg, "paused")
-        # The frame already on its way when the state changed may still land (a slow debug build shows it): read the
-        # position two frames later.
-        pg.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
-        held = pg.evaluate(X_JS, TRACK)
+        # The pause takes hold when the animation is ready; from then its clock must not move at all.
+        pg.evaluate("sel => document.querySelector(sel).getAnimations()[0].ready.then(() => true)", TRACK)
+        clock, held = pg.evaluate(CLOCK_JS, TRACK), pg.evaluate(X_JS, TRACK)
         pg.wait_for_timeout(300)   # a still frame must stay still: nothing to wait on but time
-        self.assertEqual(pg.evaluate(X_JS, TRACK), held)
+        self.assertEqual(pg.evaluate(CLOCK_JS, TRACK), clock)
+        # Firefox can keep reporting the transform it sampled a few ms after the held time, then correct it to the held
+        # time at some later restyle (measured: 2-11 ms, up to 0.16px back). So allow two frames' travel; moving, the
+        # track would go about nine times that in 300 ms.
+        self.assertAlmostEqual(pg.evaluate(X_JS, TRACK), held, delta=pg.evaluate(TWO_FRAMES_JS, TRACK))
         # Play takes effect at once, with the pointer still over the button and focus still on it.
         button.click()
         expect(button).to_have_text("❚❚Pause")
