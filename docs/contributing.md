@@ -23,6 +23,12 @@ cd gallery && dx serve     # run the gallery
 
 `cargo test --workspace` also builds the desktop smoke app, which needs the desktop system libraries: see [Building the workspace natively](desktop.md#building-the-workspace-natively). Keep browser-only crates wasm32-only: see [Animation is wasm-only](components.md#animation-is-wasm-only).
 
+## Continuous integration and the live gallery
+
+`.github/workflows/ci.yml` runs on pushes to `main`, on pull requests and on manual dispatch: `cargo test --workspace` (with `ATELIER_SMOKE_SKIP_LAUNCH=1`, since CI has no display), clippy with `-D warnings` and the wasm32 check. On `main` (and on a manual dispatch) it then builds the gallery with `tools/build_pages.sh` and deploys it to GitHub Pages at <https://flynnsol.github.io/dioxus-atelier-ui/>. The deploy job runs only for `main`, and skips itself while the repository is private.
+
+`tools/build_pages.sh [out-dir]` builds the same site locally (default `target/pages`). It passes `--base-path dioxus-atelier-ui` to `dx build`, so the site only works when served under `/dioxus-atelier-ui/`; `dx serve` and the browser tests keep serving at `/`.
+
 ## Tests
 
 Work is test-first: write the failing test, then the code. Tests render components with `dioxus-ssr`; the browser tests cover behaviour that needs a real browser (Playwright, Chromium and Firefox). Setup is in the docstring of `tests/browser/test_widgets.py`. Both browser test files share one build, server and set of settings (`GALLERY_URL`, `ATELIER_UI_TARGET_DIR`, `ATELIER_CHROME`, `ATELIER_FIREFOX`, and `ATELIER_BROWSERS`, which adds WebKit as an opt-in engine: see [desktop-engines.md](desktop-engines.md)) through `tests/browser/harness.py`, so running them together builds once:
