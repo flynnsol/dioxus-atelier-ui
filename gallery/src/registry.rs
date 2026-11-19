@@ -380,6 +380,40 @@ mod tests {
         assert_eq!(neighbours(fonts).1.map(|e| e.category), Some(Category::Motion), "the last Foundations entry leads on to Motion");
     }
 
+    /// Every URL the Pages build gives its own index.html so a deep link answers 200 (`/` already has one): each
+    /// entry's page, and the section and category URLs that redirect to one.
+    fn pages_routes() -> Vec<String> {
+        let redirects = std::iter::once("components").chain(Category::ALL.map(Category::slug)).map(|s| format!("/{s}"));
+        redirects.chain(all().iter().map(|e| e.route().to_string())).collect()
+    }
+
+    /// Run by tools/build_pages.sh, which keeps the marked lines.
+    #[test]
+    #[ignore = "prints the Pages routes for tools/build_pages.sh"]
+    fn print_pages_routes() {
+        for route in pages_routes() {
+            println!("pages-route: {route}");
+        }
+    }
+
+    #[test]
+    fn the_pages_routes_cover_every_entry_once_and_open_a_page() {
+        let routes = pages_routes();
+        let unique: HashSet<&String> = routes.iter().collect();
+        assert_eq!(unique.len(), routes.len(), "duplicate Pages routes: {routes:?}");
+        for entry in all() {
+            let path = entry.route().to_string();
+            assert_eq!(routes.iter().filter(|r| **r == path).count(), 1, "{path} is not a Pages route");
+        }
+        for route in &routes {
+            // Pages answers a directory's URL by redirecting to it with a trailing slash.
+            for url in [route.clone(), format!("{route}/")] {
+                let parsed = url.parse::<Route>().unwrap_or_else(|e| panic!("{url}: {e}"));
+                assert!(!matches!(parsed, Route::NotFound { .. }), "{url} is not found");
+            }
+        }
+    }
+
     #[test]
     fn an_unknown_component_is_not_found() {
         assert!(render_at("/elements/nope").contains("Page not found"));

@@ -28,7 +28,20 @@ if grep -q '"/assets/' "$out/index.html"; then
     exit 1
 fi
 
-# Pages has no rewrites: it serves 404.html for unknown paths, so a deep link boots the app from it.
+# Pages has no rewrites, so every gallery route gets its own copy of index.html and a deep link answers 200.
+# Pages redirects `/x` to `/x/` for a directory; the router reads both the same. The list comes from the registry.
+routes="$(cd "$root" && CARGO_TARGET_DIR="$target" cargo test -p gallery --quiet registry::tests::print_pages_routes \
+    -- --ignored --exact --nocapture | sed -n 's#^pages-route: /##p')"
+if [ -z "$routes" ]; then
+    echo "build_pages: the gallery printed no routes" >&2
+    exit 1
+fi
+while IFS= read -r route; do
+    mkdir -p "$out/$route"
+    cp "$out/index.html" "$out/$route/index.html"
+done <<< "$routes"
+
+# Unknown paths still get 404.html, which boots the app on its not-found page.
 cp "$out/index.html" "$out/404.html"
 touch "$out/.nojekyll"
 
