@@ -5,6 +5,8 @@
         <meta content="text/html;charset=utf-8" http-equiv="Content-Type">
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <meta charset="UTF-8">
+        <!-- No icon: without this the browser asks for /favicon.ico, outside the Pages site, and logs its 404. -->
+        <link rel="icon" href="data:,">
         <!-- Apply the stored theme and palette before the first paint (the app reads them again once it starts), so a
              reader who chose dark or another palette never sees the defaults first. The keys are the library's. A
              stored "system" or no choice follows the operating system; an unknown palette name matches no CSS and
@@ -19,7 +21,8 @@
             })();
         </script>
         <!-- Start the two above-the-fold fonts now. dx links the stylesheets (including the @font-face rules)
-             after this at build time, so the first frame the app draws already has styles. -->
+             after this at build time, so the first frame the app draws already has styles. tools/build_pages.sh
+             prefixes these two hrefs with the Pages base path, as dx does for the URLs it writes. -->
         <link rel="preload" href="/assets/space-grotesk-700.woff2" as="font" type="font/woff2" crossorigin>
         <link rel="preload" href="/assets/inter-400.woff2" as="font" type="font/woff2" crossorigin>
         <!-- Keep the app invisible until the fonts are ready, so text is never drawn in a fallback font and then
