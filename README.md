@@ -80,7 +80,7 @@ fn App() -> Element {
 
 ### Styles and fonts
 
-The stylesheets (`atelier-fonts.css`, `atelier-palettes.css`, `atelier-tokens.css`, `atelier-ui.css`) are declared with `asset!` and `with_static_head(true)`, so `dx` links them in the page `<head>` at build time and the first paint already has styles. The files are written in source-path order, so your own stylesheet may come before or after them. Either way it wins: the library's CSS is in cascade layers (`@layer atelier.fonts, atelier.tokens, atelier.palettes, atelier.components`, declared at the top of every sheet), and any unlayered CSS beats layered CSS whatever the order, so `:root { --text-display: 7rem; }` in your stylesheet overrides the token. If your app uses layers of its own, declare them after `atelier` (for example `@layer atelier, app;` at the top of your stylesheet) so they win too.
+The stylesheets (`atelier-fonts.css`, `atelier-palettes.css`, `atelier-tokens.css`, `atelier-ui.css`) are declared with `asset!` and `with_static_head(true)`, so `dx` links them in the page `<head>` at build time and the first paint already has styles. The files are written in source-path order, so your own stylesheet may come before or after them. Either way it wins: the library's CSS is in cascade layers (`@layer atelier.fonts, atelier.tokens, atelier.palettes, atelier.components`, declared at the top of every sheet), and any unlayered CSS beats layered CSS whatever the order, so `:root { --text-display: 7rem; }` in your stylesheet overrides the token. If your app uses layers of its own, declare them after `atelier` (for example `@layer atelier, app;` at the top of your stylesheet) so they win too. One exception runs the other way: in layers, `!important` reverses, so a layered `!important` beats an unlayered one. The library's only `!important` declarations are in its `prefers-reduced-motion: reduce` rules (transitions and animations cut to near zero or off) and a scroll-timeline `animation-duration` in Tabs. An `!important` in your stylesheet does not override those.
 
 The first paint is smoother with a small `index.html`. The gallery's (`gallery/index.html`) shows how to:
 
@@ -217,7 +217,7 @@ The launch test needs a reachable display (`DISPLAY` or `WAYLAND_DISPLAY`):
 
 What is not verified:
 
-- Interaction on desktop beyond the end states above: real clicks and keys, focus traps, drag and drop (an OS file drop cannot be made in a test, and `DroppedFile` has no path yet), the real clipboard (only a stub is checked), closing dialogs, and opening the popover. The known desktop gaps are listed in [docs/desktop-fallbacks.md](docs/desktop-fallbacks.md) for DAU-196:
+- Interaction on desktop beyond the end states above: real clicks and keys, focus traps, a real OS drag and drop and the native file dialog (neither can be made in a test; `DroppedFile::path` is checked through the change event a pick becomes, see [docs/desktop-fallbacks.md](docs/desktop-fallbacks.md)), the real clipboard (only a stub is checked), closing dialogs, and opening the popover. The known desktop gaps are listed in [docs/desktop-fallbacks.md](docs/desktop-fallbacks.md) for DAU-196:
   - a `dir` changed after a component mounts is not seen on desktop.
 - Motion beyond the end states above: whether the CSS animations look right in the webview, and whether WebKitGTK passes the system's reduced-motion setting to CSS.
 - Visual appearance beyond "a token resolves". Nobody compares the window with the web gallery.
