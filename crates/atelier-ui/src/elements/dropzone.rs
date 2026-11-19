@@ -42,7 +42,7 @@ pub enum FileProblem {
     WrongType,
     /// More than one file where only one is allowed.
     OnlyOne,
-    /// The same name and size as a file already listed.
+    /// The same file as one already listed: the same path when both have one, else the same name and size.
     Duplicate,
 }
 
@@ -145,8 +145,7 @@ pub struct DropzoneUpdate {
     pub rejected: Vec<RejectedFile>,
 }
 
-/// Takes `given` into `list`: [`check_files`] sorts them, then a file of the same name and size as one already listed
-/// (or given twice) is turned away as [`FileProblem::Duplicate`]. With `multiple` the new files are appended; without,
+/// Takes `given` into `list`: [`check_files`] sorts them, then a file already listed (or given twice) is turned away as [`FileProblem::Duplicate`]: the same path when both have one (desktop), else the same name and size. With `multiple` the new files are appended; without,
 /// the one good file takes the place of the old one. When nothing is taken the list is left alone (`list: None`), so
 /// a pick that is all rejections never wipes it.
 pub fn dropzone_take(list: &[DroppedFile], given: Vec<DroppedFile>, accept: &str, max_size: Option<u64>, multiple: bool) -> DropzoneUpdate {
@@ -154,7 +153,10 @@ pub fn dropzone_take(list: &[DroppedFile], given: Vec<DroppedFile>, accept: &str
     let mut rejected = check.rejected;
     let mut next = if multiple { list.to_vec() } else { Vec::new() };
     let kept = next.len();
-    let same = |a: &DroppedFile, b: &DroppedFile| a.name == b.name && a.size == b.size;
+    let same = |a: &DroppedFile, b: &DroppedFile| match (&a.path, &b.path) {
+        (Some(x), Some(y)) => x == y,
+        _ => a.name == b.name && a.size == b.size,
+    };
     for file in check.accepted {
         let duplicate = next.iter().any(|f| same(f, &file)) || (!multiple && list.iter().any(|f| same(f, &file)));
         if duplicate {
@@ -408,6 +410,17 @@ mod tests {
         assert_eq!(dropzone_status(u.added, u.rejected.len()), "1 file added, 2 rejected");
         assert_eq!(dropzone_take(&list, vec![f("a.pdf", 1, "")], "", None, true), DropzoneUpdate { list: None, added: 0, rejected: vec![RejectedFile { file: f("a.pdf", 1, ""), problem: FileProblem::Duplicate }] });
         assert_eq!(dropzone_take(&list, vec![], "", None, true), DropzoneUpdate::default());
+    }
+
+    #[test]
+    fn with_paths_the_path_decides_otherwise_name_and_size() {
+        let at = |p: &str| f("a.pdf", 1, "").with_path(p);
+        let u = dropzone_take(&[at("/x/a.pdf")], vec![at("/y/a.pdf"), at("/y/a.pdf"), at("/x/a.pdf")], "", None, true);
+        assert_eq!(u.added, 1, "another folder is another file; the same path is a duplicate");
+        assert_eq!(u.list, Some(vec![at("/x/a.pdf"), at("/y/a.pdf")]));
+        assert_eq!(problems(&u), [("a.pdf", FileProblem::Duplicate), ("a.pdf", FileProblem::Duplicate)]);
+        let u = dropzone_take(&[at("/x/a.pdf")], vec![f("a.pdf", 1, "")], "", None, true);
+        assert_eq!(problems(&u), [("a.pdf", FileProblem::Duplicate)], "no path on one side: name and size decide");
     }
 
     #[test]
