@@ -48,10 +48,26 @@ fn plain(button: Option<dioxus::html::input_data::MouseButton>, modifiers: Modif
     plain_click(button, modifiers & (Modifiers::CONTROL | Modifiers::SHIFT | Modifiers::ALT | Modifiers::META))
 }
 
+/// What a link click does. When both `navigate` and `onclick` are set, `onnavigate` runs first.
+#[derive(Debug, PartialEq, Eq)]
+struct LinkClick {
+    prevent_default: bool,
+    navigate: bool,
+    onclick: bool,
+}
+
+fn link_click(disabled: bool, has_onnavigate: bool, button: Option<dioxus::html::input_data::MouseButton>, modifiers: Modifiers) -> LinkClick {
+    if disabled {
+        return LinkClick { prevent_default: true, navigate: false, onclick: false };
+    }
+    let navigate = has_onnavigate && plain(button, modifiers);
+    LinkClick { prevent_default: navigate, navigate, onclick: true }
+}
+
 /// A button, or a link that looks like one when `href` is set.
 ///
 /// A disabled button is a real `disabled` button. A disabled link has no `href` (so it cannot be
-/// followed) and says `aria-disabled`. The `disabled` attribute is only written when it applies,
+/// followed) and says `aria-disabled` (with `role="link"`; a `role` or `aria_disabled` you pass wins, and is written once). The `disabled` attribute is only written when it applies,
 /// because the browser treats the presence of a boolean attribute as true.
 ///
 /// Any global attribute (`aria_haspopup`, `aria_expanded`, `aria_keyshortcuts`, `title`...) is passed through to the
@@ -68,34 +84,39 @@ pub fn Button(
     #[props(default)] onclick: EventHandler<MouseEvent>,
     // With `href`: takes over a plain left click, without a reload, and gets `href` (to push a router route, say).
     // Clicks with a modifier key or another button are left to the browser (a new tab, a download).
+    // It runs before `onclick`, so `onclick` cannot cancel the navigation.
     #[props(default)] onnavigate: Option<EventHandler<String>>,
     #[props(extends = GlobalAttributes)] attributes: Vec<Attribute>,
     children: Element,
 ) -> Element {
     let class = button_class(variant, size, &class);
     match href {
-        Some(href) => rsx! {
+        Some(href) => {
+            let given = |name: &str| attributes.iter().any(|a| a.name == name);
+            rsx! {
             a {
                 id: if id.is_empty() { None } else { Some(id.clone()) },
                 class: "{class}",
                 href: if disabled { None } else { Some(href.clone()) },
-                role: if disabled { Some("link") } else { None },
-                aria_disabled: if disabled { Some("true") } else { None },
+                role: if disabled && !given("role") { Some("link") } else { None },
+                aria_disabled: if disabled && !given("aria-disabled") { Some("true") } else { None },
                 onclick: move |e: MouseEvent| {
-                    if disabled {
+                    let c = link_click(disabled, onnavigate.is_some(), e.trigger_button(), e.modifiers());
+                    if c.prevent_default {
                         e.prevent_default();
-                        return;
                     }
-                    if let (Some(go), true) = (&onnavigate, plain(e.trigger_button(), e.modifiers())) {
-                        e.prevent_default();
+                    if let (true, Some(go)) = (c.navigate, &onnavigate) {
                         go.call(href.clone());
                     }
-                    onclick.call(e);
+                    if c.onclick {
+                        onclick.call(e);
+                    }
                 },
                 ..attributes,
                 {children}
             }
-        },
+            }
+        }
         None => rsx! {
             button {
                 id: if id.is_empty() { None } else { Some(id.clone()) },
@@ -216,5 +237,35 @@ mod tests {
             rsx! { Button { href: "/docs", onnavigate: move |_: String| {}, "Docs" } }
         }
         assert!(render(app).contains(r#"href="/docs""#));
+    }
+
+    // A real click cannot be dispatched in a test: the event data needs a global platform converter that only a
+    // renderer installs. So the handler's decision is a pure function, tested here.
+    #[test]
+    fn a_disabled_link_calls_neither_onnavigate_nor_onclick() {
+        use dioxus::html::input_data::MouseButton;
+        let c = link_click(true, true, Some(MouseButton::Primary), Modifiers::empty());
+        assert_eq!(c, LinkClick { prevent_default: true, navigate: false, onclick: false });
+    }
+
+    #[test]
+    fn a_plain_click_navigates_once_and_then_runs_onclick() {
+        use dioxus::html::input_data::MouseButton;
+        let c = link_click(false, true, Some(MouseButton::Primary), Modifiers::empty());
+        assert_eq!(c, LinkClick { prevent_default: true, navigate: true, onclick: true });
+        let c = link_click(false, true, Some(MouseButton::Primary), Modifiers::CONTROL);
+        assert_eq!(c, LinkClick { prevent_default: false, navigate: false, onclick: true }, "a modifier click is the browser's");
+        let c = link_click(false, false, Some(MouseButton::Primary), Modifiers::empty());
+        assert_eq!(c, LinkClick { prevent_default: false, navigate: false, onclick: true }, "no onnavigate: the browser follows the href");
+    }
+
+    #[test]
+    fn a_caller_role_or_aria_disabled_on_a_disabled_link_is_written_once() {
+        fn app() -> Element {
+            rsx! { Button { href: "/docs", disabled: true, role: "button", aria_disabled: "true", "Docs" } }
+        }
+        let html = render(app);
+        assert_eq!(html.matches("role=").count(), 1, "{html}");
+        assert_eq!(html.matches("aria-disabled=").count(), 1, "{html}");
     }
 }
