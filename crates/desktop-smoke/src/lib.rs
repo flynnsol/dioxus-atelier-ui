@@ -167,7 +167,8 @@ pub const END_STATES: &[(&str, &str)] = &[
     // ThemeProvider's stored-preference and matchMedia scripts run in the webview.
     ("theme-applied", "['light', 'dark'].includes(document.documentElement.dataset.theme)"),
     // Natively the clock gives the UTC date. The Calendar has no value, so it opens on today: the local day's cell
-    // must be drawn and be the one marked today. Only meaningful when the two dates differ (`utc-differs`).
+    // must be drawn and be the one marked today. Only meaningful when the two dates differ (`utc-differs`). The date
+    // is read at each poll, so a run across the local midnight needs the Calendar to follow it (DAU-218).
     ("calendar-local-today", "(() => { const n = new Date(), p = (v) => String(v).padStart(2, '0'); \
         const t = document.getElementById(`smoke-calendar-${n.getFullYear()}-${p(n.getMonth() + 1)}-${p(n.getDate())}`); \
         return !!t && q('calendar', '[aria-current=date]') === t; })()"),
