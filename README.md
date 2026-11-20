@@ -1,4 +1,6 @@
-# Atelier UI
+<p align="center">
+  <img src="docs/images/banner.png" alt="Atelier UI" width="100%">
+</p>
 
 Animated, themeable Dioxus component library built from the Atelier recipes.
 
